@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { BingkaiTabel, Halaman, KepalaHalaman, Pil, Td, Th } from "@/components/halaman";
 import { KartuAngka, PapanAngka } from "@/components/kartu-angka";
 import { ChipStatus } from "@/components/lencana-status";
-import { SalinTeks } from "@/components/salin-teks";
+import { awalHariWib, JATAH_HARIAN, statusGoogle, susunIndeks } from "@/lib/minta-indeks";
 import { prisma } from "@/lib/prisma";
 import { wajibIzin } from "@/lib/rbac";
 import {
@@ -12,7 +12,7 @@ import {
   jenisDomain,
   kinerjaPencarian,
   kunciGsc,
-  nilaiHalaman,
+  pathDariSitemap,
   PROPERTI_GSC,
   rentang28,
   ringkasPesaing,
@@ -21,6 +21,8 @@ import {
   totalPencarian,
   type BarisPencarian,
 } from "@/lib/seo";
+
+import { MintaIndeks } from "./minta-indeks";
 
 export const metadata: Metadata = { title: "SEO & GEO" };
 export const dynamic = "force-dynamic";
@@ -33,6 +35,19 @@ const tglPendek = (d: Date) => new Intl.DateTimeFormat("id-ID", { weekday: "long
 const hariLalu = (n: number) => new Date(Date.now() - n * 86_400_000);
 const hariIniWib = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
 const selisih = (kini: number, lalu: number) => (lalu ? `${kini >= lalu ? "+" : ""}${angka(((kini - lalu) / lalu) * 100)}% dari 28 hari sebelumnya` : "28 hari sebelumnya belum ada data");
+
+/** Semua path publik dari sitemap website — artikel baru otomatis ikut. Galat dilaporkan, tidak ditelan jadi daftar kosong. */
+async function daftarHalaman(): Promise<{ paths: string[]; galat: null } | { paths: []; galat: string }> {
+  try {
+    const r = await fetch(`${SITUS}/sitemap.xml`, { next: { revalidate: 600 }, signal: AbortSignal.timeout(15_000) });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const paths = [...new Set(pathDariSitemap(await r.text()))];
+    if (!paths.length) throw new Error("sitemap kosong");
+    return { paths, galat: null };
+  } catch (e) {
+    return { paths: [], galat: (e as Error).message };
+  }
+}
 
 /** Data Search Console langsung (bukan dari tabel) — selalu segar, tanpa jatah harian yang berarti. */
 async function dataPencarian() {
@@ -57,11 +72,14 @@ export default async function HalamanSeoGeo() {
   await wajibIzin("seo-geo");
 
   const seminggu = hariLalu(8);
-  const [teknisMentah, putaranPeringkat, putaranIndeks, cari] = await Promise.all([
+  const hari = hariIniWib();
+  const [teknisMentah, putaranPeringkat, putaranIndeks, cari, sitemap, permintaan] = await Promise.all([
     prisma.seo_checks.findMany({ where: { kind: "teknis", checked_at: { gte: seminggu } }, orderBy: { checked_at: "desc" } }),
     prisma.seo_checks.findMany({ where: { kind: "peringkat" }, distinct: ["checked_at"], orderBy: { checked_at: "desc" }, take: 2, select: { checked_at: true } }),
     prisma.seo_checks.findFirst({ where: { kind: "indeks" }, orderBy: { checked_at: "desc" }, select: { checked_at: true } }),
     dataPencarian(),
+    daftarHalaman(),
+    prisma.website_index_requests.findMany({ orderBy: { requested_at: "desc" }, select: { path: true, requested_at: true } }),
   ]);
   // Tiap butir teknis: hasil terbarunya (butir "Pantau peringkat" hanya ditulis pada hari cek peringkat).
   const teknisMap = new Map(teknisMentah.toReversed().map((t) => [t.query, t]));
@@ -80,8 +98,12 @@ export default async function HalamanSeoGeo() {
   const dikutip = peringkat.filter((p) => p.ai_cited).length;
   const pesaing = ringkasPesaing(peringkat.map((p) => ({ atas: detail(p.detail).atas ?? [], sumberAi: detail(p.detail).sumberAi ?? [] }))).slice(0, 8);
 
-  const belumDiGoogle = indeks.filter((i) => !i.ok).sort((a, b) => nilaiHalaman(b.query) - nilaiHalaman(a.query));
-  const sudahDiGoogle = indeks.length - belumDiGoogle.length;
+  // Minta indeks (D-249): permintaan terbaru per halaman + status Google dari putaran cek terakhir.
+  const diminta = new Map<string, string>();
+  for (const p of permintaan) if (!diminta.has(p.path)) diminta.set(p.path, p.requested_at.toISOString());
+  const google = new Map(indeks.map((i) => [i.query, statusGoogle(i.ok, (i.detail as { verdict?: string } | null)?.verdict, i.note)]));
+  const susun = susunIndeks(sitemap.paths, diminta, google);
+  const terpakaiHariIni = permintaan.filter((p) => p.requested_at >= awalHariWib(hari)).length;
   const penahan = teknisUrut.filter((t) => t.ok === false && ["Website bisa dibuka", "Boleh diindeks Google"].includes(t.query));
 
   return (
@@ -217,39 +239,19 @@ export default async function HalamanSeoGeo() {
         )}
 
         {/* ── Indeks ── */}
-        <section className="kartu px-5 py-5 sm:px-7 sm:py-6">
-          <h2 className="text-lg font-semibold text-primary-strong">Minta Google mampir</h2>
-          <p className="mt-0.5 text-[0.9375rem] text-muted-foreground">
-            {putaranIndeks
-              ? `${sudahDiGoogle} dari ${indeks.length} halaman sudah ada di Google · dicek ${tglPendek(putaranIndeks.checked_at)}.`
-              : "Status indeks muncul setelah Search Console tersambung."}{" "}
-            Google tidak menyediakan tombol otomatis: salin alamatnya, tempel di kotak periksa URL Search Console, lalu klik &ldquo;Minta pengindeksan&rdquo;. Jatah ±10 halaman per hari; urutan di bawah sudah menurut kepentingan.
-          </p>
-          {belumDiGoogle.length > 0 && (
-            <ul className="mt-4 divide-y rounded-xl border">
-              {belumDiGoogle.slice(0, 10).map((i) => (
-                <li key={i.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                  <div className="min-w-0">
-                    <p className="truncate font-mono text-sm">{i.query}</p>
-                    <p className="text-xs text-muted-foreground">{i.note ?? "Belum di Google"}</p>
-                  </div>
-                  <div className="flex gap-2">
-                    <SalinTeks teks={SITUS + i.query} label="Salin alamat" pesan="Alamat tersalin — tempel di Search Console." />
-                    <a
-                      href={`https://search.google.com/search-console/inspect?resource_id=${encodeURIComponent(PROPERTI_GSC)}&id=${encodeURIComponent(SITUS + i.query)}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex h-8 items-center gap-1 rounded-full border px-3 text-sm hover:bg-secondary"
-                    >
-                      Periksa <ExternalLink className="size-3.5" />
-                    </a>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-          {putaranIndeks && belumDiGoogle.length === 0 && <p className="mt-3 text-[0.9375rem] text-lunas">Semua halaman di sitemap sudah ada di Google.</p>}
-        </section>
+        <MintaIndeks
+          belum={susun.belum}
+          selesai={susun.selesai}
+          diGoogle={susun.diGoogle}
+          total={sitemap.paths.length}
+          dicek={putaranIndeks ? tglPendek(putaranIndeks.checked_at) : null}
+          terpakai={terpakaiHariIni}
+          jatah={JATAH_HARIAN}
+          hariIni={hari}
+          situs={SITUS}
+          properti={PROPERTI_GSC}
+          galat={sitemap.galat}
+        />
 
         {/* ── Teknis ── */}
         <section className="kartu px-5 py-5 sm:px-7 sm:py-6">
