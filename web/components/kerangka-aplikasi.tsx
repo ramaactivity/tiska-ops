@@ -52,6 +52,8 @@ import {
   Workflow,
   Cake,
   Wallet,
+  Newspaper,
+  TrendingUp,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -129,6 +131,8 @@ const IKON: Record<string, LucideIcon> = {
   perusahaan: Building2,
   alur: Workflow,
   "ulang-tahun": Cake,
+  "seo-geo": TrendingUp,
+  "artikel-website": Newspaper,
 };
 
 const KUNCI_CIUT = "sidebar-ciut";

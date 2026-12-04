@@ -91,7 +91,9 @@ export type KunciMenu =
   | "alur"
   | "ulang-tahun"
   | "cari"
-  | "tanya";
+  | "tanya"
+  | "seo-geo"
+  | "artikel-website";
 
 export type KelompokMenu = {
   judul: string;
@@ -188,6 +190,14 @@ export const MENU: KelompokMenu[] = [
         href: "/laporan/margin",
         peran: ["finance", "cost"],
       },
+    ],
+  },
+  {
+    // Website tiskacatering.com (D-248): pantau SEO & GEO + kalender panduan. Rama (bizdev) + owner/admin otomatis.
+    judul: "Website",
+    butir: [
+      { kunci: "seo-geo", label: "SEO & GEO", href: "/seo-geo", peran: ["bizdev"], bukanAwal: true },
+      { kunci: "artikel-website", label: "Artikel Website", href: "/artikel-website", peran: ["bizdev"], bukanAwal: true },
     ],
   },
   {
@@ -478,6 +488,8 @@ export const URUTAN_AWAL: KunciMenu[] = [
   "cari",
   "tanya",
   "alur",
+  "seo-geo",
+  "artikel-website",
 ];
 
 /** Menu yang sudah disaring sesuai izin yang berlaku. */

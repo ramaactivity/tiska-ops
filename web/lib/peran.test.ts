@@ -70,7 +70,7 @@ describe("business development", () => {
       .filter((b) => bolehBuka("bizdev", b.kunci, kosong))
       .map((b) => b.kunci);
     // Dibandingkan sebagai himpunan: yang dikunci HAK AKSESNYA, bukan urutan sidebar (diatur ulang 18 Nov 2026).
-    expect([...terbuka].sort()).toEqual(["event", "penawaran", "lead", "pelanggan", "rekanan", "produk", "paket", "pricelist", "aset", "foto-menu", "pengiriman", "ikut-menu-pesta", "cari", "tanya", "alur"].sort());
+    expect([...terbuka].sort()).toEqual(["event", "penawaran", "lead", "pelanggan", "rekanan", "produk", "paket", "pricelist", "aset", "foto-menu", "pengiriman", "ikut-menu-pesta", "cari", "tanya", "alur", "seo-geo", "artikel-website"].sort());
     expect(bolehLihatBiaya("bizdev")).toBe(false);
   });
 });
