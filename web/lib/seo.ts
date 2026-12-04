@@ -33,6 +33,11 @@ export const KATA_KUNCI: { q: string; kelompok: KelompokKataKunci }[] = [
   { q: "catering harian kantor jakarta", kelompok: "Lokal" },
   { q: "catering premium bogor", kelompok: "Lokal" },
   { q: "catering prasmanan jakarta", kelompok: "Lokal" },
+  // Halaman wilayah Jakarta di website (4 Des 2026).
+  { q: "catering jakarta pusat", kelompok: "Lokal" },
+  { q: "catering jakarta timur", kelompok: "Lokal" },
+  { q: "catering jakarta utara", kelompok: "Lokal" },
+  { q: "catering jakarta barat", kelompok: "Lokal" },
   { q: "rekomendasi catering kantor jakarta", kelompok: "Pertanyaan AI" },
   { q: "catering pernikahan bogor yang bagus", kelompok: "Pertanyaan AI" },
   { q: "rekomendasi catering prasmanan jakarta", kelompok: "Pertanyaan AI" },
