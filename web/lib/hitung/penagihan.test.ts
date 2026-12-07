@@ -25,6 +25,10 @@ describe("kelompok penagihan", () => {
     );
     expect(pesanPengingat(satu, { jam: 8, korporat: true })).toMatch(/^Selamat pagi Bapak\/Ibu,[\s\S]*\n\nMohon informasi jadwal pembayarannya, Bapak\/Ibu\. Terima kasih\.$/);
     expect(pesanPengingat(satu, { jam: 19 })).toMatch(/^Selamat malam Kak/);
+    // Nama acara + rekening (rekening contoh, bukan rekening asli).
+    expect(pesanPengingat([{ ...satu[0], acara: "Wedding Rina" }], { jam: 13, rekening: "BCA 1234567890 a.n. PT Contoh" })).toBe(
+      "Selamat siang Kak, kami dari Tiska Catering mau mengingatkan invoice INV/TC/2608/017 untuk Wedding Rina sebesar Rp4.380.000 (jatuh tempo Minggu, 30 Agu 2026).\n\nPembayaran bisa ditransfer ke BCA 1234567890 a.n. PT Contoh.\n\nMohon info jadwal pembayarannya ya, Kak. Terima kasih.",
+    );
     expect(nomorWa("0812-0000-1111")).toBe("6281200001111");
     expect(nomorWa("+62 812 0000 1111")).toBe("6281200001111");
     expect(nomorWa("-")).toBeNull();

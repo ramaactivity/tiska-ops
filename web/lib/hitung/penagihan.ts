@@ -48,19 +48,22 @@ const jamWib = () => Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", 
  * Salam mengikuti jam WIB; klien korporat (perusahaan/organisasi/instansi) disapa "Bapak/Ibu", bukan "Kak".
  */
 export function pesanPengingat(
-  invoice: { nomor: string; sisa: string; tempo: string }[],
-  { korporat = false, jam = jamWib() }: { korporat?: boolean; jam?: number } = {},
+  invoice: { nomor: string; sisa: string; tempo: string; acara?: string | null }[],
+  { korporat = false, jam = jamWib(), rekening = null }: { korporat?: boolean; jam?: number; rekening?: string | null } = {},
 ): string {
   if (!invoice.length) return "";
   const salam = jam < 11 ? "pagi" : jam < 15 ? "siang" : jam < 18 ? "sore" : "malam";
   const sapa = korporat ? "Bapak/Ibu" : "Kak";
   const total = invoice.reduce((s, i) => s + Number(i.sisa), 0);
+  // Nama acara membantu klien mengenali tagihannya tanpa membuka arsip (audit I11).
+  const untuk = (i: (typeof invoice)[number]) => (i.acara?.trim() ? ` untuk ${i.acara.trim()}` : "");
   const rincian =
     invoice.length === 1
-      ? `invoice ${invoice[0].nomor} sebesar ${rp(invoice[0].sisa)} (jatuh tempo ${tgl(invoice[0].tempo)})`
-      : `${invoice.length} invoice dengan total ${rp(total)}:\n${invoice.map((i) => `- ${i.nomor}: ${rp(i.sisa)} (jatuh tempo ${tgl(i.tempo)})`).join("\n")}`;
+      ? `invoice ${invoice[0].nomor}${untuk(invoice[0])} sebesar ${rp(invoice[0].sisa)} (jatuh tempo ${tgl(invoice[0].tempo)})`
+      : `${invoice.length} invoice dengan total ${rp(total)}:\n${invoice.map((i) => `- ${i.nomor}${untuk(i)}: ${rp(i.sisa)} (jatuh tempo ${tgl(i.tempo)})`).join("\n")}`;
+  const bayarKe = rekening ? `\n\nPembayaran bisa ditransfer ke ${rekening}.` : "";
   const penutup = korporat ? "Mohon informasi jadwal pembayarannya, Bapak/Ibu." : "Mohon info jadwal pembayarannya ya, Kak.";
-  return `Selamat ${salam} ${sapa}, kami dari Tiska Catering mau mengingatkan ${rincian}.\n\n${penutup} Terima kasih.`;
+  return `Selamat ${salam} ${sapa}, kami dari Tiska Catering mau mengingatkan ${rincian}.${bayarKe}\n\n${penutup} Terima kasih.`;
 }
 
 /** Nomor HP Indonesia → format wa.me (62…); null bila tidak terbaca. */
@@ -109,6 +112,12 @@ export function labelRekening(bank: string | null | undefined, nomor: string | n
   if (!angka) return null;
   const nama = (bank ?? "").replace(/\s*\(.*$/, "").trim();
   return nama ? `${nama} ${angka}` : angka;
+}
+
+/** Rekening untuk draf WA: "BCA 1234567890 a.n. PT …"; null bila nomornya belum diisi. */
+export function teksRekening(bank: string | null | undefined, nomor: string | null | undefined, pemilik: string | null | undefined): string | null {
+  const l = labelRekening(bank, nomor);
+  return l ? `${l}${pemilik?.trim() ? ` a.n. ${pemilik.trim()}` : ""}` : null;
 }
 
 /**

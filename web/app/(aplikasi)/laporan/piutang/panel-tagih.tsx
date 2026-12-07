@@ -22,11 +22,13 @@ export type DataPanel = {
   hp: string | null;
   sisa: string;
   terlambatNilai: string;
-  invoice: { id: string; nomor: string; tempo: string; sisa: string; terlambat: number }[];
+  invoice: { id: string; nomor: string; tempo: string; sisa: string; terlambat: number; acara: string | null }[];
   riwayat: { id: string; teks: string; kapan: string }[];
   bolehCatatBayar: boolean;
   /** Jenis klien dari data customer; kosong → ditebak dari namanya. */
   jenis?: string | null;
+  /** Rekening perusahaan untuk draf WA ("BCA 1234567890 a.n. …"); kosong = baris transfer tidak ditulis. */
+  rekening?: string | null;
 };
 
 const rp = (v: string | number) => `Rp ${Math.round(Number(v)).toLocaleString("id-ID")}`;
@@ -43,7 +45,7 @@ export function PanelTagih({ d }: { d: DataPanel }) {
   const [pilih, setPilih] = useState<string[]>(awal.length ? awal : d.invoice.map((i) => i.id));
   const terpilih = d.invoice.filter((i) => pilih.includes(i.id));
   const korporat = ["perusahaan", "organisasi", "instansi"].includes(d.jenis ?? tebakJenisKlien(d.nama));
-  const draf = useMemo(() => pesanPengingat(terpilih, { korporat }), [terpilih, korporat]);
+  const draf = useMemo(() => pesanPengingat(terpilih, { korporat, rekening: d.rekening }), [terpilih, korporat, d.rekening]);
   const [pesan, setPesan] = useState<string | null>(null);
   const [janji, setJanji] = useState("");
   const [bukaJanji, setBukaJanji] = useState(false);

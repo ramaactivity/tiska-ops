@@ -1,6 +1,6 @@
 import { format } from "date-fns";
 import { id as localeId } from "date-fns/locale";
-import { ArrowLeft, Banknote, ChevronRight, FileCheck2, PencilLine, Receipt, ReceiptText } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Banknote, ChevronRight, FileCheck2, PencilLine, Receipt, ReceiptText } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -74,6 +74,8 @@ export default async function HalamanDetailPembayaran({
     })
     .join(" · ");
 
+  const lunas = p.payment_details.map((b) => b.invoices).filter((t) => t.status === "paid");
+
   return (
     <Halaman>
       <ToastTersimpan
@@ -109,6 +111,13 @@ export default async function HalamanDetailPembayaran({
             <Receipt className="size-4" />
             Kwitansi
           </Button>
+          {/* Pembayaran ini melunasi invoice → nota lunasnya bisa langsung dikirim (D-258). */}
+          {lunas.map((t) => (
+            <Button key={t.id.toString()} variant="outline" size="sm" render={<a href={`/tagihan/${t.id}/nota-lunas`} target="_blank" rel="noopener" />}>
+              <BadgeCheck className="size-4" />
+              {lunas.length > 1 ? `Nota lunas ${t.invoice_number}` : "Nota lunas"}
+            </Button>
+          ))}
           <Button variant="outline" size="sm" render={<Link href={`/pembayaran/${p.id}/ubah`} />}>
             <PencilLine className="size-4" />
             Ubah

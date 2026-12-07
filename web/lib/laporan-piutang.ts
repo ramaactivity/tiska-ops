@@ -49,6 +49,8 @@ export type BarisPiutang = {
   nomor: string;
   /** Kapan acaranya (selalu sudah lewat di piutang); kosong = dokumen lama tanpa tanggal. */
   tanggalAcara: Date[];
+  /** Nama acara di invoice (mis. "Wedding Rina & Budi"); kosong = tidak diisi. */
+  acara: string | null;
   idPelanggan: string;
   nama: string;
   kode: string;
@@ -132,6 +134,7 @@ export async function ambilPiutang(kunci: string, milik: SaringMilik): Promise<H
       grand_total: true,
       paid_amount: true,
       customer_id: true,
+      event_type: true,
       customers: { select: { id: true, name: true, customer_code: true, pic_name: true } },
       // Kolom lamanya ikut diambil — lihat catatan di tanggalAcaraDokumen().
       event_date: true,
@@ -186,6 +189,7 @@ export async function ambilPiutang(kunci: string, milik: SaringMilik): Promise<H
       idTagihan: t.id.toString(),
       nomor: t.invoice_number,
       tanggalAcara,
+      acara: t.event_type?.trim() || null,
       idPelanggan: t.customer_id.toString(),
       nama: t.customers.name,
       kode: t.customers.customer_code,
@@ -291,7 +295,7 @@ export type CustomerTagih = {
   kode: string;
   pic: string | null;
   hp: string | null;
-  invoice: { id: string; nomor: string; tempo: string; sisa: string; terlambat: number }[];
+  invoice: { id: string; nomor: string; tempo: string; sisa: string; terlambat: number; acara: string | null }[];
   sisa: Decimal;
   terlambatNilai: Decimal;
   kontakTerakhir: { jenis: string; kapan: Date; catatan: string | null; janji: string | null } | null;
@@ -327,7 +331,7 @@ export async function ambilPenagihan(milik: SaringMilik): Promise<{ hasil: Hasil
         kontakTerakhir: null,
         janjiAktif: null,
       } satisfies CustomerTagih);
-    c.invoice.push({ id: b.idTagihan, nomor: b.nomor, tempo: iso(b.tempo), sisa: b.sisa.toFixed(0), terlambat: b.hariTerlambat });
+    c.invoice.push({ id: b.idTagihan, nomor: b.nomor, tempo: iso(b.tempo), sisa: b.sisa.toFixed(0), terlambat: b.hariTerlambat, acara: b.acara });
     c.sisa = c.sisa.plus(b.sisa);
     if (b.hariTerlambat > 0) c.terlambatNilai = c.terlambatNilai.plus(b.sisa);
     peta.set(b.idPelanggan, c);

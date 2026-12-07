@@ -73,10 +73,10 @@ export function KartuAngka({
         <span className="truncate">{label}</span>
       </p>
       <p
-        className={`mt-2.5 text-foreground ${
-          // Angka uang tidak boleh terpotong "Rp 14.244.2…" (D-172): ukuran mengikuti lebar kartu.
-          teks ? "truncate text-lg font-semibold" : `uang whitespace-nowrap ${menonjol ? "text-[clamp(1.125rem,12cqi,1.625rem)]" : "text-[clamp(1rem,11.5cqi,1.5rem)]"} font-bold`
-        }`}
+        className={`mt-2.5 text-foreground ${teks ? "truncate text-lg font-semibold" : "uang whitespace-nowrap font-bold"}`}
+        // Angka uang tidak boleh terpotong/keluar kartu (D-172): huruf mono ±0,62em per karakter, jadi ukurannya =
+        // lebar kartu ÷ jumlah karakter — "Rp 1.031.818.425" mengecil, "Rp 0" tetap besar.
+        style={teks ? undefined : { fontSize: `clamp(0.875rem, calc(100cqi / ${(Math.max(nilai.length, 8) * 0.64).toFixed(2)}), ${menonjol ? 1.625 : 1.5}rem)` }}
       >
         {nilai}
       </p>

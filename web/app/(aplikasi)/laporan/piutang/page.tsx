@@ -9,8 +9,9 @@ import { KartuAngka, PapanAngka } from "@/components/kartu-angka";
 import { Pencarian } from "@/components/pencarian";
 import { SaringStatus } from "@/components/saring-status";
 import { Button } from "@/components/ui/button";
-import { kelompokTagih, LABEL_TAGIH, URUTAN_TAGIH } from "@/lib/hitung/penagihan";
+import { kelompokTagih, LABEL_TAGIH, teksRekening, URUTAN_TAGIH } from "@/lib/hitung/penagihan";
 import { bacaIzin } from "@/lib/izin";
+import { prisma } from "@/lib/prisma";
 import { ambilPenagihan, ambilPiutang, type CustomerTagih, KELOMPOK, riwayatPenagihan } from "@/lib/laporan-piutang";
 import { bolehBuka } from "@/lib/navigasi";
 import { hanyaMiliknya, wajibIzin } from "@/lib/rbac";
@@ -56,7 +57,11 @@ export default async function HalamanPiutang({ searchParams }: PageProps<"/lapor
 
   let panel: DataPanel | null = null;
   if (tab === "" && dipilih) {
-    const [riwayat, izin] = await Promise.all([riwayatPenagihan(dipilih.c.id), bacaIzin()]);
+    const [riwayat, izin, perusahaan] = await Promise.all([
+      riwayatPenagihan(dipilih.c.id),
+      bacaIzin(),
+      prisma.company_settings.findUnique({ where: { id: BigInt(1) }, select: { bank_name: true, bank_account_number: true, bank_account_holder: true } }),
+    ]);
     const c = dipilih.c;
     panel = {
       id: c.id,
@@ -73,6 +78,7 @@ export default async function HalamanPiutang({ searchParams }: PageProps<"/lapor
         kapan: format(r.created_at, "d MMM, HH.mm", { locale: localeId }),
       })),
       bolehCatatBayar: bolehBuka(sesi.peran, "pembayaran", izin),
+      rekening: teksRekening(perusahaan?.bank_name, perusahaan?.bank_account_number, perusahaan?.bank_account_holder),
     };
   }
 

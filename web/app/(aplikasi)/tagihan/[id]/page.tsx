@@ -1,5 +1,6 @@
 import { hariIniWib, hariWib, labelTanggal } from "@/lib/kalender";
 import { riwayatPenagihan } from "@/lib/laporan-piutang";
+import { teksRekening } from "@/lib/hitung/penagihan";
 import { JENIS_ACARA, type JenisAcara } from "@/lib/hitung/acara";
 import { TeksSyarat } from "@/components/teks-syarat";
 import { ISTILAH, JENIS_PESANAN, type JenisPesanan, labelLayanan, labelLokasi, labelPajak, labelPpn } from "@/lib/istilah";
@@ -227,13 +228,14 @@ export default async function HalamanDetailTagihan({ params, searchParams }: Pag
     belumLunas && sisa.gt(0) && bolehBuka(sesi.peran, "laporan-piutang", izin)
       ? await (async () => {
           const hariIni = hariIniWib();
-          const [inv, riwayat] = await Promise.all([
+          const [inv, riwayat, perusahaan] = await Promise.all([
             prisma.invoices.findMany({
               where: { customer_id: t.customer_id, status: { in: ["unpaid", "partial", "overdue"] }, ...hanyaMiliknya(sesi) },
               orderBy: { due_date: "asc" },
-              select: { id: true, invoice_number: true, due_date: true, grand_total: true, paid_amount: true },
+              select: { id: true, invoice_number: true, due_date: true, grand_total: true, paid_amount: true, event_type: true },
             }),
             riwayatPenagihan(t.customer_id.toString()),
+            prisma.company_settings.findUnique({ where: { id: BigInt(1) }, select: { bank_name: true, bank_account_number: true, bank_account_holder: true } }),
           ]);
           const baris = inv.map((x) => {
             const tempo = x.due_date.toISOString().slice(0, 10);
@@ -241,6 +243,7 @@ export default async function HalamanDetailTagihan({ params, searchParams }: Pag
               id: x.id.toString(),
               nomor: x.invoice_number,
               tempo,
+              acara: x.event_type?.trim() || null,
               sisa: x.grand_total.minus(x.paid_amount).toFixed(0),
               terlambat: Math.max(0, Math.round((Date.parse(hariIni) - Date.parse(tempo)) / 86_400_000)),
             };
@@ -250,6 +253,7 @@ export default async function HalamanDetailTagihan({ params, searchParams }: Pag
             nama: t.customers.name,
             kode: t.customers.customer_code,
             jenis: t.customers.client_type,
+            rekening: teksRekening(perusahaan?.bank_name, perusahaan?.bank_account_number, perusahaan?.bank_account_holder),
             pic: t.customers.pic_name,
             hp: t.contact_phone || t.customers.phone,
             sisa: baris.reduce((s, b) => s + Number(b.sisa), 0).toFixed(0),
