@@ -3,7 +3,7 @@
 Permintaan Mas Reza (7 Des 2026, lewat Rama): fitur untuk mengatur, mencatat, dan memantau cuti karyawan. Jatah 12 hari
 berkurang otomatis setiap kali cuti dipakai. Karyawan kantor, tim kitchen, dan tim captain dipisah.
 
-Status: **riset & rancangan, belum ada kode**. Aturan perusahaan di bagian 6 perlu dijawab Mas Reza dulu, karena
+Status: **riset & rancangan, belum ada kode**. Titik berangkat: Excel Mas Reza (bagian 3b). Aturan perusahaan di bagian 6 perlu dijawab Mas Reza dulu, karena
 menentukan cara sistem menghitung.
 
 **Pembaruan 7 Des 2026 (Rama): fokus karyawan kantor dulu** — lihat bagian 4. Kitchen & captain belum ikut.
@@ -72,6 +72,43 @@ Dari UU Ketenagakerjaan Pasal 93:
 
 Yang **tidak** kita tiru: absensi sidik jari/GPS, slip gaji, dan BPJS. Itu wilayah lain dan tidak diminta.
 
+## 3b. Excel "Jatah Cuti TC" buatan Mas Reza (dibedah 7 Des 2026)
+
+Salinan asli: repo arsip `lampiran/excel/Jatah Cuti TC.xlsx`. Isinya masih **templat dengan satu contoh**
+(HR001 Budi, divisi HRD, masuk 20 Jan 2026, cuti 24–31 Des 2026 "Pergi keluar negeri"). Aplikasi berangkat dari
+struktur ini: istilah dan kolomnya dipakai apa adanya supaya Mas Reza langsung kenal.
+
+**Struktur yang dipertahankan**
+
+| Sheet Excel | Kolom | Di aplikasi |
+|---|---|---|
+| **Saldo Cuti** (data karyawan & saldo, 26 baris) | NIK · Nama · Divisi · Tgl Masuk · Jatah Cuti Tahunan · Pemakaian Cuti · Cuti terpakai · Sisa Cuti | Tab **Saldo Cuti**: satu baris per karyawan, kolom sama |
+| **Keterangan** (catatan cuti, 53 baris) | Tgl Mulai · Tgl Selesai · NIK · Nama (otomatis dari NIK) · Jenis Cuti · Jumlah Hari (otomatis) · Keterangan | Tab **Catatan Cuti**: form isian dengan kolom sama, nama dipilih dari daftar |
+
+Yang langsung dipakai dari Excel: **NIK** (nomor karyawan, belum ada di aplikasi → kolom baru), **Divisi**,
+**Tgl Masuk**, **Jatah 12**, dan pola "isi catatan → saldo terhitung sendiri".
+
+**Kelemahan rumus Excel yang diperbaiki di aplikasi** (dicek dari rumusnya, bukan ditebak)
+
+1. **Jumlah hari salah.** Rumusnya `DAYS(Tgl Selesai, Tgl Mulai)`:
+   - Cuti **1 hari** (mulai = selesai) terhitung **0 hari**. Cuti 2 hari terhitung 1. Selalu kurang 1.
+   - Sabtu, Minggu, dan tanggal merah ikut terhitung. Contoh di Excel 24–31 Des 2026 terhitung **7**, padahal hari kerja
+     Senin–Jumat di rentang itu (tanpa Natal 25 Des) hanya **5**: 24, 28, 29, 30, 31.
+   - Aplikasi: hitung hari kerja orang itu saja (Senin–Jumat, atau Senin–Rabu untuk Mbak Rakhma), tanpa tanggal merah.
+2. **Catatan lama bisa tidak terhitung.** Rumus `SUMIF` di sheet Saldo bergeser satu baris tiap karyawan (baris 4
+   membaca Keterangan baris 3–55, baris 10 membaca 9–61, dst.). Karyawan ke-7 tidak menghitung 6 catatan pertama;
+   karyawan terakhir tidak menghitung 25 catatan pertama. **Sisa cuti jadi lebih besar dari seharusnya.**
+3. **Semua jenis cuti memotong jatah.** `SUMIF` hanya melihat NIK, tidak melihat Jenis Cuti. Sakit atau izin menikah
+   ikut mengurangi 12 hari, padahal menurut aturan (bagian 2b) tidak.
+4. **Tidak ada pergantian tahun.** Catatan 2027 akan ditumpuk dengan 2026; jatah tidak pernah diperbarui.
+5. **Nama bisa tertukar.** `MATCH` tanpa angka 0 di ujung mencari "yang mendekati" dan hanya benar kalau NIK tersusun
+   urut. Kalau NIK diisi acak, nama yang muncul bisa milik orang lain.
+6. **Tanpa pilihan baku.** Jenis Cuti diketik bebas (tidak ada daftar pilihan), jadi "Cuti Tahunan" vs "cuti tahunan"
+   vs "Tahunan" dianggap beda. Kapasitas terbatas 26 karyawan & 53 catatan.
+7. **Jatah tetap 12 walau baru masuk.** Budi (masuk 20 Jan 2026) menurut aturan baru berhak cuti setelah 20 Jan 2027.
+   Kolom "Cuti terpakai" sama persis dengan "Pemakaian Cuti" (`=G4`), kemungkinan disiapkan untuk saldo awal/koreksi →
+   di aplikasi jadi kolom **Penyesuaian** (saldo awal, sisa tahun lalu, koreksi) dengan alasan wajib diisi.
+
 ## 4. Ruang lingkup: karyawan kantor dulu (keputusan Rama, 7 Des 2026)
 
 - **Kantor** masuk Senin–Jumat. Ada juga karyawan kantor yang masuknya hanya beberapa hari, misalnya **Mbak Rakhma
@@ -131,7 +168,8 @@ bukan tertanam di aplikasi.
 | 6 | Siapa menyetujui? Cuti Mas Reza sendiri disetujui siapa? | Mas Reza untuk semua; cuti Mas Reza disetujui owner |
 | 7 | Minimal mengajukan berapa hari sebelumnya? | 3 hari kerja (sakit & duka dikecualikan), hanya peringatan |
 | 8 | Surat dokter wajib mulai hari ke berapa? Tidak masuk tanpa keterangan memotong jatah atau gaji? Ada cuti setengah hari? | Surat dokter mulai hari ke-2; tanpa keterangan dicatat "tidak dibayar" (keputusan potong gaji di Finance); setengah hari boleh |
-| 9 | Tanggal masuk kerja tiap orang & cuti yang sudah dipakai 2026? | Mas Reza isi sekali di halaman Cuti |
+| 9 | Tanggal masuk kerja, **NIK**, dan divisi tiap orang, plus cuti yang sudah dipakai 2026? (Excel masih berisi contoh Budi) | Mas Reza isi Excel-nya lalu kami impor, atau isi langsung di halaman Cuti |
+| 10 | Jenis cuti apa saja yang dipakai di kolom Jenis Cuti? | Cuti Tahunan (potong jatah) · Sakit · Izin khusus (menikah, duka, dll.) · Melahirkan · Izin tidak dibayar. Hanya Cuti Tahunan yang memotong |
 
 ## 7. Urutan pengerjaan
 
