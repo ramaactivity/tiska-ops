@@ -41,6 +41,8 @@ const STATUS = [
   { nilai: "approved", label: "Disetujui" },
   { nilai: "rejected", label: "Ditolak" },
   { nilai: "expired", label: "Kadaluarsa" },
+  // Disetujui tapi belum dijadikan invoice (audit K7).
+  { nilai: "belum-invoice", label: "Belum di-invoice" },
 ];
 
 export default async function HalamanPenawaran({ searchParams }: PageProps<"/penawaran">) {
@@ -88,19 +90,35 @@ export default async function HalamanPenawaran({ searchParams }: PageProps<"/pen
       owner_approval: true,
       contact_person: true,
       customers: { select: { name: true, pic_name: true } },
+      invoices: { take: 1, select: { id: true, invoice_number: true } },
     },
   });
 
-  const { kolom, arah } = bacaUrut(urut, ["nomor", "customer", "tanggal", "nilai"] as const, "-nomor");
+  // Persetujuan owner hanya relevan selama quotation masih bisa dikirim (audit Q4).
+  const menungguOwner = (p: (typeof semua)[number]) => p.owner_approval === "perlu" && (p.status === "draft" || p.status === "sent");
+  const cocok = (p: (typeof semua)[number], st: string) =>
+    st === "belum-invoice" ? p.status === "approved" && p.invoices.length === 0 : st === "owner" ? menungguOwner(p) : p.status === st;
+  const { kolom, arah } = bacaUrut(urut, ["nomor", "customer", "tanggal", "acara", "nilai"] as const, "-nomor");
+  const tanggalAcara = (p: (typeof semua)[number]) =>
+    tanggalAcaraDokumen(p.quotation_event_dates, p.event_date, p.event_days)[0]?.toISOString() ?? "9999";
   const daftar = urutkan(
-    saring ? semua.filter((p) => p.status === saring) : semua,
-    (p) => (kolom === "nomor" ? Number(p.id) : kolom === "customer" ? p.customers.name : kolom === "tanggal" ? p.quotation_date : Number(p.grand_total)),
+    saring ? semua.filter((p) => cocok(p, saring)) : semua,
+    (p) =>
+      kolom === "nomor"
+        ? Number(p.id)
+        : kolom === "customer"
+          ? p.customers.name
+          : kolom === "tanggal"
+            ? p.quotation_date
+            : kolom === "acara"
+              ? tanggalAcara(p)
+              : Number(p.grand_total),
     arah,
   );
   const nilaiTotal = daftar.reduce((jumlah, p) => jumlah + Number(p.grand_total), 0);
-  const per = (st: string) => semua.filter((p) => p.status === st);
+  const per = (st: string) => semua.filter((p) => cocok(p, st));
   const nilai = (xs: typeof semua) => rupiah(xs.reduce((j, p) => j + Number(p.grand_total), 0));
-  const tunggu = semua.filter((p) => p.owner_approval === "perlu");
+  const tunggu = semua.filter(menungguOwner);
 
   return (
     <Halaman>
@@ -126,11 +144,17 @@ export default async function HalamanPenawaran({ searchParams }: PageProps<"/pen
           nilai={String(tunggu.length)}
           keterangan={tunggu.length ? "Untung di bawah batas — perlu persetujuan" : "Tidak ada yang menunggu"}
           nada={tunggu.length ? "perhatian" : "netral"}
+          href={tunggu.length ? "/penawaran?status=owner" : undefined}
         />
       </PapanAngka>
 
       <div className="flex flex-wrap items-end justify-between gap-3 pb-4">
-        <SaringStatus pilihan={STATUS.map((x) => ({ ...x, jumlah: x.nilai ? per(x.nilai).length : semua.length }))} />
+        <SaringStatus
+          pilihan={[...STATUS, ...(tunggu.length || saring === "owner" ? [{ nilai: "owner", label: "Menunggu owner" }] : [])].map((x) => ({
+            ...x,
+            jumlah: x.nilai ? per(x.nilai).length : semua.length,
+          }))}
+        />
         <div className="w-full sm:w-80">
           <Pencarian placeholder="Cari nomor, customer, atau acara…" />
         </div>
@@ -163,7 +187,7 @@ export default async function HalamanPenawaran({ searchParams }: PageProps<"/pen
               <tr className="border-b">
                 <ThUrut kolom="nomor" className="w-px">Nomor</ThUrut>
                 <ThUrut kolom="customer" className="w-full">Customer</ThUrut>
-                <Th className="w-px">Berlaku sampai</Th>
+                <ThUrut kolom="acara" className="w-px">Tanggal acara</ThUrut>
                 <Th className="w-px">Status</Th>
                 <ThUrut kolom="nilai" kanan className="w-px">Nilai</ThUrut>
                 <Th className="w-px"><span className="sr-only">Tindakan</span></Th>
@@ -191,13 +215,19 @@ export default async function HalamanPenawaran({ searchParams }: PageProps<"/pen
                       tanggalAcara={ringkasTanggalAcaraPendek(tanggalAcaraDokumen(p.quotation_event_dates, p.event_date, p.event_days))}
                     />
                   </Td>
-                  <Td className="whitespace-nowrap text-muted-foreground">
-                    {format(p.valid_until, "d MMM yyyy", { locale: localeId })}
+                  <Td className="whitespace-nowrap">
+                    {ringkasTanggalAcaraPendek(tanggalAcaraDokumen(p.quotation_event_dates, p.event_date, p.event_days)) || "—"}
+                    <span className="block text-xs text-muted-foreground">berlaku s.d. {format(p.valid_until, "d MMM", { locale: localeId })}</span>
                   </Td>
                   <Td className="whitespace-nowrap">
                     <div className="flex flex-col items-start gap-1">
                       <StatusPenawaran status={p.status} />
-                      {p.owner_approval === "perlu" ? <Pil nada="perhatian">Menunggu owner</Pil> : null}
+                      {menungguOwner(p) ? <Pil nada="perhatian">Menunggu owner</Pil> : null}
+                      {p.invoices[0] ? (
+                        <Link href={`/tagihan/${p.invoices[0].id}`} className="nomor-dokumen text-xs text-primary underline-offset-4 hover:underline">
+                          {p.invoices[0].invoice_number}
+                        </Link>
+                      ) : null}
                     </div>
                   </Td>
                   <Td className="uang text-right whitespace-nowrap">

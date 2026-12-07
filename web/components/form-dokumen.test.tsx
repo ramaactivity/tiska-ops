@@ -30,6 +30,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 // Aksi server menu (D-159) menyentuh database — di tes form cukup tiruannya.
 vi.mock("@/app/(aplikasi)/menu/actions", () => ({ kategoriMenuDariDokumen: vi.fn(), daftarkanMenuDariDokumen: vi.fn() }));
 vi.mock("@/app/(aplikasi)/peralatan/actions", () => ({ daftarkanAlatDariDokumen: vi.fn() }));
+vi.mock("@/app/(aplikasi)/pelanggan/actions", () => ({ simpanPelanggan: vi.fn() }));
 
 import { FormDokumen } from "./form-dokumen";
 

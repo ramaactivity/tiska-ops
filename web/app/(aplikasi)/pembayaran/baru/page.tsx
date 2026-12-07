@@ -17,8 +17,9 @@ export default async function HalamanPembayaranBaru({
 }: PageProps<"/pembayaran/baru">) {
   await wajibIzin("pembayaran");
 
-  const { tagihan: idTagihan } = await searchParams;
-  const dariTagihan = typeof idTagihan === "string" ? idTagihan : "";
+  const { tagihan: idTagihan, pelanggan: idPelanggan } = await searchParams;
+  const dariTagihan = typeof idTagihan === "string" && /^\d+$/.test(idTagihan) ? idTagihan : "";
+  const dariPelanggan = typeof idPelanggan === "string" && /^\d+$/.test(idPelanggan) ? idPelanggan : "";
 
   const pelanggan = await prisma.customers.findMany({
     orderBy: { name: "asc" },
@@ -30,11 +31,11 @@ export default async function HalamanPembayaranBaru({
   let pelangganAwal = "";
   let daftarTagihan: BarisTagihan[] = [];
 
-  if (dariTagihan) {
-    const t = await prisma.invoices.findUnique({
-      where: { id: BigInt(dariTagihan) },
-      select: { customer_id: true },
-    });
+  if (dariTagihan || dariPelanggan) {
+    // Dari halaman customer: customernya terpilih, invoice belum lunasnya dimuat.
+    const t = dariTagihan
+      ? await prisma.invoices.findUnique({ where: { id: BigInt(dariTagihan) }, select: { customer_id: true } })
+      : { customer_id: BigInt(dariPelanggan) };
 
     if (t) {
       pelangganAwal = t.customer_id.toString();

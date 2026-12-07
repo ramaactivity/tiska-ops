@@ -1,6 +1,6 @@
 import { format } from "date-fns";
 import { id as localeId } from "date-fns/locale";
-import { Filter, Plus, ReceiptText } from "lucide-react";
+import { Filter, ReceiptText } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -34,7 +34,10 @@ import { hanyaMiliknya, wajibIzin } from "@/lib/rbac";
 import { d, rupiah } from "@/lib/uang";
 import { bacaUrut, urutkan } from "@/lib/urut";
 
+import { quotationSiapInvoice } from "@/lib/quotation-siap";
+
 import { tandaiJatuhTempo } from "./actions";
+import { TombolBuatInvoice } from "./tombol-buat-invoice";
 import { AksiBaris } from "./aksi-baris";
 
 export const metadata: Metadata = { title: "Invoice" };
@@ -158,6 +161,7 @@ export default async function HalamanTagihan({ searchParams }: PageProps<"/tagih
   const terlambat = per("overdue");
 
   const bolehKelolaUang = kelolaUang(sesi.peran);
+  const siapInvoice = await quotationSiapInvoice(sesi);
 
   const sisaTotal = daftar
     .filter((t) => t.status !== "cancelled" && t.status !== "paid")
@@ -170,12 +174,7 @@ export default async function HalamanTagihan({ searchParams }: PageProps<"/tagih
         jumlah={dasar.length}
         judul="Invoice"
         keterangan="Invoice yang sudah terbit beserta sisa yang belum dibayar."
-        aksi={
-          <Button render={<Link href="/tagihan/baru" />}>
-            <Plus className="size-4" />
-            Buat invoice
-          </Button>
-        }
+        aksi={<TombolBuatInvoice siap={siapInvoice} />}
       />
 
       {/* Datang dari kartu Dashboard. Tanpa keterangan ini, daftar yang
@@ -225,10 +224,7 @@ export default async function HalamanTagihan({ searchParams }: PageProps<"/tagih
             }
             aksi={
               kunci || saring ? undefined : (
-                <Button size="sm" render={<Link href="/tagihan/baru" />}>
-                  <Plus className="size-4" />
-                  Buat invoice
-                </Button>
+                <TombolBuatInvoice siap={siapInvoice} ukuran="sm" />
               )
             }
           />

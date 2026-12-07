@@ -25,7 +25,7 @@ export default async function HalamanPenawaranBaru({ searchParams }: PageProps<"
   const sesi = await wajibIzin("penawaran");
 
   // Dari "Buat quotation" di lead (D-047): isian awal diambil dari lead-nya.
-  const { lead: idLead, salin } = await searchParams;
+  const { lead: idLead, salin, pelanggan: idPelanggan } = await searchParams;
   // "Pakai lagi" (D-202): quotation lama sebagai titik awal.
   const asalSalin =
     typeof salin === "string" && /^\d+$/.test(salin)
@@ -43,6 +43,9 @@ export default async function HalamanPenawaranBaru({ searchParams }: PageProps<"
       select: { quotation_terms_default: true },
     }),
   ]);
+
+  // Dari halaman customer: customer & kontaknya langsung terisi.
+  const pAwal = !lead && typeof idPelanggan === "string" ? pelanggan.find((x) => x.id === idPelanggan) : undefined;
 
   const [penandatangan, paket, zona, bisnis, menu, syarat, kop, sumber, hargaJual, alat] = await Promise.all([
     penandatanganAktif(),
@@ -85,9 +88,9 @@ export default async function HalamanPenawaranBaru({ searchParams }: PageProps<"
         syarat={syarat}
         aturanZona={zona}
         isiAwal={asalSalin ? pakaiLagi(isiAwalPenawaran(asalSalin, bisnis.ppn_pct, penandatangan[0]?.id), hariIni(), hariIni(14)) : {
-          customer_id: lead?.customer_id?.toString() ?? "",
-          contact_person: lead?.name ?? "",
-          contact_phone: lead?.phone ?? "",
+          customer_id: lead?.customer_id?.toString() ?? pAwal?.id ?? "",
+          contact_person: lead?.name ?? pAwal?.contact_person ?? "",
+          contact_phone: lead?.phone ?? pAwal?.phone ?? "",
           contact_cc_name: "",
           contact_cc_phone: "",
           lead_id: lead?.id.toString(),

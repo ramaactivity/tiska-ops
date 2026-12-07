@@ -6,6 +6,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
+import { ToastTersimpan } from "@/components/toast-tersimpan";
 import { Halaman } from "@/components/halaman";
 import { KartuAngka } from "@/components/kartu-angka";
 import { StatusTagihan } from "@/components/lencana-status";
@@ -29,10 +30,12 @@ const LABEL_METODE: Record<string, string> = {
 
 export default async function HalamanDetailPembayaran({
   params,
+  searchParams,
 }: PageProps<"/pembayaran/[id]">) {
   await wajibIzin("pembayaran");
 
   const { id } = await params;
+  const { tersimpan } = await searchParams;
 
   const p = await prisma.payments.findUnique({
     where: { id: BigInt(id) },
@@ -50,6 +53,7 @@ export default async function HalamanDetailPembayaran({
               grand_total: true,
               paid_amount: true,
               status: true,
+              quotations: { select: { id: true, quotation_number: true } },
             },
           },
         },
@@ -62,8 +66,22 @@ export default async function HalamanDetailPembayaran({
   const nilaiKwitansi = d(p.total_amount).plus(d(p.pph23_amount));
   const batasMeterai = (await bacaPengaturanBisnis()).materai.batas;
 
+  // Momen selesai: status tiap invoice sesudah uang ini masuk + jalan ke kwitansi (audit P5).
+  const ringkasStatus = p.payment_details
+    .map((b) => {
+      const sisa = d(b.invoices.grand_total).minus(d(b.invoices.paid_amount));
+      return `${b.invoices.invoice_number} ${b.invoices.status === "paid" ? "lunas" : `sisa ${rupiah(sisa)}`}`;
+    })
+    .join(" · ");
+
   return (
     <Halaman>
+      <ToastTersimpan
+        tampil={tersimpan === "1"}
+        pesan={`${p.payment_number} tersimpan`}
+        keterangan={ringkasStatus || undefined}
+        aksi={{ label: "Buka kwitansi", href: `/pembayaran/${p.id}/kwitansi`, tabBaru: true }}
+      />
       <HangatkanPdf />
       <Link href="/pembayaran" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-primary">
         <ArrowLeft className="size-4" />
@@ -77,7 +95,7 @@ export default async function HalamanDetailPembayaran({
             <h1 className="font-mono text-xl font-bold tracking-tight text-primary-strong sm:text-[1.75rem]">{p.payment_number}</h1>
           </div>
           <p className="mt-2 text-[0.9375rem] text-muted-foreground">
-            <span className="font-medium text-foreground">{p.customers.name}</span>
+            <Link href={`/pelanggan/${p.customers.id}`} className="font-medium text-foreground underline-offset-4 hover:text-primary hover:underline">{p.customers.name}</Link>
             {" · "}
             {format(p.payment_date, "d MMMM yyyy", { locale: localeId })} ·{" "}
             {LABEL_METODE[p.payment_method] ?? p.payment_method}
@@ -86,11 +104,8 @@ export default async function HalamanDetailPembayaran({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            render={<a href={`/pembayaran/${p.id}/kwitansi`} target="_blank" rel="noopener" />}
-          >
+          {/* Kwitansi = yang dikirim ke klien sesudah uang masuk → tombol utama (audit P5). */}
+          <Button size="sm" render={<a href={`/pembayaran/${p.id}/kwitansi`} target="_blank" rel="noopener" />}>
             <Receipt className="size-4" />
             Kwitansi
           </Button>
@@ -147,7 +162,8 @@ export default async function HalamanDetailPembayaran({
                   <StatusTagihan status={baris.invoices.status} />
                 </div>
                 <span className="text-xs text-muted-foreground">
-                  jatuh tempo {format(baris.invoices.due_date, "d MMM yyyy", { locale: localeId })}
+                  jatuh tempo {format(baris.invoices.due_date, "EEEE, d MMM yyyy", { locale: localeId })}
+                  {baris.invoices.quotations ? ` · dari ${baris.invoices.quotations.quotation_number}` : ""}
                 </span>
               </div>
               <div className="flex flex-col items-end gap-0.5 text-right">

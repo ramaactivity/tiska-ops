@@ -144,7 +144,8 @@ export default async function HalamanOperasional({ searchParams }: PageProps<"/o
   // Panel kanan: yang menunggu keputusan owner & tagihan lewat jatuh tempo.
   const [tungguOwner, terlambat] = await Promise.all([
     prisma.quotations.findMany({
-      where: { owner_approval: "perlu" },
+      // Hanya yang masih bisa dikirim; yang ditolak/kadaluarsa tidak menunggu siapa pun (audit Q4).
+      where: { owner_approval: "perlu", status: { in: ["draft", "sent"] } },
       orderBy: { id: "desc" },
       take: 4,
       select: { id: true, quotation_number: true, grand_total: true, customers: { select: { name: true } } },

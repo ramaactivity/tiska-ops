@@ -42,6 +42,7 @@ import { format } from "date-fns";
 import { id as localeId } from "date-fns/locale";
 
 import { BagianForm } from "@/components/halaman";
+import { DialogPelanggan } from "@/app/(aplikasi)/pelanggan/dialog-pelanggan";
 import { JagaTinggalkan } from "@/components/jaga-tinggalkan";
 import { KartuDaftarMenu, type DataMenuBaru } from "@/components/kartu-daftar-menu";
 import { PaletMenu } from "@/components/palet-menu";
@@ -294,12 +295,15 @@ export type IstilahDokumen = {
 
 export function FormDokumen({
   isiAwal,
-  pelanggan,
+  pelanggan: pelangganAwal,
   penandatangan,
   aksi,
   istilah,
   medanTambahan,
   pakaiReferensiPo = false,
+  syaratCadangan,
+  referensiPoContoh,
+  quotationTerbuka = [],
   paket = [],
   menu: menuAwal = [],
   syarat = [],
@@ -328,6 +332,11 @@ export function FormDokumen({
    * istilahnya berubah, dan kolomnya memang hanya ada di tabel invoices.
    */
   pakaiReferensiPo?: boolean;
+  /** Invoice dari quotation: S&K quotation dipakai; tombol ini kembali ke S&K invoice standar (D-252). */
+  syaratCadangan?: { label: string; teks: string };
+  referensiPoContoh?: string;
+  /** Invoice baru tanpa quotation: quotation disetujui yang belum di-invoice, ditawarkan saat customernya dipilih (audit K2). */
+  quotationTerbuka?: { id: string; nomor: string; idPelanggan: string; acara: string }[];
   paket?: PilihanPaket[];
   /** Menu untuk tombol "Tukar" isi paket (kategori sama). */
   menu?: PilihanMenu[];
@@ -521,13 +530,17 @@ export function FormDokumen({
   // Total dihitung ulang setiap ketikan memakai rumus yang sama persis dengan
   // yang dipakai server. Angka ini hanya untuk dilihat — yang disimpan tetap
   // hasil hitungan server.
+  // Customer yang dibuat dari builder (audit C1) langsung ikut daftar tanpa muat ulang halaman.
+  const [pelangganBaru, setPelangganBaru] = useState<PilihanPelanggan[]>([]);
+  const [tambahPelanggan, setTambahPelanggan] = useState<string | null>(null);
+  const pelanggan = useMemo(() => [...pelangganAwal, ...pelangganBaru], [pelangganAwal, pelangganBaru]);
   const opsiPelanggan = useMemo(
     () => pelanggan.map((p) => ({ id: p.id, label: labelPelanggan({ nama: p.nama, kode: p.kode, pic: p.contact_person }) })),
     [pelanggan],
   );
 
-  function pilihPelanggan(idBaru: string) {
-    const dipilih = pelanggan.find((x) => x.id === idBaru);
+  function pilihPelanggan(idBaru: string, tambahan?: PilihanPelanggan) {
+    const dipilih = tambahan ?? pelanggan.find((x) => x.id === idBaru);
 
     setF((lama) => {
       const sebelumnya = pelanggan.find((x) => x.id === lama.customer_id);
@@ -1344,6 +1357,9 @@ export function FormDokumen({
       ref={refForm}
       action={kirim}
       onSubmit={(e) => {
+        // Form lain di dalam dialog (mis. customer baru) ikut menggelembung lewat
+        // pohon React walau berada di portal — bukan urusan builder.
+        if (e.target !== e.currentTarget) return;
         if (lolosCek.current) {
           lolosCek.current = false;
           return;
@@ -1432,8 +1448,23 @@ export function FormDokumen({
             nilai={opsiPelanggan.find((o) => o.id === f.customer_id)}
             pilihan={opsiPelanggan}
             onPilih={(o) => pilihPelanggan(o.id)}
+            onTulisBaru={(teks) => setTambahPelanggan(teks)}
             placeholder="Ketik nama atau kode customer…"
           />
+          {tambahPelanggan !== null ? (
+            <DialogPelanggan
+              key={tambahPelanggan}
+              terbuka
+              onTerbukaChange={(b) => !b && setTambahPelanggan(null)}
+              namaAwal={tambahPelanggan}
+              opsiRekanan={[]}
+              pembanding={pelanggan.map((p) => ({ id: p.id, nama: p.nama, kode: p.kode, hp: p.phone }))}
+              onTersimpan={(c) => {
+                setPelangganBaru((lama) => [...lama, c]);
+                pilihPelanggan(c.id, c);
+              }}
+            />
+          ) : null}
           {/* D-200: alamat tercetak di kepala dokumen — ingatkan sebelum terkirim berisi "-". */}
           {pelangganDipilih && !pelangganDipilih.alamat?.trim() ? (
             <p className="text-sm text-muted-foreground">
@@ -1443,6 +1474,16 @@ export function FormDokumen({
               </Link>
             </p>
           ) : null}
+          {quotationTerbuka
+            .filter((q) => q.idPelanggan === f.customer_id)
+            .map((q) => (
+              <p key={q.id} className="rounded-xl border border-info-garis bg-info-halus px-3.5 py-2.5 text-sm text-primary-strong">
+                <span className="nomor-dokumen font-medium">{q.nomor}</span> ({q.acara}) sudah disetujui customer ini dan belum dibuat invoice.{" "}
+                <Link href={`/tagihan/baru?dari=${q.id}`} className="font-semibold text-primary underline-offset-4 hover:underline">
+                  Ambil isinya
+                </Link>
+              </p>
+            ))}
         </Bidang>
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -1506,16 +1547,15 @@ export function FormDokumen({
               invoice tanpa nomor itu tertahan di bagian hutang mereka, dan
               yang menagih baru mengetahuinya berminggu-minggu kemudian.
 
-              Invoice yang dibuat dari quotation sudah membawa nomor
-              quotationnya sebagai referensi awal; itu tinggal diganti
-              begitu nomor PO yang sebenarnya datang. */}
+              Invoice dari quotation membiarkannya kosong (contoh di
+              placeholder menyebut nomor quotation) sampai PO asli datang — D-252. */}
           {pakaiReferensiPo ? (
             <Bidang label="Referensi PO" nama="po_reference">
               <Input
                 id="po_reference"
                 value={f.po_reference}
                 onChange={(e) => ubah("po_reference", e.target.value)}
-                placeholder="Nomor PO dari customer"
+                placeholder={referensiPoContoh ?? "Nomor PO dari customer"}
               />
               <p className="mt-1.5 text-xs text-muted-foreground">
                 Ikut tercetak di invoice. Dikosongkan, barisnya tidak muncul sama sekali.
@@ -2246,6 +2286,21 @@ export function FormDokumen({
           />
           Cetak syarat pembayaran di dokumen
         </label>
+
+        {syaratCadangan && f.payment_terms.trim() !== syaratCadangan.teks.trim() ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="rounded-full"
+              onClick={() => setF((lama) => ({ ...lama, show_payment_terms: true, payment_terms: syaratCadangan.teks }))}
+            >
+              {syaratCadangan.label}
+            </Button>
+            <span className="text-xs text-muted-foreground">S&amp;K di bawah disalin dari quotation (hasil kesepakatan dengan customer).</span>
+          </div>
+        ) : null}
 
         {syarat.length ? (
           <div className="flex flex-col gap-2 rounded-xl bg-muted/40 p-3">

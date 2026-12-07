@@ -2,6 +2,7 @@
 
 import {
   Check,
+  CopyPlus,
   FileText,
   MoreHorizontal,
   PencilLine,
@@ -76,6 +77,11 @@ export function AksiBaris({
         <DropdownMenuItem onClick={() => router.push(`/penawaran/${id}`)}>
           <FileText className="size-4" />
           Lihat detail
+        </DropdownMenuItem>
+        {/* Pesanan berulang mulai dari dokumen lama (D-202); dulu hanya di header detail (audit Q11). */}
+        <DropdownMenuItem onClick={() => router.push(`/penawaran/baru?salin=${id}`)}>
+          <CopyPlus className="size-4" />
+          Pakai lagi
         </DropdownMenuItem>
 
         {bolehUbah ? (

@@ -34,6 +34,8 @@ const skema = z.object({
 
 export type KeadaanPelanggan = {
   sukses?: boolean;
+  /** Customer yang baru dibuat — builder langsung memilihnya (audit C1). */
+  baru?: { id: string; nama: string; kode: string; contact_person: string | null; phone: string | null; alamat: string | null };
   pesan?: string;
   galat?: Partial<Record<"name" | "address" | "phone" | "email" | "npwp" | "pic_name", string>>;
 };
@@ -58,6 +60,7 @@ export async function simpanPelanggan(
   const { id, partner_id, ...sisa } = hasil.data;
   const isi = { ...sisa, partner_id: partner_id ? BigInt(partner_id) : null };
 
+  let baru: KeadaanPelanggan["baru"];
   try {
     if (id) {
       await prisma.customers.update({
@@ -65,7 +68,7 @@ export async function simpanPelanggan(
         data: { ...isi, updated_at: new Date() },
       });
     } else {
-      await simpanDenganKodeUnik(kodePelangganBerikutnya, (kode) =>
+      const c = await simpanDenganKodeUnik(kodePelangganBerikutnya, (kode) =>
         prisma.customers.create({
           data: {
             ...isi,
@@ -75,8 +78,10 @@ export async function simpanPelanggan(
             created_at: new Date(),
             updated_at: new Date(),
           },
+          select: { id: true, name: true, customer_code: true, pic_name: true, phone: true, address: true },
         }),
       );
+      baru = { id: c.id.toString(), nama: c.name, kode: c.customer_code, contact_person: c.pic_name, phone: c.phone, alamat: c.address };
     }
   } catch {
     return { pesan: "Data gagal disimpan. Coba lagi sebentar." };
@@ -86,6 +91,7 @@ export async function simpanPelanggan(
   return {
     sukses: true,
     pesan: id ? "Data customer diperbarui." : "Customer baru ditambahkan.",
+    baru,
   };
 }
 

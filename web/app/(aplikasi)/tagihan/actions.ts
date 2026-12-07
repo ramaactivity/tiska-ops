@@ -6,7 +6,7 @@ import { bacaAlasanPembatalan } from "@/lib/pembatalan";
 import { hariIniWib } from "@/lib/kalender";
 import { bolehKelolaUang } from "@/lib/peran";
 import { prisma } from "@/lib/prisma";
-import { pastikanIzin } from "@/lib/rbac";
+import { hanyaMiliknya, pastikanIzin } from "@/lib/rbac";
 
 /* ==========================================================================
    TINDAKAN PADA TAGIHAN
@@ -95,4 +95,44 @@ export async function tandaiJatuhTempo(): Promise<void> {
     where: { status: { in: ["unpaid", "partial"] }, due_date: { lt: new Date(hariIniWib()) } },
     data: { status: "overdue" },
   });
+}
+
+/**
+ * Menautkan invoice yang dibuat tanpa quotation ke quotation customer yang
+ * sama (audit Transaksi K9). Tanpa ini quotation lama tetap menawarkan "Buat
+ * invoice" — peluang invoice dobel — dan rantai dokumennya putus. Quotation
+ * yang ditautkan ditandai disetujui (invoice terbit = customer setuju); event
+ * dari quotation itu ikut menunjuk invoice ini.
+ */
+export async function tautkanQuotation(idTagihan: string, idQuotation: string): Promise<void> {
+  const sesi = await pastikanIzin("tagihan");
+  if (!/^\d+$/.test(idTagihan) || !/^\d+$/.test(idQuotation)) throw new Error("Nomor tidak valid.");
+
+  await prisma.$transaction(async (tx) => {
+    const t = await tx.invoices.findFirst({
+      where: { id: BigInt(idTagihan), ...hanyaMiliknya(sesi) },
+      select: { customer_id: true, quotation_id: true },
+    });
+    if (!t) throw new Error("Invoice tidak ditemukan.");
+    if (t.quotation_id) throw new Error("Invoice ini sudah tertaut ke quotation.");
+
+    const q = await tx.quotations.findFirst({
+      where: { id: BigInt(idQuotation), ...hanyaMiliknya(sesi) },
+      select: { customer_id: true, status: true, invoices: { take: 1, select: { invoice_number: true } } },
+    });
+    if (!q) throw new Error("Quotation tidak ditemukan.");
+    if (q.customer_id !== t.customer_id) throw new Error("Quotation itu milik customer lain.");
+    if (q.invoices[0]) throw new Error(`Quotation itu sudah menjadi ${q.invoices[0].invoice_number}.`);
+    if (q.status === "rejected") throw new Error("Quotation itu ditolak — tidak bisa ditautkan.");
+
+    await tx.invoices.update({ where: { id: BigInt(idTagihan) }, data: { quotation_id: BigInt(idQuotation), updated_at: new Date() } });
+    if (q.status !== "approved") {
+      await tx.quotations.update({ where: { id: BigInt(idQuotation) }, data: { status: "approved", updated_at: new Date() } });
+    }
+    await tx.events.updateMany({ where: { quotation_id: BigInt(idQuotation), invoice_id: null }, data: { invoice_id: BigInt(idTagihan) } });
+  });
+
+  revalidatePath(`/tagihan/${idTagihan}`);
+  revalidatePath(`/penawaran/${idQuotation}`);
+  revalidatePath("/penawaran");
 }

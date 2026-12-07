@@ -2,6 +2,7 @@
 
 import { Check, FileUp, LoaderCircle } from "lucide-react";
 import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -26,6 +27,7 @@ export function DialogSetuju({ id, nomor }: { id: string; nomor: string }) {
   const [berkas, setBerkas] = useState<File | null>(null);
   const [sedang, setSedang] = useState(false);
   const masukan = useRef<HTMLInputElement>(null);
+  const router = useRouter();
 
   async function simpan() {
     if (!cara) return toast.error("Pilih cara customer menyetujui.");
@@ -40,7 +42,12 @@ export function DialogSetuju({ id, nomor }: { id: string; nomor: string }) {
         jalur = t.jalur;
       }
       await catatPersetujuanKlien(id, { cara, catatan, jalur });
-      toast.success(`${nomor} disetujui customer.`);
+      // Langkah berikutnya langsung ditawarkan (audit K10).
+      toast.success(`${nomor} disetujui customer.`, {
+        description: "Berikutnya: jadikan invoice.",
+        duration: 8000,
+        action: { label: "Buat invoice", onClick: () => router.push(`/tagihan/baru?dari=${id}`) },
+      });
       setBuka(false);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Persetujuan gagal dicatat.");

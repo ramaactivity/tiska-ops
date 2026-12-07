@@ -56,7 +56,12 @@ export function DialogPelanggan({
   onTerbukaChange,
   opsiRekanan,
   pembanding = [],
+  namaAwal,
+  onTersimpan,
 }: {
+  /** Dibuka dari builder lewat "Tambah customer baru: …" — nama yang tadi diketik (audit C1). */
+  namaAwal?: string;
+  onTersimpan?: (baru: NonNullable<KeadaanPelanggan["baru"]>) => void;
   pelanggan?: Pelanggan;
   /** Customer aktif lain — peringatan nama kembar saat menambah customer baru (D-201). */
   pembanding?: { id: string; nama: string; kode: string; hp?: string | null }[];
@@ -69,7 +74,7 @@ export function DialogPelanggan({
   const [terbukaDalam, setTerbukaDalam] = useState(false);
   const [keadaan, kirim, sedangKirim] = useActionState(simpanPelanggan, keadaanAwal);
   const sedangUbah = Boolean(pelanggan);
-  const [nama, setNama] = useState(pelanggan?.name ?? "");
+  const [nama, setNama] = useState(pelanggan?.name ?? namaAwal ?? "");
   // Kosong = belum dipilih sendiri → mengikuti tebakan dari nama.
   const [jenis, setJenis] = useState(pelanggan?.client_type ?? "");
   const [rekanan, setRekanan] = useState<OpsiCari | null>(pelanggan?.rekanan ?? null);
@@ -99,6 +104,7 @@ export function DialogPelanggan({
   useEffect(() => {
     if (keadaan.sukses) {
       toast.success(keadaan.pesan);
+      if (keadaan.baru) onTersimpan?.(keadaan.baru);
       setTerbuka(false);
     }
     // setTerbuka stabil di kedua mode; tidak perlu ikut sebagai kebergantungan.

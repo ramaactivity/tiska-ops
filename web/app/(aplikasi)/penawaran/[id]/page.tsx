@@ -5,11 +5,12 @@ import { Fragment } from "react";
 
 import { format } from "date-fns";
 import { id as localeId } from "date-fns/locale";
-import { ArrowLeft, Calculator, CalendarCheck, ChefHat, ChevronRight, CircleCheck, CopyPlus, FileSpreadsheet, FileText, Lock, PencilLine, Printer, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Calculator, CalendarCheck, ChefHat, ChevronRight, CircleCheck, CopyPlus, FileSpreadsheet, FileText, Lock, PencilLine, Printer, Receipt, TriangleAlert } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { ToastTersimpan } from "@/components/toast-tersimpan";
 import { Halaman, Pil, Td, Th } from "@/components/halaman";
 import { BarisIsiPaket } from "@/components/isi-paket";
 import { SaringStatus } from "@/components/saring-status";
@@ -20,6 +21,7 @@ import { fotoDokumen } from "@/lib/foto-menu";
 import { bacaIzin } from "@/lib/izin";
 import { bolehBuka } from "@/lib/navigasi";
 import { namaRekanan, opsiRekanan } from "@/lib/rekanan";
+import { bacaPengaturanBisnis } from "@/lib/pengaturan";
 import { prisma } from "@/lib/prisma";
 import { labelSesi } from "@/lib/sesi";
 import { CARA_SETUJU, type CaraSetuju } from "@/lib/persetujuan-klien";
@@ -32,7 +34,7 @@ import { hanyaMiliknya, wajibIzin } from "@/lib/rbac";
 
 import { StripFoto } from "../../foto-menu/strip-foto";
 import { AksiStatusPenawaran, TombolBuatEvent, TombolSetujuiHarga } from "./aksi-status";
-import { nilaiKelompok, perluTotalKelompok, romawi, rupiah, teksJumlahBaris } from "@/lib/uang";
+import { d, nilaiKelompok, perluTotalKelompok, romawi, rupiah, teksJumlahBaris } from "@/lib/uang";
 import { KotakRekanan } from "../../rekanan/kotak-rekanan";
 
 const waktuJakarta = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" });
@@ -51,7 +53,7 @@ export default async function HalamanDetailPenawaran({
   const bolehLihatMargin = bolehLihatBiaya(sesi.peran);
 
   const { id } = await params;
-  const { tab: t } = await searchParams;
+  const { tab: t, tersimpan } = await searchParams;
 
   const p = await prisma.quotations.findFirst({
     where: { id: BigInt(id), ...hanyaMiliknya(sesi) },
@@ -63,7 +65,18 @@ export default async function HalamanDetailPenawaran({
       events: { select: { id: true } },
       // Di skema, satu penawaran bisa punya banyak tagihan. Dalam praktiknya
       // hanya satu, jadi cukup ambil yang pertama.
-      invoices: { take: 1, select: { id: true, invoice_number: true } },
+      invoices: {
+        take: 1,
+        select: {
+          id: true,
+          invoice_number: true,
+          status: true,
+          grand_total: true,
+          paid_amount: true,
+          // Kwitansi terakhir: rantai quotation → invoice → payment → kwitansi terlihat dari sini (audit K8).
+          payment_details: { orderBy: { id: "desc" }, take: 1, select: { payments: { select: { id: true, payment_number: true } } } },
+        },
+      },
       quotation_charges: { orderBy: { id: "asc" } },
       quotation_event_dates: { orderBy: { event_date: "asc" } },
       quotation_items: {
@@ -101,6 +114,8 @@ export default async function HalamanDetailPenawaran({
   // Untung makanan hanya dihitung untuk yang boleh melihat biaya; sales cukup
   // tahu statusnya (menunggu owner), tanpa angka.
   const untung = bolehLihatMargin ? await untungPenawaran(sesi, p.id) : null;
+  // Owner tidak perlu mengingat batasnya sendiri (Miller; audit Q4).
+  const batasUntung = untung ? (await bacaPengaturanBisnis()).untung_min_pct : null;
 
   const hariAcara = jumlahHariAcara(p.quotation_event_dates.map((b) => b.event_date));
 
@@ -163,11 +178,21 @@ export default async function HalamanDetailPenawaran({
       nada: "netral",
       isi: <>Rinciannya terkunci karena sudah disetujui dan menjadi dasar invoice. Kalau masih perlu berubah, buat quotation baru untuk customer yang sama.</>,
     });
-  if (!bolehLihatMargin && p.owner_approval === "perlu")
+  const masihBisaDikirim = p.status === "draft" || p.status === "sent";
+  if (!bolehLihatMargin && masihBisaDikirim && p.owner_approval === "perlu")
     kabar.push({ nada: "perhatian", isi: <>Harga di bawah batas untung. <b>Tunggu persetujuan owner</b> sebelum dikirim ke customer.</> });
+  // Sales dulu tidak pernah tahu kapan boleh kirim sesudah owner menyetujui (audit Q4).
+  if (!bolehLihatMargin && masihBisaDikirim && p.owner_approval === "disetujui")
+    kabar.push({ nada: "baik", isi: <><b>Harga disetujui owner</b> — boleh dikirim ke customer.</> });
 
   return (
     <Halaman>
+      <ToastTersimpan
+        tampil={tersimpan === "1"}
+        pesan={`${p.quotation_number} tersimpan`}
+        keterangan={p.status === "draft" ? "Berikutnya: cetak, kirim PDF ke customer, lalu tandai terkirim." : "Cetak ulang dan kirim versi terbaru ke customer."}
+        aksi={{ label: "Cetak & kirim", href: `/penawaran/${p.id}/cetak`, tabBaru: true }}
+      />
       <HangatkanPdf />
       <Link href="/penawaran" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-primary">
         <ArrowLeft className="size-4" />
@@ -182,7 +207,7 @@ export default async function HalamanDetailPenawaran({
             <StatusPenawaran status={p.status} />
           </div>
           <p className="mt-2 text-[0.9375rem] text-muted-foreground">
-            <span className="font-medium text-foreground">{p.customers.name}</span>{" · "}
+            <Link href={`/pelanggan/${p.customers.id}`} className="font-medium text-foreground underline-offset-4 hover:text-primary hover:underline">{p.customers.name}</Link>{" · "}
             {format(p.quotation_date, "d MMMM yyyy", { locale: localeId })} · berlaku sampai{" "}
             {format(p.valid_until, "d MMMM yyyy", { locale: localeId })}
             {p.revision > 0 ? (
@@ -296,9 +321,32 @@ export default async function HalamanDetailPenawaran({
                           <FileSpreadsheet className="size-[18px] text-primary" strokeWidth={1.75} aria-hidden="true" />
                           <span className="flex-1 text-[0.9375rem]">
                             Sudah dijadikan invoice <span className="nomor-dokumen text-primary">{tagihan.invoice_number}</span>
+                            <span className="block text-xs text-muted-foreground">
+                              {tagihan.status === "paid"
+                                ? "Lunas"
+                                : tagihan.status === "cancelled"
+                                  ? "Dibatalkan"
+                                  : `Dibayar ${rupiah(tagihan.paid_amount)} · sisa ${rupiah(d(tagihan.grand_total).minus(d(tagihan.paid_amount)))}`}
+                            </span>
                           </span>
                           <ChevronRight className="size-4 text-subtle-foreground group-hover:text-primary" aria-hidden="true" />
                         </Link>
+                      </li>
+                    ) : null}
+                    {tagihan?.payment_details[0] ? (
+                      <li>
+                        <a
+                          href={`/pembayaran/${tagihan.payment_details[0].payments.id}/kwitansi`}
+                          target="_blank"
+                          rel="noopener"
+                          className="group -mx-3 flex items-center gap-3 rounded-2xl px-3 py-2.5 transition-[background-color,transform] duration-200 ease-out hover:bg-muted/60 active:scale-[0.99]"
+                        >
+                          <Receipt className="size-[18px] text-primary" strokeWidth={1.75} aria-hidden="true" />
+                          <span className="flex-1 text-[0.9375rem]">
+                            Kwitansi terakhir <span className="nomor-dokumen text-primary">{tagihan.payment_details[0].payments.payment_number}</span>
+                          </span>
+                          <ChevronRight className="size-4 text-subtle-foreground group-hover:text-primary" aria-hidden="true" />
+                        </a>
                       </li>
                     ) : null}
                     {p.events ? (
@@ -338,6 +386,7 @@ export default async function HalamanDetailPenawaran({
                             {untung.pct ? (
                               <>
                                 <span className="font-semibold tabular-nums text-foreground">{untung.pct.toFixed(1).replace(".", ",")}%</span>
+                                {batasUntung !== null ? <span className="text-xs text-muted-foreground">batas {batasUntung}%</span> : null}
                                 {untung.pita === "rendah" && p.owner_approval === "disetujui" ? null : (
                                   <Pil nada={untung.pita === "aman" ? "baik" : "perhatian"}>{LABEL_PITA[untung.pita!]}</Pil>
                                 )}
@@ -354,7 +403,7 @@ export default async function HalamanDetailPenawaran({
                             {untung.tanpaHpp > 0 ? ` ${untung.tanpaHpp} baris lain tidak dinilai (HPP belum diketahui).` : ""}
                           </p>
                         </div>
-                        {p.owner_approval === "perlu" && aksesPenuh(sesi.peran) ? <TombolSetujuiHarga id={p.id.toString()} /> : null}
+                        {p.owner_approval === "perlu" && masihBisaDikirim && aksesPenuh(sesi.peran) ? <TombolSetujuiHarga id={p.id.toString()} /> : null}
                       </li>
                     ) : null}
                   </ul>

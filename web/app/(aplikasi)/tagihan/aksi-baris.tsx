@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, FileText, MoreHorizontal, PencilLine, Trash2, Wallet } from "lucide-react";
+import { CopyPlus, Ban, FileText, MoreHorizontal, PencilLine, Trash2, Wallet } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -63,6 +63,11 @@ export function AksiBaris({
         <DropdownMenuItem onClick={() => router.push(`/tagihan/${id}`)}>
           <FileText className="size-4" />
           Lihat detail
+        </DropdownMenuItem>
+        {/* Pesanan berulang mulai dari dokumen lama (D-202); dulu hanya di header detail (audit Q11). */}
+        <DropdownMenuItem onClick={() => router.push(`/tagihan/baru?salin=${id}`)}>
+          <CopyPlus className="size-4" />
+          Pakai lagi
         </DropdownMenuItem>
 
         {bolehUbah ? (

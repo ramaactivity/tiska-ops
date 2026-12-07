@@ -57,7 +57,15 @@ export function PilihCari({
     return { cocok: dekat, saran: dekat.length > 0 };
   }, [teks, pilihan, semuaSaatKosong]);
   const baru = teks.trim();
-  const bolehBaru = Boolean(onTulisBaru) && baru.length >= 2 && !pilihan.some((p) => p.label.trim().toLowerCase() === baru.toLowerCase());
+  // Label customer berbentuk "Nama (KODE) · PIC" — nama yang sudah terdaftar tidak ditawarkan sebagai baru.
+  const kecil = baru.toLowerCase();
+  const bolehBaru =
+    Boolean(onTulisBaru) &&
+    baru.length >= 2 &&
+    !pilihan.some((p) => {
+      const l = p.label.trim().toLowerCase();
+      return l === kecil || l.startsWith(`${kecil} (`);
+    });
   const pakaiBaru = () => {
     onTulisBaru?.(baru);
     setTeks("");

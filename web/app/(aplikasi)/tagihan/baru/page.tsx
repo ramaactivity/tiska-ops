@@ -9,6 +9,7 @@ import { bacaPengaturanBisnis } from "@/lib/pengaturan";
 import { kopPratinjau } from "@/lib/isi-dokumen";
 import { pilihanAlat, pilihanMenu, pilihanPaket, riwayatHargaBaris } from "@/lib/pilihan-builder";
 import { prisma } from "@/lib/prisma";
+import { quotationSiapInvoice } from "@/lib/quotation-siap";
 import { hanyaMiliknya, wajibIzin } from "@/lib/rbac";
 import { penandatanganAktif } from "@/lib/penandatangan";
 
@@ -22,7 +23,7 @@ export const dynamic = "force-dynamic";
 export default async function HalamanTagihanBaru({ searchParams }: PageProps<"/tagihan/baru">) {
   const sesi = await wajibIzin("tagihan");
 
-  const { dari, salin } = await searchParams;
+  const { dari, salin, pelanggan: idPelanggan } = await searchParams;
   const idPenawaran = typeof dari === "string" ? dari : "";
   // "Pakai lagi" (D-202): invoice lama sebagai titik awal pesanan berulang.
   const idSalin = typeof salin === "string" && /^\d+$/.test(salin) ? salin : "";
@@ -45,10 +46,12 @@ export default async function HalamanTagihanBaru({ searchParams }: PageProps<"/t
     pilihanAlat(),
   ]);
 
+  // Dari halaman customer: customer & kontaknya langsung terisi.
+  const pAwal = typeof idPelanggan === "string" ? pelanggan.find((x) => x.id === idPelanggan) : undefined;
   const kosong: IsiAwal = {
-    customer_id: "",
-    contact_person: "",
-    contact_phone: "",
+    customer_id: pAwal?.id ?? "",
+    contact_person: pAwal?.contact_person ?? "",
+    contact_phone: pAwal?.phone ?? "",
     contact_cc_name: "",
     contact_cc_phone: "",
     tanggal: hariIni(),
@@ -136,12 +139,13 @@ export default async function HalamanTagihanBaru({ searchParams }: PageProps<"/t
       fnb_planner: p.fnb_planner ?? "",
       venue: p.venue ?? "",
       order_type: (p.order_type ?? "") as "" | "event" | "retail",
-      notes: `Dikonversi dari Penawaran ${p.quotation_number}`,
+      // Catatan untuk klien ikut pindah; asal quotation sudah tampil di
+      // detail invoice, tidak perlu ikut tercetak (audit K3).
+      notes: p.notes ?? "",
       catatan_dapur: p.kitchen_notes ?? "",
-      // Acuan AWAL, bukan nomor PO yang sebenarnya: sampai customer
-      // menerbitkan PO-nya, nomor quotation inilah yang mereka pegang.
-      // Tinggal diganti begitu nomor PO-nya datang.
-      po_reference: p.quotation_number,
+      // Kosong sampai nomor PO customer datang: nomor quotation yang dulu diisi
+      // di sini tercetak sebagai "Referensi PO" — fakta keliru (D-252).
+      po_reference: "",
       delivery_amount: Number(p.delivery_amount) > 0 ? Number(p.delivery_amount).toString() : "",
       // Biaya tambahan ikut pindah. Tagihan yang kehilangan baris ini akan
       // menagih lebih kecil dari penawaran yang sudah disetujui customer.
@@ -161,7 +165,9 @@ export default async function HalamanTagihanBaru({ searchParams }: PageProps<"/t
       ppn_percent: p.ppn_percent ? Number(p.ppn_percent).toString() : String(bisnis.ppn_pct),
       signatory_id: p.signatory_id?.toString() ?? penandatangan[0]?.id ?? "",
       show_payment_terms: p.show_payment_terms,
-      payment_terms: pengaturan?.payment_terms_default ?? p.payment_terms ?? "",
+      // S&K hasil kesepakatan di quotation dipakai dulu; S&K invoice standar
+      // tinggal satu ketukan (syaratCadangan) — D-252.
+      payment_terms: p.payment_terms?.trim() ? p.payment_terms : (pengaturan?.payment_terms_default ?? ""),
       items: p.quotation_items.map((b) => ({
         kunci: `q${b.id}`,
         product_id: b.product_id?.toString() ?? "",
@@ -225,6 +231,9 @@ export default async function HalamanTagihanBaru({ searchParams }: PageProps<"/t
         hargaJual={hargaJual}
         alat={alat}
         pakaiReferensiPo
+        referensiPoContoh={asal ? `Mis. nomor PO customer (quotation: ${asal.nomor})` : undefined}
+        quotationTerbuka={asal || salinan ? [] : await quotationSiapInvoice(sesi)}
+        syaratCadangan={asal && pengaturan?.payment_terms_default ? { label: "Pakai S&K invoice standar", teks: pengaturan.payment_terms_default } : undefined}
         aksi={simpanTagihan}
         istilah={ISTILAH_TAGIHAN}
         pelanggan={pelanggan}

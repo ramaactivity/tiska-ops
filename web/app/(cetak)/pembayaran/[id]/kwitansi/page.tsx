@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { format } from "date-fns";
 import { id as localeId } from "date-fns/locale";
+import { ArrowLeft } from "lucide-react";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { KwitansiMeterai } from "@/app/(aplikasi)/pembayaran/[id]/kwitansi-meterai";
@@ -86,6 +88,13 @@ export default async function CetakKwitansi({ params, searchParams }: PageProps<
     <>
       {/* Meterai paling atas: tombol unggahnya yang dicari setelah mencetak. */}
       <SlotPanelCetak>
+        {/* Jalan balik ke data payment (audit 28) — kwitansi sering dibuka dari daftar invoice/customer. */}
+        <section className="p-5">
+          <Link href={`/pembayaran/${id}`} className="inline-flex items-center gap-1.5 text-sm font-medium text-primary underline-offset-4 hover:underline">
+            <ArrowLeft className="size-4" aria-hidden="true" />
+            Buka data payment
+          </Link>
+        </section>
         <KwitansiMeterai
           diHalamanCetak
           id={id}

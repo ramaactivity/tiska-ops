@@ -5,11 +5,13 @@ import { Fragment } from "react";
 
 import { format } from "date-fns";
 import { id as localeId } from "date-fns/locale";
-import { ArrowLeft, Calculator, ChefHat, CopyPlus, FileSpreadsheet, Lock, PencilLine, Printer, ReceiptText, TriangleAlert, Wallet } from "lucide-react";
+import { ArrowLeft, Calculator, ChefHat, CopyPlus, FileSpreadsheet, Lock, PencilLine, Printer, Receipt, ReceiptText, TriangleAlert, Wallet } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { ToastTersimpan } from "@/components/toast-tersimpan";
+import { TautkanQuotation } from "./tautkan-quotation";
 import { Halaman, Pil, Td, Th } from "@/components/halaman";
 import { BarisIsiPaket } from "@/components/isi-paket";
 import { StatusTagihan } from "@/components/lencana-status";
@@ -40,7 +42,7 @@ export default async function HalamanDetailTagihan({ params, searchParams }: Pag
   const sesi = await wajibIzin("tagihan");
 
   const { id } = await params;
-  const { tab: tabDipilih } = await searchParams;
+  const { tab: tabDipilih, tersimpan, sudah_ada: sudahAda } = await searchParams;
 
   const t = await prisma.invoices.findFirst({
     where: { id: BigInt(id), ...hanyaMiliknya(sesi) },
@@ -158,8 +160,30 @@ export default async function HalamanDetailTagihan({ params, searchParams }: Pag
       ),
     });
 
+  // Quotation customer yang sama, belum jadi invoice — untuk ditautkan (audit K9).
+  const calonQuotation = t.quotations
+    ? []
+    : (
+        await prisma.quotations.findMany({
+          where: { ...hanyaMiliknya(sesi), customer_id: t.customer_id, status: { in: ["draft", "sent", "approved", "expired"] }, invoices: { none: {} } },
+          orderBy: { id: "desc" },
+          take: 6,
+          select: { id: true, quotation_number: true, event_type: true, event_date: true },
+        })
+      ).map((q) => ({
+        id: q.id.toString(),
+        nomor: q.quotation_number,
+        acara: [q.event_type, q.event_date ? format(q.event_date, "EEEE, d MMM yyyy", { locale: localeId }) : null].filter(Boolean).join(" · ") || "—",
+      }));
+
   return (
     <Halaman>
+      <ToastTersimpan
+        tampil={tersimpan === "1" || sudahAda === "1"}
+        pesan={sudahAda === "1" ? `Quotation itu sudah punya invoice: ${t.invoice_number}` : `${t.invoice_number} tersimpan`}
+        keterangan={sudahAda === "1" ? "Satu quotation hanya menjadi satu invoice — ini invoicenya." : "Berikutnya: cetak lalu kirim PDF ke customer."}
+        aksi={sudahAda === "1" ? undefined : { label: "Cetak & kirim", href: `/tagihan/${t.id}/cetak`, tabBaru: true }}
+      />
       <HangatkanPdf />
       <Link href="/tagihan" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-primary">
         <ArrowLeft className="size-4" />
@@ -174,7 +198,7 @@ export default async function HalamanDetailTagihan({ params, searchParams }: Pag
             <StatusTagihan status={t.status} />
           </div>
           <p className="mt-2 text-[0.9375rem] text-muted-foreground">
-            <span className="font-medium text-foreground">{t.customers.name}</span>{" · "}
+            <Link href={`/pelanggan/${t.customers.id}`} className="font-medium text-foreground underline-offset-4 hover:text-primary hover:underline">{t.customers.name}</Link>{" · "}
             {format(t.invoice_date, "d MMMM yyyy", { locale: localeId })} · jatuh tempo{" "}
             {format(t.due_date, "d MMMM yyyy", { locale: localeId })}
             {t.quotations ? (
@@ -183,6 +207,11 @@ export default async function HalamanDetailTagihan({ params, searchParams }: Pag
                 <Link href={`/penawaran/${t.quotations.id}`} className="nomor-dokumen text-primary underline-offset-4 hover:underline">
                   {t.quotations.quotation_number}
                 </Link>
+              </>
+            ) : calonQuotation.length ? (
+              <>
+                {" · "}
+                <TautkanQuotation idTagihan={t.id.toString()} calon={calonQuotation} />
               </>
             ) : null}
           </p>
@@ -295,8 +324,19 @@ export default async function HalamanDetailTagihan({ params, searchParams }: Pag
                         {format(p.payments.payment_date, "d MMM yyyy", { locale: localeId })}
                       </span>
                     </span>
-                    <span className="angka shrink-0 text-sm font-medium tabular-nums">
-                      {rupiah(p.amount_applied)}
+                    <span className="flex shrink-0 items-center gap-2">
+                      <span className="angka text-sm font-medium tabular-nums">{rupiah(p.amount_applied)}</span>
+                      {/* Kwitansi sekali ketuk dari invoice (pola Tetra Ops; audit K6). */}
+                      <a
+                        href={`/pembayaran/${p.payments.id}/kwitansi`}
+                        target="_blank"
+                        rel="noopener"
+                        className="inline-flex min-h-9 items-center gap-1 rounded-full border px-2.5 text-xs font-medium text-primary hover:bg-muted pointer-coarse:min-h-11"
+                        aria-label={`Kwitansi ${p.payments.payment_number}`}
+                      >
+                        <Receipt className="size-3.5" aria-hidden="true" />
+                        Kwitansi
+                      </a>
                     </span>
                   </li>
                 ))}

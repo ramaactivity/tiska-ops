@@ -1,6 +1,7 @@
 import { format } from "date-fns";
 import { id as localeId } from "date-fns/locale";
-import { ArrowLeft, Building2, CalendarCheck, CalendarRange, ChevronRight, Gift, Handshake, type LucideIcon, MapPin, Phone, Printer, UserRound, Users } from "lucide-react";
+import { ArrowLeft, Building2, CalendarCheck, CalendarRange, ChevronRight, Gift, Handshake, type LucideIcon, MapPin, Phone, Receipt, UserRound, Users } from "lucide-react";
+import type { Prisma } from "@prisma/client";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -8,14 +9,20 @@ import { notFound } from "next/navigation";
 import { BingkaiTabel, Halaman, KeadaanKosong, Td, Th } from "@/components/halaman";
 import { KartuAngka, PapanAngka } from "@/components/kartu-angka";
 import { SaringStatus } from "@/components/saring-status";
-import { Button } from "@/components/ui/button";
+import { StatusPenawaran, StatusTagihan } from "@/components/lencana-status";
+import { nomorWa } from "@/lib/hitung/penagihan";
 import { JENIS_KLIEN, type JenisKlien, tebakJenisKlien } from "@/lib/hitung/rekanan";
 import { ambilKartuPiutang } from "@/lib/kartu-piutang";
-import { hariIniWib } from "@/lib/kalender";
+import { hariIniWib, labelTanggal } from "@/lib/kalender";
+import { bacaIzin } from "@/lib/izin";
+import { bolehBuka } from "@/lib/navigasi";
+import { opsiRekanan as bacaOpsiRekanan } from "@/lib/rekanan";
 import { kartuPelanggan } from "@/lib/loyalti";
 import { prisma } from "@/lib/prisma";
 import { hanyaMiliknya, wajibIzin } from "@/lib/rbac";
 import { rupiah } from "@/lib/uang";
+
+import { AksiKepala } from "./aksi-kepala";
 
 export const metadata: Metadata = { title: "Kartu piutang customer" };
 export const dynamic = "force-dynamic";
@@ -29,25 +36,66 @@ export default async function HalamanKartuCustomer({
   const { id } = await params;
   // Tab (D-176): mutasi yang panjang dipisah dari profil.
   const { tab: t } = await searchParams;
-  const tab = t === "mutasi" ? "mutasi" : "";
+  const tab = t === "mutasi" || t === "riwayat" ? t : "";
   const kartu = await ambilKartuPiutang(id, hanyaMiliknya(sesi));
   if (!kartu) notFound();
 
   const { customer, baris, totalInvoice, totalBayar, sisa } = kartu;
   const lunas = sisa.lte(0);
   // Profil (D-132): jenis klien, kanal, rekanan pembawa, kartu loyalti.
-  const [profil, loyalti] = await Promise.all([
+  const milik = hanyaMiliknya(sesi);
+  const [profil, loyalti, izin, opsiRekanan, invoices, quotationTerbuka] = await Promise.all([
     prisma.customers.findUniqueOrThrow({
       where: { id: BigInt(customer.id) },
       select: {
         name: true,
+        customer_code: true,
+        address: true,
+        phone: true,
+        email: true,
+        npwp: true,
+        pic_name: true,
+        is_test: true,
         client_type: true,
         referral_partners: { select: { id: true, name: true } },
         _count: { select: { retail_orders: { where: { status: "aktif" } }, invoices: { where: { OR: [{ order_type: "event" }, { order_type: null }], status: { not: "cancelled" } } } } },
       },
     }),
     kartuPelanggan(hariIniWib(), [BigInt(customer.id)]),
+    bacaIzin(),
+    bacaOpsiRekanan(),
+    // Riwayat (audit 28): invoice terbaru dulu, tiap invoice membawa payment & kwitansinya.
+    prisma.invoices.findMany({
+      where: { customer_id: BigInt(customer.id), ...milik },
+      orderBy: [{ invoice_date: "desc" }, { id: "desc" }],
+      select: {
+        id: true,
+        invoice_number: true,
+        invoice_date: true,
+        event_date: true,
+        event_type: true,
+        status: true,
+        grand_total: true,
+        paid_amount: true,
+        quotations: { select: { id: true, quotation_number: true } },
+        payment_details: {
+          orderBy: { id: "asc" },
+          select: { id: true, amount_applied: true, payments: { select: { id: true, payment_number: true, payment_date: true } } },
+        },
+      },
+    }),
+    prisma.quotations.findMany({
+      where: { customer_id: BigInt(customer.id), ...milik, status: { in: ["draft", "sent", "approved"] }, invoices: { none: {} } },
+      orderBy: { id: "desc" },
+      select: { id: true, quotation_number: true, status: true, event_type: true, event_date: true, grand_total: true },
+    }),
   ]);
+  const boleh = {
+    penawaran: bolehBuka(sesi.peran, "penawaran", izin),
+    tagihan: bolehBuka(sesi.peran, "tagihan", izin),
+    pembayaran: bolehBuka(sesi.peran, "pembayaran", izin),
+  };
+  const wa = nomorWa(customer.telepon ?? null);
   const jenisKlien = (profil.client_type ?? tebakJenisKlien(profil.name)) as JenisKlien;
   const invoiceBaris = baris.filter((b) => b.debit.gt(0));
   const kartuLoyalti = loyalti.get(customer.id.toString()) ?? [];
@@ -120,10 +168,25 @@ export default async function HalamanKartuCustomer({
             {customer.pic ? ` · ${customer.pic}` : ""}
           </p>
         </div>
-        <Button variant="outline" size="sm" render={<a href={`/pelanggan/${customer.id}/cetak`} target="_blank" rel="noopener" />}>
-          <Printer className="size-4" />
-          Cetak kartu
-        </Button>
+        <AksiKepala
+          pelanggan={{
+            id: customer.id.toString(),
+            customer_code: profil.customer_code,
+            name: profil.name,
+            address: profil.address,
+            phone: profil.phone,
+            email: profil.email,
+            npwp: profil.npwp,
+            pic_name: profil.pic_name,
+            is_test: profil.is_test,
+            client_type: profil.client_type,
+            rekanan: profil.referral_partners ? { id: profil.referral_partners.id.toString(), label: profil.referral_partners.name } : null,
+          }}
+          opsiRekanan={opsiRekanan}
+          wa={wa}
+          boleh={boleh}
+          adaSisa={!lunas}
+        />
       </header>
 
       <PapanAngka kolom={3} className="mb-8">
@@ -136,6 +199,7 @@ export default async function HalamanKartuCustomer({
         parameter="tab"
         pilihan={[
           { nilai: "", label: "Ringkasan" },
+          { nilai: "riwayat", label: "Riwayat transaksi", jumlah: invoices.length + quotationTerbuka.length },
           { nilai: "mutasi", label: "Mutasi piutang", jumlah: baris.length },
         ]}
       />
@@ -179,6 +243,50 @@ export default async function HalamanKartuCustomer({
                 </dl>
               ) : (
                 <p className="text-sm text-muted-foreground">Belum ada kontak tercatat.</p>
+              )}
+            </section>
+            {invoices.length ? (
+              <section className="kartu p-5 sm:p-7 lg:col-span-2">
+                <h2 className="eyebrow pb-2">Invoice terakhir</h2>
+                <DaftarInvoice invoices={invoices.slice(0, 5)} />
+                {invoices.length > 5 || quotationTerbuka.length ? (
+                  <Link href={`/pelanggan/${customer.id}?tab=riwayat`} scroll={false} className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline">
+                    Lihat semua riwayat
+                    <ChevronRight className="size-4" aria-hidden="true" />
+                  </Link>
+                ) : null}
+              </section>
+            ) : null}
+          </div>
+        ) : tab === "riwayat" ? (
+          <div className="flex flex-col gap-6">
+            {quotationTerbuka.length ? (
+              <section className="kartu p-5 sm:p-7">
+                <h2 className="eyebrow pb-2">Quotation yang belum jadi invoice</h2>
+                <ul className="divide-y divide-border-row">
+                  {quotationTerbuka.map((q) => (
+                    <li key={q.id.toString()} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 py-3.5">
+                      <div className="min-w-0">
+                        <Link href={`/penawaran/${q.id}`} className="nomor-dokumen font-medium text-primary underline-offset-4 hover:underline">
+                          {q.quotation_number}
+                        </Link>
+                        <p className="pt-0.5 text-sm text-muted-foreground">{acaraDari(q.event_type, q.event_date)}</p>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="angka text-[0.9375rem] tabular-nums">{rupiah(q.grand_total)}</span>
+                        <StatusPenawaran status={q.status} />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+            <section className="kartu p-5 sm:p-7">
+              <h2 className="eyebrow pb-2">Invoice &amp; payment</h2>
+              {invoices.length ? (
+                <DaftarInvoice invoices={invoices} denganPayment />
+              ) : (
+                <p className="py-3 text-sm text-muted-foreground">Customer ini belum punya invoice.</p>
               )}
             </section>
           </div>
@@ -255,5 +363,81 @@ export default async function HalamanKartuCustomer({
         )}
       </div>
     </Halaman>
+  );
+}
+
+function acaraDari(jenis: string | null, tanggal: Date | null): string {
+  return [jenis, tanggal ? labelTanggal(tanggal.toISOString().slice(0, 10)) : null].filter(Boolean).join(" · ") || "Tanpa tanggal acara";
+}
+
+type BarisInvoice = {
+  id: bigint;
+  invoice_number: string;
+  invoice_date: Date;
+  event_date: Date | null;
+  event_type: string | null;
+  status: string;
+  grand_total: Prisma.Decimal;
+  paid_amount: Prisma.Decimal;
+  quotations: { id: bigint; quotation_number: string } | null;
+  payment_details: { id: bigint; amount_applied: Prisma.Decimal; payments: { id: bigint; payment_number: string; payment_date: Date } }[];
+};
+
+/** Satu baris per invoice (audit 28): nomor, acara, asal quotation, status, sisa — lalu payment & kwitansinya. */
+function DaftarInvoice({ invoices, denganPayment = false }: { invoices: BarisInvoice[]; denganPayment?: boolean }) {
+  return (
+    <ul className="divide-y divide-border-row">
+      {invoices.map((v) => {
+        const sisa = v.grand_total.minus(v.paid_amount);
+        return (
+          <li key={v.id.toString()} className="py-3.5">
+            <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1.5">
+              <div className="min-w-0">
+                <Link href={`/tagihan/${v.id}`} className="nomor-dokumen font-medium text-primary underline-offset-4 hover:underline">
+                  {v.invoice_number}
+                </Link>
+                <p className="pt-0.5 text-sm text-muted-foreground">
+                  {acaraDari(v.event_type, v.event_date)}
+                  {v.quotations ? (
+                    <>
+                      {" · dari "}
+                      <Link href={`/penawaran/${v.quotations.id}`} className="nomor-dokumen underline-offset-4 hover:text-primary hover:underline">
+                        {v.quotations.quotation_number}
+                      </Link>
+                    </>
+                  ) : null}
+                </p>
+              </div>
+              <div className="flex items-center gap-3">
+                <div className="text-right">
+                  <p className="angka text-[0.9375rem] tabular-nums">{rupiah(v.grand_total)}</p>
+                  {v.status !== "paid" && v.status !== "cancelled" && sisa.gt(0) ? (
+                    <p className="angka text-xs text-muted-foreground tabular-nums">sisa {rupiah(sisa)}</p>
+                  ) : null}
+                </div>
+                <StatusTagihan status={v.status} />
+              </div>
+            </div>
+            {denganPayment && v.payment_details.length ? (
+              <ul className="mt-2.5 flex flex-col gap-1.5 border-l-2 border-border-row pl-3.5">
+                {v.payment_details.map((d) => (
+                  <li key={d.id.toString()} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                    <span className="text-muted-foreground">{labelTanggal(d.payments.payment_date.toISOString().slice(0, 10))}</span>
+                    <Link href={`/pembayaran/${d.payments.id}`} className="nomor-dokumen underline-offset-4 hover:text-primary hover:underline">
+                      {d.payments.payment_number}
+                    </Link>
+                    <span className="angka tabular-nums">{rupiah(d.amount_applied)}</span>
+                    <Link href={`/pembayaran/${d.payments.id}/kwitansi`} className="inline-flex items-center gap-1 font-medium text-primary underline-offset-4 hover:underline">
+                      <Receipt className="size-3.5" aria-hidden="true" />
+                      Kwitansi
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
