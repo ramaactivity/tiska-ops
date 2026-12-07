@@ -1397,21 +1397,13 @@ export function FormDokumen({
           </>
         }
       />
-      {/* Kanan judul halaman (layar lebar): terlihat begitu halaman dibuka; panel kiri menjaga Simpan saat menggulir. */}
+      {/* Kanan judul halaman (layar lebar): hanya Batal. Total, Urungkan, Pratinjau, dan Simpan sudah ada di panel
+          kiri yang menempel saat menggulir — dulu muncul dua kali berdampingan (audit Q8). */}
       {slotAksi
         ? createPortal(
-            <>
-              {totalRincian(true)}
-              {tombolRiwayat()}
-              <Button type="button" variant="ghost" className="h-11 text-muted-foreground" render={<Link href={istilah.batalHref} />}>
-                Batal
-              </Button>
-              {kop ? <TombolPratinjau isi={isiDokumen} className="h-11 px-4" /> : null}
-              <Button type="submit" form="form-dokumen" className="h-11 px-5" disabled={sedangKirim}>
-                {sedangKirim ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <Check className="size-4" />}
-                {tombolSimpanLabel}
-              </Button>
-            </>,
+            <Button type="button" variant="ghost" className="h-11 text-muted-foreground" render={<Link href={istilah.batalHref} />}>
+              Batal
+            </Button>,
             slotAksi,
           )
         : null}

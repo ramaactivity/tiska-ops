@@ -64,7 +64,7 @@ export function AksiBaris({
           <Button
             variant="ghost"
             size="icon"
-            className="size-8"
+            className="size-8 pointer-coarse:size-11"
             disabled={menunggu}
             aria-label={`Tindakan untuk ${nomor}`}
           />

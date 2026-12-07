@@ -144,9 +144,10 @@ export default async function HalamanKartuCustomer({
       isi: `${k.stempel} dari ${k.syarat} pesanan${k.hadiah.some((h) => h.status === "tersedia") ? ", punya hadiah" : ""}`,
     })),
   ];
-  const kontak: { ikon: LucideIcon; label: string; isi: string | null | undefined }[] = [
+  const kontak: { ikon: LucideIcon; label: string; isi: string | null | undefined; href?: string }[] = [
     { ikon: UserRound, label: "PIC", isi: customer.pic },
-    { ikon: Phone, label: "Telepon", isi: customer.telepon },
+    // Diketuk → chat WhatsApp (audit C4).
+    { ikon: Phone, label: "Telepon", isi: customer.telepon, href: wa ? `https://wa.me/${wa}` : undefined },
     { ikon: MapPin, label: "Alamat", isi: customer.alamat },
   ];
 
@@ -231,12 +232,20 @@ export default async function HalamanKartuCustomer({
                 <dl className="flex flex-col gap-5">
                   {kontak
                     .filter((x) => x.isi)
-                    .map(({ ikon: Ikon, label, isi }) => (
+                    .map(({ ikon: Ikon, label, isi, href }) => (
                       <div key={label} className="flex gap-3.5">
                         <Ikon className="mt-0.5 size-[18px] shrink-0 text-subtle-foreground" strokeWidth={1.75} aria-hidden="true" />
                         <div className="min-w-0">
                           <dt className="text-sm text-muted-foreground">{label}</dt>
-                          <dd className="pt-0.5 text-[0.9375rem] whitespace-pre-line">{isi}</dd>
+                          <dd className="pt-0.5 text-[0.9375rem] whitespace-pre-line">
+                            {href ? (
+                              <a href={href} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline">
+                                {isi}
+                              </a>
+                            ) : (
+                              isi
+                            )}
+                          </dd>
                         </div>
                       </div>
                     ))}

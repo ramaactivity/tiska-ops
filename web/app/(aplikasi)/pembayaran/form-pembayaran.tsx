@@ -1,5 +1,6 @@
 "use client";
 
+import { Decimal } from "decimal.js";
 import { FileCheck2, ImageUp, LoaderCircle, X } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -194,6 +195,51 @@ export function FormPembayaran({
   const menutup = diterima.plus(dipotong);
   const selisih = menutup.minus(jumlahAlokasi);
 
+  /* DP & cicilan (audit P4): dulu mencentang invoice selalu mengisi sisa penuh, lalu begitu uang diterima diganti
+     nominal DP alokasinya harus diketik ulang. Sekarang: satu invoice tercentang → alokasinya mengikuti uang
+     diterima + PPh (maks. sisanya); "Samakan" membagi uang ke invoice tercentang dari yang paling awal. */
+  const teksRp = (n: Decimal) => (n.gt(0) ? n.toNumber().toLocaleString("id-ID") : "");
+  function bagiRata(ditandai: Record<string, string>, uang: Decimal): Record<string, string> {
+    let sisaUang = uang;
+    const baru: Record<string, string> = {};
+    for (const t of tagihan) {
+      if (!(t.id in ditandai)) continue;
+      const v = Decimal.min(d(t.sisa), Decimal.max(sisaUang, 0));
+      baru[t.id] = teksRp(v);
+      sisaUang = sisaUang.minus(v);
+    }
+    return baru;
+  }
+  function ikutUang(diterimaBaru: Decimal, pphBaru: Decimal) {
+    if (Object.keys(alokasi).length === 1) setAlokasi(bagiRata(alokasi, diterimaBaru.plus(pphBaru)));
+  }
+  function ubahDiterima(teks: string) {
+    setTotalDiterima(teks);
+    ikutUang(uraikanRupiah(teks) ?? d(0), dipotong);
+  }
+  function ubahPph(teks: string) {
+    setPph23(teks);
+    ikutUang(diterima, uraikanRupiah(teks) ?? d(0));
+  }
+  function centang(t: BarisTagihan, v: boolean) {
+    const baru = { ...alokasi };
+    if (!v) {
+      delete baru[t.id];
+      setAlokasi(baru);
+      return;
+    }
+    const lain = Object.keys(baru).length;
+    if (lain === 0 && menutup.gt(0)) {
+      // Uang sudah diketik (mis. DP): alokasinya = uang itu, bukan sisa penuh.
+      setAlokasi({ [t.id]: teksRp(Decimal.min(d(t.sisa), menutup)) });
+      return;
+    }
+    baru[t.id] = Number(t.sisa).toLocaleString("id-ID");
+    setAlokasi(baru);
+    // Belum ada uang diketik: anggap dibayar penuh, uang diterima ikut terisi.
+    if (lain === 0 && diterima.lte(0)) setTotalDiterima(teksRp(Decimal.max(d(t.sisa).minus(dipotong), 0)));
+  }
+
   /**
    * 2% dari harga makanan dan service charge, sebanding dengan bagian yang
    * dialokasikan. Pada pelunasan penuh ia tepat 2% dari dasarnya.
@@ -303,7 +349,7 @@ export function FormPembayaran({
             galat={keadaan.galat?.total_amount}
             wajib
           >
-            <IsianRupiah id="total_amount" value={totalDiterima} onChange={setTotalDiterima} placeholder="0" />
+            <IsianRupiah id="total_amount" value={totalDiterima} onChange={ubahDiterima} placeholder="0" />
           </Bidang>
         </div>
 
@@ -347,48 +393,6 @@ export function FormPembayaran({
           <p className="text-xs text-muted-foreground">Gambar (JPG/PNG) atau PDF, maksimal 10 MB. Bisa langsung foto dari HP.</p>
         </Bidang>
 
-        {/* PPh 23. Dipisah dari "uang diterima" karena memang bukan uang yang
-            masuk ke rekening — ia ditahan customer lalu disetorkannya ke kas
-            negara atas nama perusahaan. Invoicenya tetap lunas. */}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Bidang
-            label="PPh 23 dipotong"
-            nama="pph23_amount"
-            galat={keadaan.galat?.pph23_amount}
-          >
-            <div className="flex items-center gap-2">
-              <div className="flex-1">
-                <IsianRupiah id="pph23_amount" value={pph23} onChange={setPph23} placeholder="0" />
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={usulanPph.lte(0)}
-                onClick={() => setPph23(usulanPph.toFixed(0))}
-              >
-                Hitung 2%
-              </Button>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              {usulanPph.gt(0)
-                ? `2% dari harga makanan dan service charge: ${rupiah(usulanPph)}`
-                : "Isi alokasinya dulu untuk menghitung 2% otomatis."}
-            </p>
-          </Bidang>
-
-          <Bidang label="Nomor bukti potong" nama="pph23_bukti">
-            <Input
-              id="pph23_bukti"
-              value={buktiPph}
-              onChange={(e) => setBuktiPph(e.target.value)}
-              placeholder="Nomor dari customer"
-            />
-            <p className="text-xs text-muted-foreground">
-              Tanpa bukti potong, potongannya tidak bisa dikreditkan di SPT.
-            </p>
-          </Bidang>
-        </div>
       </section>
 
       <section className="flex flex-col gap-4">
@@ -439,17 +443,7 @@ export function FormPembayaran({
                           <Checkbox
                             checked={dicentang}
                             aria-label={`Alokasikan ke ${t.nomor}`}
-                            onCheckedChange={(v) =>
-                              setAlokasi((lama) => {
-                                const baru = { ...lama };
-                                if (v === true) {
-                                  baru[t.id] = Number(t.sisa).toLocaleString("id-ID");
-                                } else {
-                                  delete baru[t.id];
-                                }
-                                return baru;
-                              })
-                            }
+                            onCheckedChange={(v) => centang(t, v === true)}
                           />
                         </td>
                         <td className="px-4 py-3">
@@ -480,6 +474,48 @@ export function FormPembayaran({
           )}
         </div>
 
+        {/* PPh 23 di bawah alokasi (audit P6): "Hitung 2%" bergantung pada alokasinya. Dipisah dari "uang diterima" karena memang bukan uang yang
+            masuk ke rekening — ia ditahan customer lalu disetorkannya ke kas
+            negara atas nama perusahaan. Invoicenya tetap lunas. */}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Bidang
+            label="PPh 23 dipotong"
+            nama="pph23_amount"
+            galat={keadaan.galat?.pph23_amount}
+          >
+            <div className="flex items-center gap-2">
+              <div className="flex-1">
+                <IsianRupiah id="pph23_amount" value={pph23} onChange={ubahPph} placeholder="0" />
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={usulanPph.lte(0)}
+                onClick={() => ubahPph(usulanPph.toFixed(0))}
+              >
+                Hitung 2%
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {usulanPph.gt(0)
+                ? `2% dari harga makanan dan service charge: ${rupiah(usulanPph)}`
+                : "Isi alokasinya dulu untuk menghitung 2% otomatis."}
+            </p>
+          </Bidang>
+
+          <Bidang label="Nomor bukti potong" nama="pph23_bukti">
+            <Input
+              id="pph23_bukti"
+              value={buktiPph}
+              onChange={(e) => setBuktiPph(e.target.value)}
+              placeholder="Nomor dari customer"
+            />
+            <p className="text-xs text-muted-foreground">
+              Tanpa bukti potong, potongannya tidak bisa dikreditkan di SPT.
+            </p>
+          </Bidang>
+        </div>
       </section>
 
       {/* Bagian sendiri (audit P11): isian kwitansi dulu menumpuk di bawah judul "Alokasi ke invoice". */}
@@ -518,15 +554,22 @@ export function FormPembayaran({
 
       <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-card/95 backdrop-blur">
         <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-x-8 gap-y-3 px-5 py-3 sm:px-8">
+          {/* Bisa dicocokkan dengan mata (audit P6): diterima + PPh = dialokasikan; selisihnya diberi nama. */}
           <dl className="flex flex-wrap items-baseline gap-x-6 gap-y-1 text-sm">
             <Angka label="Diterima" nilai={rupiah(diterima)} />
+            {dipotong.gt(0) ? <Angka label="+ PPh 23" nilai={rupiah(dipotong)} /> : null}
             <Angka label="Dialokasikan" nilai={rupiah(jumlahAlokasi)} />
             <Angka
-              label="Selisih"
-              nilai={rupiah(selisih)}
+              label={selisih.gt(0) ? "Belum dialokasikan" : selisih.lt(0) ? "Kelebihan alokasi" : "Selisih"}
+              nilai={rupiah(selisih.abs())}
               tebal
               peringatan={!selisih.isZero()}
             />
+            {!selisih.isZero() && Object.keys(alokasi).length > 0 && menutup.gt(0) ? (
+              <Button type="button" size="sm" variant="outline" onClick={() => setAlokasi(bagiRata(alokasi, menutup))}>
+                Samakan
+              </Button>
+            ) : null}
           </dl>
 
           <div className="flex items-center gap-2">

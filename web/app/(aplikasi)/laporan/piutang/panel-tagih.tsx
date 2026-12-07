@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { nomorWa, pesanPengingat } from "@/lib/hitung/penagihan";
+import { tebakJenisKlien } from "@/lib/hitung/rekanan";
 
 import { catatPenagihan } from "./actions";
 
@@ -24,6 +25,8 @@ export type DataPanel = {
   invoice: { id: string; nomor: string; tempo: string; sisa: string; terlambat: number }[];
   riwayat: { id: string; teks: string; kapan: string }[];
   bolehCatatBayar: boolean;
+  /** Jenis klien dari data customer; kosong → ditebak dari namanya. */
+  jenis?: string | null;
 };
 
 const rp = (v: string | number) => `Rp ${Math.round(Number(v)).toLocaleString("id-ID")}`;
@@ -39,7 +42,8 @@ export function PanelTagih({ d }: { d: DataPanel }) {
   const awal = d.invoice.filter((i) => i.terlambat > 0).map((i) => i.id);
   const [pilih, setPilih] = useState<string[]>(awal.length ? awal : d.invoice.map((i) => i.id));
   const terpilih = d.invoice.filter((i) => pilih.includes(i.id));
-  const draf = useMemo(() => pesanPengingat(terpilih), [terpilih]);
+  const korporat = ["perusahaan", "organisasi", "instansi"].includes(d.jenis ?? tebakJenisKlien(d.nama));
+  const draf = useMemo(() => pesanPengingat(terpilih, { korporat }), [terpilih, korporat]);
   const [pesan, setPesan] = useState<string | null>(null);
   const [janji, setJanji] = useState("");
   const [bukaJanji, setBukaJanji] = useState(false);

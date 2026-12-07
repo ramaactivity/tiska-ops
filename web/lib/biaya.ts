@@ -17,7 +17,7 @@ export const KATEGORI_BIAYA = [
   { nilai: "entertainment", label: "Entertainment" },
   // Dipakai ketika PB1 yang dipungut dari customer benar-benar disetorkan.
   // Tanpa baris ini, PB1 terbaca sebagai bagian dari margin.
-  { nilai: "pb1", label: "PB1 disetor" },
+  { nilai: "pb1", label: "PBJT disetor" },
   // Dicatat otomatis saat Partner Fee rekanan dibayar (D-132).
   { nilai: "partner_fee", label: "Partner Fee" },
   { nilai: "lain_lain", label: "Lain-lain" },

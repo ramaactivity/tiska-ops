@@ -33,6 +33,8 @@ import { bolehKelolaUang as kelolaUang } from "@/lib/peran";
 import { hanyaMiliknya, wajibIzin } from "@/lib/rbac";
 import { d, rupiah } from "@/lib/uang";
 import { bacaUrut, urutkan } from "@/lib/urut";
+import { hariIniWib } from "@/lib/kalender";
+import { selisihHari } from "@/lib/hitung/penagihan";
 
 import { quotationSiapInvoice } from "@/lib/quotation-siap";
 
@@ -43,11 +45,14 @@ import { AksiBaris } from "./aksi-baris";
 export const metadata: Metadata = { title: "Invoice" };
 export const dynamic = "force-dynamic";
 
+const BELUM_LUNAS = ["unpaid", "partial", "overdue"];
+
 const STATUS = [
   { nilai: "", label: "Semua" },
-  { nilai: "unpaid", label: "Belum dibayar" },
+  // "Belum lunas" = belum + sebagian + terlambat, sama dengan kartu di atasnya (audit I7).
+  { nilai: "belum-lunas", label: "Belum lunas" },
   { nilai: "partial", label: "Sebagian" },
-  { nilai: "overdue", label: "Jatuh tempo" },
+  { nilai: "overdue", label: "Terlambat" },
   { nilai: "paid", label: "Lunas" },
   { nilai: "cancelled", label: "Dibatalkan" },
 ];
@@ -75,6 +80,8 @@ export default async function HalamanTagihan({ searchParams }: PageProps<"/tagih
         ? {
             OR: [
               { invoice_number: { contains: kunci, mode: "insensitive" } },
+              { po_reference: { contains: kunci, mode: "insensitive" } },
+              { quotations: { quotation_number: { contains: kunci, mode: "insensitive" } } },
               { customers: { name: { contains: kunci, mode: "insensitive" } } },
               { event_type: { contains: kunci, mode: "insensitive" } },
               // Nama PIC ikut dicari, dengan aturan yang sama persis dengan
@@ -141,7 +148,7 @@ export default async function HalamanTagihan({ searchParams }: PageProps<"/tagih
   const sisaDari = (t: (typeof semua)[number]) => d(t.grand_total).minus(d(t.paid_amount));
   const { kolom, arah } = bacaUrut(urut, ["nomor", "customer", "tempo", "nilai", "sisa"] as const, "-nomor");
   const daftar = urutkan(
-    saring ? dasar.filter((t) => t.status === saring) : dasar,
+    saring ? dasar.filter((t) => (saring === "belum-lunas" ? BELUM_LUNAS.includes(t.status) : t.status === saring)) : dasar,
     (t) =>
       kolom === "nomor"
         ? Number(t.id)
@@ -159,6 +166,14 @@ export default async function HalamanTagihan({ searchParams }: PageProps<"/tagih
   const per = (...st: string[]) => dasar.filter((t) => st.includes(t.status));
   const jumlahSisa = (xs: typeof dasar) => rupiah(xs.reduce((j, t) => j.plus(sisaDari(t)), d(0)));
   const terlambat = per("overdue");
+  const belumLunas = per(...BELUM_LUNAS);
+  // Siapa yang harus ditagih minggu ini: belum lewat, jatuh tempo hari ini s/d 7 hari lagi (audit I8).
+  const hariIni = hariIniWib();
+  const isoTanggal = (t: Date) => t.toISOString().slice(0, 10);
+  const segera = belumLunas.filter((t) => {
+    const n = selisihHari(hariIni, isoTanggal(t.due_date));
+    return t.status !== "overdue" && n >= 0 && n <= 7;
+  });
 
   const bolehKelolaUang = kelolaUang(sesi.peran);
   const siapInvoice = await quotationSiapInvoice(sesi);
@@ -194,7 +209,13 @@ export default async function HalamanTagihan({ searchParams }: PageProps<"/tagih
       ) : null}
 
       <PapanAngka className="mb-5">
-        <KartuAngka label="Belum dibayar" nilai={jumlahSisa(per("unpaid", "partial", "overdue"))} keterangan={`${per("unpaid", "partial", "overdue").length} invoice masih bersisa`} menonjol />
+        <KartuAngka
+          label="Belum lunas"
+          nilai={jumlahSisa(belumLunas)}
+          keterangan={`${belumLunas.length} invoice masih bersisa`}
+          menonjol
+          href={belumLunas.length ? "/tagihan?status=belum-lunas&urut=tempo" : undefined}
+        />
         <KartuAngka
           label="Lewat jatuh tempo"
           nilai={jumlahSisa(terlambat)}
@@ -203,13 +224,19 @@ export default async function HalamanTagihan({ searchParams }: PageProps<"/tagih
           href={terlambat.length ? "/tagihan?status=overdue&urut=tempo" : undefined}
         />
         <KartuAngka label="Dibayar sebagian" nilai={jumlahSisa(per("partial"))} keterangan={`${per("partial").length} invoice · sisa`} />
-        <KartuAngka label="Lunas" nilai={rupiah(per("paid").reduce((j, t) => j.plus(d(t.grand_total)), d(0)))} keterangan={`${per("paid").length} invoice`} nada="info" />
+        <KartuAngka
+          label="Jatuh tempo 7 hari"
+          nilai={jumlahSisa(segera)}
+          keterangan={segera.length ? `${segera.length} invoice perlu diingatkan` : "Tidak ada minggu ini"}
+          nada="info"
+          href={segera.length ? "/tagihan?status=belum-lunas&urut=tempo" : undefined}
+        />
       </PapanAngka>
 
       <div className="flex flex-wrap items-end justify-between gap-3 pb-4">
-        <SaringStatus pilihan={STATUS.map((x) => ({ ...x, jumlah: x.nilai ? per(x.nilai).length : dasar.length }))} />
+        <SaringStatus pilihan={STATUS.map((x) => ({ ...x, jumlah: x.nilai === "belum-lunas" ? belumLunas.length : x.nilai ? per(x.nilai).length : dasar.length }))} />
         <div className="w-full sm:w-80">
-          <Pencarian placeholder="Cari nomor, customer, atau acara…" />
+          <Pencarian placeholder="Cari nomor, PO, customer, atau acara…" />
         </div>
       </div>
 
@@ -278,6 +305,9 @@ export default async function HalamanTagihan({ searchParams }: PageProps<"/tagih
                     </Td>
                     <Td className={`whitespace-nowrap ${t.status === "overdue" ? "font-medium text-tempo" : "text-muted-foreground"}`}>
                       {format(t.due_date, "d MMM yyyy", { locale: localeId })}
+                      {t.status === "overdue" ? (
+                        <span className="block text-xs">lewat {selisihHari(isoTanggal(t.due_date), hariIni)} hari</span>
+                      ) : null}
                     </Td>
                     <Td className="whitespace-nowrap">
                       <StatusTagihan status={t.status} />

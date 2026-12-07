@@ -5,7 +5,7 @@ import { ID_SLOT, LabelKertas } from "@/components/panel-cetak";
 import { PratinjauPdf } from "@/components/pratinjau-pdf";
 import { SkalaCetak } from "@/components/skala-cetak";
 import { TombolCetak } from "@/components/tombol-cetak";
-import { TombolGambar } from "@/components/tombol-gambar";
+import { TombolGambar, TombolKirimWa } from "@/components/tombol-gambar";
 import { TombolPdf } from "@/components/tombol-pdf";
 
 /**
@@ -61,9 +61,10 @@ export default function LayoutCetak({ children }: LayoutProps<"/">) {
                 <span className={nomor}>2</span>
                 Simpan, kirim, atau cetak
               </h2>
+              <TombolKirimWa />
               <TombolPdf />
               <TombolCetak />
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2 empty:hidden">
                 <TombolGambar />
               </div>
               <p className="text-[13px] leading-snug text-muted-foreground">

@@ -49,7 +49,7 @@ function unduh(berkas: File) {
 
 const ukuran = (b: number) => (b > 1_000_000 ? `${(b / 1_000_000).toLocaleString("id-ID", { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(b / 1000))} KB`);
 
-export function KirimWa({ label, siapkan, className }: { label: string; siapkan: () => Promise<File>; className?: string }) {
+export function KirimWa({ label, siapkan, className, utama = false }: { label: string; siapkan: () => Promise<File>; className?: string; utama?: boolean }) {
   const laptop = useSyncExternalStore(diam, () => matchMedia("(pointer: fine)").matches, () => false);
   const [buka, setBuka] = useState(false);
   const [berkas, setBerkas] = useState<File | null>(null);
@@ -137,7 +137,7 @@ export function KirimWa({ label, siapkan, className }: { label: string; siapkan:
 
   if (!laptop)
     return (
-      <Button size="sm" variant={siapKirim ? "default" : "outline"} disabled={sedang} onClick={klikHp} className={className}>
+      <Button size="sm" variant={siapKirim || utama ? "default" : "outline"} disabled={sedang} onClick={klikHp} className={className}>
         {tombolUtama}
       </Button>
     );
@@ -155,7 +155,7 @@ export function KirimWa({ label, siapkan, className }: { label: string; siapkan:
         }
       }}
     >
-      <PopoverTrigger render={<Button size="sm" variant="outline" className={className} />}>{tombolUtama}</PopoverTrigger>
+      <PopoverTrigger render={<Button size="sm" variant={utama ? "default" : "outline"} className={className} />}>{tombolUtama}</PopoverTrigger>
       <PopoverContent align="end" className="w-[340px] gap-3 p-4">
         <p className="text-sm font-semibold">Kirim ke WhatsApp</p>
         {berkas ? (

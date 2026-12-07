@@ -19,9 +19,12 @@ describe("kelompok penagihan", () => {
   });
 
   it("draf pesan & nomor WA", () => {
-    expect(pesanPengingat([{ nomor: "INV/TC/2608/017", sisa: "4380000", tempo: "2026-08-30" }])).toBe(
-      "Selamat siang Kak, kami dari Tiska Catering mau mengingatkan invoice INV/TC/2608/017 sebesar Rp 4.380.000 (jatuh tempo 30 Agu 2026).\n\nMohon info jadwal pembayarannya ya, Kak. Terima kasih.",
+    const satu = [{ nomor: "INV/TC/2608/017", sisa: "4380000", tempo: "2026-08-30" }];
+    expect(pesanPengingat(satu, { jam: 13 })).toBe(
+      "Selamat siang Kak, kami dari Tiska Catering mau mengingatkan invoice INV/TC/2608/017 sebesar Rp4.380.000 (jatuh tempo Minggu, 30 Agu 2026).\n\nMohon info jadwal pembayarannya ya, Kak. Terima kasih.",
     );
+    expect(pesanPengingat(satu, { jam: 8, korporat: true })).toMatch(/^Selamat pagi Bapak\/Ibu,[\s\S]*\n\nMohon informasi jadwal pembayarannya, Bapak\/Ibu\. Terima kasih\.$/);
+    expect(pesanPengingat(satu, { jam: 19 })).toMatch(/^Selamat malam Kak/);
     expect(nomorWa("0812-0000-1111")).toBe("6281200001111");
     expect(nomorWa("+62 812 0000 1111")).toBe("6281200001111");
     expect(nomorWa("-")).toBeNull();

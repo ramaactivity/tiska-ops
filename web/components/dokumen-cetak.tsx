@@ -177,6 +177,11 @@ export function DokumenCetak({ isi, nilaiCompliment = false }: { isi: IsiDokumen
     return hariSesi.length > 1 && hari >= 0 ? `[DAY ${hari + 1}] ${b.sesi}` : b.sesi;
   });
   const tanggalPanjang = (t: Date) => format(t, "d MMMM yyyy", { locale: localeId });
+  const tanggalBerhari = (t: Date) => format(t, "EEEE, d MMMM yyyy", { locale: localeId });
+  const invoice = isi.judul === "Invoice";
+  const adaBayar = Boolean(isi.pembayaran?.length);
+  const sisa = (isi.pembayaran ?? []).reduce((s, p) => s.minus(d(p.jumlah)), d(isi.grand_total));
+  const lunas = adaBayar && sisa.lte(0);
 
   return (
     <div className="text-[10.5px] leading-[1.45]" style={{ color: TINTA, fontVariantNumeric: "tabular-nums" }}>
@@ -508,12 +513,13 @@ export function DokumenCetak({ isi, nilaiCompliment = false }: { isi: IsiDokumen
         {/* border-separate + jarak 0: dengan border-collapse, sel berlatar navy menyisakan garis putih tipis di tengah pita. */}
         <table className="mt-[2.5mm] w-full border-separate border-spacing-0">
           <tbody>
+            {/* Sudah ada pembayaran: pita navy pindah ke SISA TAGIHAN — angka yang harus dibayar yang paling menonjol (audit I5). */}
             {barisTotalDokumen(isi).map((b) => (
-              <TrTotal key={b.kunci} label={b.label} nilai={b.nilai} akhir={b.akhir} />
+              <TrTotal key={b.kunci} label={b.label} nilai={b.nilai} akhir={b.akhir && !adaBayar} />
             ))}
-            {isi.pembayaran?.length ? (
+            {adaBayar ? (
               <>
-                {isi.pembayaran.map((p) => (
+                {isi.pembayaran!.map((p) => (
                   <tr key={p.nomor}>
                     <td className="px-3 pt-2 pb-0.5" style={{ color: REDUP }}>
                       Pembayaran diterima {format(p.tanggal, "d MMM yyyy", { locale: localeId })}
@@ -521,18 +527,25 @@ export function DokumenCetak({ isi, nilaiCompliment = false }: { isi: IsiDokumen
                     <td className="px-3 pt-2 pb-0.5 text-right whitespace-nowrap">− {rupiah(p.jumlah)}</td>
                   </tr>
                 ))}
-                <tr className="font-bold">
-                  <td colSpan={2} className="pt-1">
-                    <div className="flex items-baseline justify-between rounded-[1.5mm] px-3 py-1.5" style={{ backgroundColor: KREM }}>
-                      <span className="text-[11px]">SISA TAGIHAN</span>
-                      <span className="text-[12px]">{rupiah(isi.pembayaran.reduce((s, p) => s.minus(d(p.jumlah)), d(isi.grand_total)))}</span>
-                    </div>
-                  </td>
-                </tr>
+                <TrTotal label="SISA TAGIHAN" nilai={rupiah(lunas ? 0 : sisa)} akhir />
               </>
             ) : null}
           </tbody>
         </table>
+        {lunas ? (
+          <div className="mt-[2mm] flex justify-end px-1">
+            <span
+              className="rounded-[1.5mm] border-2 px-3 py-0.5 text-[12px] font-extrabold tracking-[0.18em]"
+              style={{ borderColor: "#067647", color: "#067647" }}
+            >
+              LUNAS
+            </span>
+          </div>
+        ) : invoice ? (
+          <p className="mt-[1.5mm] px-3 text-right text-[10.5px]" style={{ color: TINTA }}>
+            Mohon dibayar paling lambat <b className="font-bold">{tanggalBerhari(isi.tanggalKedua)}</b>
+          </p>
+        ) : null}
         {/* Compliment (D-197): keterangan di luar daftar penjumlahan; sejak D-208 hanya di pratinjau form, bukan di dokumen klien. */}
         {nilaiCompliment && nilaiKomp.gt(0) ? (
           <p className="mt-[1.5mm] px-3 text-right text-[10px] leading-snug" style={{ color: REDUP }}>
@@ -542,33 +555,19 @@ export function DokumenCetak({ isi, nilaiCompliment = false }: { isi: IsiDokumen
         </div>
       </div>
 
-      {isi.catatan ? (
-        <div className="mt-[4mm] break-inside-avoid">
-          <JudulBagian>Catatan</JudulBagian>
-          <p className="whitespace-pre-line">{isi.catatan}</p>
-        </div>
-      ) : null}
-
-      {isi.syarat ? (
-        <div className="mt-[5mm]">
-          <JudulBagian>Syarat &amp; Ketentuan / Termin Pembayaran</JudulBagian>
-          <div className="text-[10px] leading-[1.5]">
-            <TeksSyarat teks={isi.syarat} />
-          </div>
-        </div>
-      ) : null}
-
       {/* Keterangan pembayaran — satu-satunya bagian yang harus dibaca dan
           disalin dengan tepat oleh penerimanya. Bank, nomor, dan nama
           pemiliknya disorot MERAH (permintaan pemilik), dan setiap barisnya
-          tetap terbaca utuh tanpa warna, untuk yang mencetak hitam putih. */}
-      {isi.perusahaan.bank_name ? (
+          tetap terbaca utuh tanpa warna, untuk yang mencetak hitam putih.
+          Letaknya tepat di bawah total (bukan di bawah S&K yang panjang) dan
+          hilang begitu invoice lunas (audit I5). */}
+      {isi.perusahaan.bank_name && !lunas ? (
         <div
           className="mt-[5mm] break-inside-avoid rounded-[2.5mm] border px-[5mm] py-[3mm] text-center text-[10.5px] leading-[1.6] font-semibold"
           style={{ borderColor: GARIS, backgroundColor: "#fbf9f4" }}
         >
           <div>
-            Pembayaran via transfer ke Rekening BARU: <span className="font-bold text-[#b42318]">{isi.perusahaan.bank_name}</span>
+            Pembayaran via transfer ke rekening: <span className="font-bold text-[#b42318]">{isi.perusahaan.bank_name}</span>
           </div>
 
           {isi.perusahaan.bank_account_number ? (
@@ -590,6 +589,22 @@ export function DokumenCetak({ isi, nilaiCompliment = false }: { isi: IsiDokumen
               {isi.perusahaan.swift_code ? <>Swift Code: {isi.perusahaan.swift_code}</> : null}
             </div>
           ) : null}
+        </div>
+      ) : null}
+
+      {isi.catatan ? (
+        <div className="mt-[4mm] break-inside-avoid">
+          <JudulBagian>Catatan</JudulBagian>
+          <p className="whitespace-pre-line">{isi.catatan}</p>
+        </div>
+      ) : null}
+
+      {isi.syarat ? (
+        <div className="mt-[5mm]">
+          <JudulBagian>Syarat &amp; Ketentuan / Termin Pembayaran</JudulBagian>
+          <div className="text-[10px] leading-[1.5]">
+            <TeksSyarat teks={isi.syarat} />
+          </div>
         </div>
       ) : null}
 

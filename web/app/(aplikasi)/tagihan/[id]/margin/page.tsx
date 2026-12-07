@@ -1,11 +1,11 @@
 import { format } from "date-fns";
 import { id as localeId } from "date-fns/locale";
-import { ArrowLeft, Lock } from "lucide-react";
+import { ArrowLeft, Calculator, Lock } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { Halaman } from "@/components/halaman";
+import { Halaman, KepalaHalaman } from "@/components/halaman";
 import { KartuAngka, PapanAngka } from "@/components/kartu-angka";
 import { PanelBiaya } from "@/components/panel-biaya";
 import { keBarisTampil } from "@/lib/biaya";
@@ -87,22 +87,19 @@ export default async function HalamanMargin({ params }: PageProps<"/tagihan/[id]
         </Link>
       </div>
 
-      <header className="pb-6">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-xl font-semibold tracking-[-0.02em]">Biaya &amp; margin</h1>
-          {terkunci ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-border-strong/60 bg-muted px-2 py-0.5 text-[0.6875rem] font-medium text-muted-foreground">
-              <Lock className="size-3" />
+      <KepalaHalaman
+        ikon={Calculator}
+        judul="Biaya & untung"
+        keterangan={`${tagihan.customers.name} · ${tagihan.invoice_number} · ${format(tagihan.invoice_date, "d MMMM yyyy", { locale: localeId })}${tagihan.event_type ? ` · ${tagihan.event_type}` : ""}`}
+        aksi={
+          terkunci ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-border-strong/60 bg-muted px-3 py-1 text-xs font-medium text-muted-foreground">
+              <Lock className="size-3.5" />
               Final
             </span>
-          ) : null}
-        </div>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {tagihan.customers.name} · {tagihan.invoice_number} ·{" "}
-          {format(tagihan.invoice_date, "d MMMM yyyy", { locale: localeId })}
-          {tagihan.event_type ? ` · ${tagihan.event_type}` : ""}
-        </p>
-      </header>
+          ) : undefined
+        }
+      />
 
       <PapanAngka className="mb-6">
         <KartuAngka label="Penjualan bersih" warna="biru" nilai={rupiah(hasil.net_sales)} />
@@ -113,13 +110,15 @@ export default async function HalamanMargin({ params }: PageProps<"/tagihan/[id]
           warna="oranye"
         />
         <KartuAngka
-          label={hasil.profit_status === "untung" ? "Margin" : "Rugi"}
+          label={hasil.profit_status === "untung" ? "Untung" : "Rugi"}
+          keterangan="dari biaya dicatat"
           nilai={rupiah(hasil.profit.abs())}
           menonjol
           warna={hasil.profit_status === "rugi" ? "merah" : "hijau"}
         />
         <KartuAngka
-          label="Margin %"
+          label="Untung %"
+          keterangan="dari biaya dicatat, bukan HPP resep"
           nilai={`${hasil.margin_percent.toString().replace(".", ",")}%`}
           warna={hasil.profit_status === "rugi" ? "merah" : "ungu"}
         />
@@ -127,13 +126,13 @@ export default async function HalamanMargin({ params }: PageProps<"/tagihan/[id]
 
       <p className="mb-6 rounded-md border bg-muted/40 px-3.5 py-3 text-xs text-muted-foreground">
         Penjualan yang diakui adalah <strong>seluruh nilai tagihan</strong>
-        ({rupiah(tagihan.grand_total)}) — sudah termasuk service charge, delivery, dan PB1.
+        ({rupiah(tagihan.grand_total)}) — sudah termasuk layanan perlengkapan, Delivery Fee, dan PBJT.
         {tagihan.pb1_amount && Number(tagihan.pb1_amount) > 0 ? (
           <>
             {" "}
-            Tagihan ini memungut PB1 {rupiah(tagihan.pb1_amount)}. Kalau PB1 itu disetorkan,
-            catat sebagai baris biaya berkategori <strong>PB1 disetor</strong>; kalau tidak
-            dicatat, ia terbaca sebagai bagian dari margin.
+            Tagihan ini memungut PBJT {rupiah(tagihan.pb1_amount)}. Kalau PBJT itu disetorkan,
+            catat sebagai baris biaya berkategori <strong>PBJT disetor</strong>; kalau tidak
+            dicatat, ia terbaca sebagai bagian dari untung.
           </>
         ) : null}
         {terkunci && margin?.finalized_at ? (

@@ -12,6 +12,7 @@ import { notFound } from "next/navigation";
 
 import { ToastTersimpan } from "@/components/toast-tersimpan";
 import { SalinTeks } from "@/components/salin-teks";
+import { MenuLainnya } from "@/components/menu-lainnya";
 import { bandingkanVersi, ringkasanPerubahan, type SalinanPenawaran } from "@/lib/revisi";
 import { salinanPenawaran } from "@/lib/revisi-penawaran";
 import { Halaman, Pil, Td, Th } from "@/components/halaman";
@@ -274,43 +275,21 @@ export default async function HalamanDetailPenawaran({
             <Printer className="size-4" />
             Cetak
           </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            render={<a href={`/penawaran/${p.id}/excel`} />}
-          >
-            <FileSpreadsheet className="size-4" />
-            Excel
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            render={<a href={`/penawaran/${p.id}/dapur`} target="_blank" rel="noopener" />}
-          >
-            <ChefHat className="size-4" />
-            Dapur
-          </Button>
           {p.status !== "approved" ? (
             <Button variant="outline" size="sm" render={<Link href={`/penawaran/${p.id}/ubah`} />}>
               <PencilLine className="size-4" />
               Ubah
             </Button>
           ) : null}
-          {/* Pesanan berulang (D-202): quotation baru berisi menu & harga yang sama, tanggalnya diisi ulang. */}
-          <Button variant="outline" size="sm" render={<Link href={`/penawaran/baru?salin=${p.id}`} />}>
-            <CopyPlus className="size-4" />
-            Pakai lagi
-          </Button>
-          {bolehLihatMargin ? (
-            <Button
-              variant="outline"
-              size="sm"
-              render={<Link href={`/penawaran/${p.id}/margin`} />}
-            >
-              <Calculator className="size-4" />
-              Perkiraan biaya
-            </Button>
-          ) : null}
+          {/* Satu tombol utama (audit I10): yang jarang dipakai masuk "Lainnya". Pakai lagi = pesanan berulang (D-202). */}
+          <MenuLainnya
+            butir={[
+              { label: "Unduh Excel", href: `/penawaran/${p.id}/excel`, ikon: <FileSpreadsheet className="size-4" />, unduh: true },
+              { label: "Lembar dapur", href: `/penawaran/${p.id}/dapur`, ikon: <ChefHat className="size-4" />, tabBaru: true },
+              { label: "Pakai lagi", href: `/penawaran/baru?salin=${p.id}`, ikon: <CopyPlus className="size-4" /> },
+              ...(bolehLihatMargin ? [{ label: "Perkiraan biaya", href: `/penawaran/${p.id}/margin`, ikon: <Calculator className="size-4" /> }] : []),
+            ]}
+          />
           <AksiStatusPenawaran
             id={p.id.toString()}
             nomor={p.quotation_number}
@@ -426,7 +405,9 @@ export default async function HalamanDetailPenawaran({
                       <li className="flex flex-wrap items-start justify-between gap-3 border-t pt-4">
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-medium text-foreground">Untung makanan</span>
+                            <span className="font-medium text-foreground">
+                              Untung makanan <span className="font-normal text-muted-foreground">(dari HPP)</span>
+                            </span>
                             {untung.pct ? (
                               <>
                                 <span className="font-semibold tabular-nums text-foreground">{untung.pct.toFixed(1).replace(".", ",")}%</span>

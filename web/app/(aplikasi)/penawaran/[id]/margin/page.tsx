@@ -1,11 +1,11 @@
 import { format } from "date-fns";
 import { id as localeId } from "date-fns/locale";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Calculator } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { Halaman } from "@/components/halaman";
+import { Halaman, KepalaHalaman } from "@/components/halaman";
 import { KartuAngka, PapanAngka } from "@/components/kartu-angka";
 import { PanelBiaya } from "@/components/panel-biaya";
 import { keBarisTampil } from "@/lib/biaya";
@@ -82,28 +82,25 @@ export default async function HalamanMarginPenawaran({
         </Link>
       </div>
 
-      <header className="pb-6">
-        <h1 className="text-xl font-semibold tracking-[-0.02em]">
-          Perkiraan biaya &amp; margin
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {penawaran.customers.name} · {penawaran.quotation_number} ·{" "}
-          {format(penawaran.quotation_date, "d MMMM yyyy", { locale: localeId })}
-          {penawaran.event_type ? ` · ${penawaran.event_type}` : ""}
-        </p>
-      </header>
+      <KepalaHalaman
+        ikon={Calculator}
+        judul="Perkiraan biaya & untung"
+        keterangan={`${penawaran.customers.name} · ${penawaran.quotation_number} · ${format(penawaran.quotation_date, "d MMMM yyyy", { locale: localeId })}${penawaran.event_type ? ` · ${penawaran.event_type}` : ""}`}
+      />
 
       <PapanAngka className="mb-6">
         <KartuAngka label="Penjualan bersih" warna="biru" nilai={rupiah(hasil.net_sales)} />
         <KartuAngka label="Perkiraan biaya" warna="oranye" nilai={rupiah(hasil.total_cost)} />
         <KartuAngka
-          label={hasil.profit_status === "untung" ? "Perkiraan margin" : "Perkiraan rugi"}
+          label={hasil.profit_status === "untung" ? "Perkiraan untung" : "Perkiraan rugi"}
+          keterangan="dari biaya dicatat"
           nilai={rupiah(hasil.profit.abs())}
           menonjol
           warna={hasil.profit_status === "rugi" ? "merah" : "hijau"}
         />
         <KartuAngka
-          label="Margin %"
+          label="Untung %"
+          keterangan="dari biaya dicatat, bukan HPP resep"
           nilai={`${hasil.margin_percent.toString().replace(".", ",")}%`}
           warna={hasil.profit_status === "rugi" ? "merah" : "ungu"}
         />
@@ -112,9 +109,10 @@ export default async function HalamanMarginPenawaran({
       <p className="mb-6 rounded-md border bg-muted/40 px-3.5 py-3 text-xs text-muted-foreground">
         Angka di sini <strong>perkiraan</strong>, dipakai untuk menimbang harga sebelum
         quotation dikirim. Penjualan yang diakui adalah seluruh nilai quotation
-        ({rupiah(penawaran.grand_total)}), sudah termasuk service charge, delivery, dan PB1.
-        Kalau PB1 akan disetorkan, catat sebagai baris biaya berkategori{" "}
-        <strong>PB1 disetor</strong>. Saat quotation ini dijadikan invoice, seluruh baris
+        ({rupiah(penawaran.grand_total)}), sudah termasuk layanan perlengkapan, Delivery Fee, dan PBJT.
+        Kalau PBJT akan disetorkan, catat sebagai baris biaya berkategori{" "}
+        <strong>PBJT disetor</strong>. Angka untung di sini dihitung dari baris biaya di bawah — berbeda dengan
+        &ldquo;Untung makanan&rdquo; di halaman quotation yang dihitung dari HPP resep. Saat quotation ini dijadikan invoice, seluruh baris
         biaya di bawah ikut tersalin, lalu di sana diperbarui menjadi angka yang sebenarnya.
       </p>
 

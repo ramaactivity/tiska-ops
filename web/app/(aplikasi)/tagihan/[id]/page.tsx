@@ -15,6 +15,7 @@ import { notFound } from "next/navigation";
 import { ToastTersimpan } from "@/components/toast-tersimpan";
 import { TautkanQuotation } from "./tautkan-quotation";
 import { TombolPengingat } from "./tombol-pengingat";
+import { MenuLainnya } from "@/components/menu-lainnya";
 
 import { Halaman, Pil, Td, Th } from "@/components/halaman";
 import { BarisIsiPaket } from "@/components/isi-paket";
@@ -219,6 +220,7 @@ export default async function HalamanDetailTagihan({ params, searchParams }: Pag
             id: t.customer_id.toString(),
             nama: t.customers.name,
             kode: t.customers.customer_code,
+            jenis: t.customers.client_type,
             pic: t.customers.pic_name,
             hp: t.contact_phone || t.customers.phone,
             sisa: baris.reduce((s, b) => s + Number(b.sisa), 0).toFixed(0),
@@ -277,52 +279,31 @@ export default async function HalamanDetailTagihan({ params, searchParams }: Pag
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            render={<a href={`/tagihan/${t.id}/cetak`} target="_blank" rel="noopener" />}
-          >
-            <Printer className="size-4" />
-            Cetak
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            render={<a href={`/tagihan/${t.id}/excel`} />}
-          >
-            <FileSpreadsheet className="size-4" />
-            Excel
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            render={<a href={`/tagihan/${t.id}/dapur`} target="_blank" rel="noopener" />}
-          >
-            <ChefHat className="size-4" />
-            Dapur
-          </Button>
+          {/* Satu tombol utama (audit I10): Catat pembayaran untuk finance selama belum lunas, selain itu Cetak &
+              kirim. Excel, Dapur, Pakai lagi, Biaya masuk "Lainnya". */}
+          <MenuLainnya
+            butir={[
+              { label: "Unduh Excel", href: `/tagihan/${t.id}/excel`, ikon: <FileSpreadsheet className="size-4" />, unduh: true },
+              { label: "Lembar dapur", href: `/tagihan/${t.id}/dapur`, ikon: <ChefHat className="size-4" />, tabBaru: true },
+              { label: "Pakai lagi", href: `/tagihan/baru?salin=${t.id}`, ikon: <CopyPlus className="size-4" /> },
+              ...(bolehKelolaUang ? [{ label: "Biaya & margin", href: `/tagihan/${t.id}/margin`, ikon: <Calculator className="size-4" /> }] : []),
+            ]}
+          />
           {t.status !== "cancelled" ? (
             <Button variant="outline" size="sm" render={<Link href={`/tagihan/${t.id}/ubah`} />}>
               <PencilLine className="size-4" />
               Ubah
             </Button>
           ) : null}
-          {/* Pesanan berulang (D-202): invoice baru berisi menu & harga yang sama, tanggalnya diisi ulang. */}
-          <Button variant="outline" size="sm" render={<Link href={`/tagihan/baru?salin=${t.id}`} />}>
-            <CopyPlus className="size-4" />
-            Pakai lagi
-          </Button>
-          {bolehKelolaUang ? (
-            <Button
-              variant="outline"
-              size="sm"
-              render={<Link href={`/tagihan/${t.id}/margin`} />}
-            >
-              <Calculator className="size-4" />
-              Biaya &amp; margin
-            </Button>
-          ) : null}
           {panelTagih ? <TombolPengingat d={panelTagih} /> : null}
+          <Button
+            variant={bolehKelolaUang && belumLunas ? "outline" : "default"}
+            size="sm"
+            render={<a href={`/tagihan/${t.id}/cetak`} target="_blank" rel="noopener" />}
+          >
+            <Printer className="size-4" />
+            Cetak &amp; kirim
+          </Button>
           {bolehKelolaUang && belumLunas ? (
             <Button size="sm" render={<Link href={`/pembayaran/baru?tagihan=${t.id}`} />}>
               <Wallet className="size-4" />

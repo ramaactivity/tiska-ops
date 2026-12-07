@@ -88,7 +88,7 @@ describe("keterangan pembayaran", () => {
     pasang();
 
     expect(baris("Pembayaran via transfer")).toBe(
-      "Pembayaran via transfer ke Rekening BARU: BCA [Bank Central Asia] - KCP Monginsidi",
+      "Pembayaran via transfer ke rekening: BCA [Bank Central Asia] - KCP Monginsidi",
     );
     expect(baris("Account number")).toBe(
       "Account number: 210 - 999 - 8880 atas nama pemilik rekening: PT. TISKA CIPTA IMAJI",
@@ -332,5 +332,22 @@ describe("catatan untuk dapur & tim (D-212)", () => {
     pasang({}, { catatan: "Ref Quo No 12", catatanDapur: "RAHASIA-DAPUR: sambal dipisah, jangan pedas" });
     expect(document.body.textContent).toContain("Ref Quo No 12");
     expect(document.body.textContent).not.toContain("RAHASIA-DAPUR");
+  });
+});
+
+describe("akhir invoice (audit I5)", () => {
+  it("belum lunas: jatuh tempo bernama hari + rekening; lunas: tanda LUNAS tanpa rekening", () => {
+    pasang({}, { grand_total: "1000000", pembayaran: [{ nomor: "PAY-1", tanggal: new Date("2026-05-02"), jumlah: "400000" }] });
+    expect(baris("Mohon dibayar paling lambat")).toBe("Mohon dibayar paling lambat Jumat, 15 Mei 2026");
+    expect(screen.getByText("SISA TAGIHAN").nextSibling?.textContent).toBe("Rp 600.000");
+    expect(screen.queryByText("LUNAS")).toBeNull();
+    expect(screen.getByText(/Pembayaran via transfer/)).toBeTruthy();
+  });
+
+  it("lunas", () => {
+    pasang({}, { grand_total: "1000000", pembayaran: [{ nomor: "PAY-1", tanggal: new Date("2026-05-02"), jumlah: "1000000" }] });
+    expect(screen.getByText("LUNAS")).toBeTruthy();
+    expect(screen.queryByText(/Pembayaran via transfer/)).toBeNull();
+    expect(screen.queryByText(/Mohon dibayar/)).toBeNull();
   });
 });

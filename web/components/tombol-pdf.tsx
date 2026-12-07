@@ -79,7 +79,7 @@ export function TombolPdf() {
   }
 
   return (
-    <Button size="lg" className="h-12 w-full justify-start gap-2.5 rounded-[12px] text-base" disabled={sedang} onClick={unduh}>
+    <Button size="lg" variant="outline" className="h-12 w-full justify-start gap-2.5 rounded-[12px] text-base" disabled={sedang} onClick={unduh}>
       {sedang ? <LoaderCircle className="size-5 animate-spin" /> : <FileDown className="size-5" strokeWidth={1.75} />}
       {sedang ? "Menyiapkan PDF…" : "Unduh PDF"}
     </Button>

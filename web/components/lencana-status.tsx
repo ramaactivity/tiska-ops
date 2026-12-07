@@ -23,7 +23,7 @@ type Status = { label: string; nada: Nada; ikon: LucideIcon };
 const STATUS_TAGIHAN: Record<string, Status> = {
   paid: { label: "Lunas", nada: "lunas", ikon: CircleCheck },
   partial: { label: "Sebagian", nada: "info", ikon: CircleDashed },
-  overdue: { label: "Jatuh tempo", nada: "tempo", ikon: CircleAlert },
+  overdue: { label: "Terlambat", nada: "tempo", ikon: CircleAlert },
   unpaid: { label: "Belum dibayar", nada: "netral", ikon: Clock },
   cancelled: { label: "Dibatalkan", nada: "netral", ikon: Ban },
 };
