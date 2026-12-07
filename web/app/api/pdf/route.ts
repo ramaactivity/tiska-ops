@@ -30,7 +30,7 @@ export const maxDuration = 60;
 
 /** Halaman di kerangka (cetak). Tambahkan di sini kalau ada halaman cetak baru. */
 const HALAMAN_CETAK =
-  /^\/(laporan\/penjualan\/cetak|(tagihan|penawaran)\/\d+\/(cetak|dapur)|ikut-menu-pesta\/\d+\/surat-jalan|pembayaran\/\d+\/kwitansi|event\/\d+\/(delivery-order|bast\/[\w-]+)|pelanggan\/\d+\/cetak)$/;
+  /^\/(laporan\/penjualan\/cetak|(tagihan|penawaran)\/\d+\/(cetak|dapur)|tagihan\/\d+\/nota-lunas|ikut-menu-pesta\/\d+\/surat-jalan|pembayaran\/\d+\/kwitansi|event\/\d+\/(delivery-order|bast\/[\w-]+)|pelanggan\/\d+\/cetak)$/;
 
 /** Angka dari alamat, dibatasi supaya isian aneh tidak mengubah tata letak. */
 function angkaDalam(teks: string | null, min: number, max: number): number | null {

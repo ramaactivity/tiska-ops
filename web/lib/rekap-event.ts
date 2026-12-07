@@ -43,7 +43,7 @@ export async function dataRekapEvent(idEvent: bigint) {
     }),
     prisma.event_equipment.findMany({ where: { event_id: idEvent }, include: { equipment: { select: { replacement_price: true } } } }),
     e.invoice_id ? prisma.invoice_costs.findMany({ where: { invoice_id: e.invoice_id, OR: [{ source: null }, { source: { in: ["rab", "sewa", "stok_keluar"] } }] }, select: { source: true, category: true, description: true, estimated_amount: true, actual_amount: true } }) : [],
-    untungPenawaranSistem(e.quotation_id).catch(() => null),
+    e.quotation_id !== null ? untungPenawaranSistem(e.quotation_id).catch(() => null) : null,
   ]);
 
   const nota = pr.flatMap((p) => p.purchases.map((n) => ({ ...n, pr: p.pr_number, jumlahEvent: p.event_ids.length })));

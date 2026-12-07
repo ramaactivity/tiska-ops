@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { awalanNomor, namaBerkasCetak, nomorRevisi } from "./nomor-tiska";
+import { awalanNomor, namaBerkasCetak, nomorNotaLunas, nomorRevisi } from "./nomor-tiska";
 
 describe("nomor Tiska (D-007)", () => {
   it("bulan menurut WIB — 31 Okt 20.00 UTC sudah November di Jakarta", () => {
@@ -21,5 +21,11 @@ describe("nomor Tiska (D-007)", () => {
   it("nama berkas PDF: garis miring jadi strip", () => {
     expect(namaBerkasCetak("QUO/TC/2610/006-R2")).toBe("QUO-TC-2610-006-R2");
     expect(namaBerkasCetak("06/QUO-TC/10/26-rev 2")).toBe("06-QUO-TC-10-26-rev-2");
+  });
+
+  it("nota lunas: nomor turunan invoice, termasuk format lama", () => {
+    expect(nomorNotaLunas("INV/TC/2612/001")).toBe("NL/TC/2612/001");
+    expect(nomorNotaLunas("06/INV-TC/10/26")).toBe("06/NL-TC/10/26");
+    expect(nomorNotaLunas("2026-0016")).toBe("NL-2026-0016");
   });
 });

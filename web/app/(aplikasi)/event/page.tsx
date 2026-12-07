@@ -8,7 +8,7 @@ import { BilahProgres, BlokTanggal } from "@/components/progres-pesanan";
 import { uraiAvatar } from "@/lib/avatar";
 import { SaringStatus } from "@/components/saring-status";
 import { eventMiliknya } from "@/lib/event-akses";
-import { CARA_LAYANAN, STATUS_EVENT } from "@/lib/hitung/event";
+import { CARA_LAYANAN, nomorEvent, STATUS_EVENT } from "@/lib/hitung/event";
 import { progresEvent } from "@/lib/hitung/progres-event";
 import { bacaIzin } from "@/lib/izin";
 import { bolehBuka } from "@/lib/navigasi";
@@ -164,7 +164,7 @@ export default async function HalamanEvent({ searchParams }: PageProps<"/event">
                         .join(" · ")}
                     </p>
                     <p className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1.5 text-xs text-subtle-foreground">
-                      <span className="nomor-dokumen">{e.quotations.quotation_number}</span>
+                      <span className="nomor-dokumen">{nomorEvent(e)}</span>
                       {e.users_events_pic_user_idTousers ? (
                         <span className="flex items-center gap-1.5 text-muted-foreground">
                           <AvatarOrang

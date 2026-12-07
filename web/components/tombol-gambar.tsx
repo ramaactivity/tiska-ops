@@ -10,8 +10,8 @@ import { EVENT_DIBAGIKAN } from "@/components/panel-cetak";
 import { buatPdf } from "@/components/tombol-pdf";
 import { Button } from "@/components/ui/button";
 
-/** Dokumen untuk klien (quotation, invoice, kwitansi) dikirim sebagai PDF; lembar dapur, DO, surat jalan, BAST tetap gambar (D-203). */
-const DOKUMEN_KLIEN = /^\/((tagihan|penawaran)\/\d+\/cetak|pembayaran\/\d+\/kwitansi)$/;
+/** Dokumen untuk klien (quotation, invoice, nota lunas, kwitansi) dikirim sebagai PDF; lembar dapur, DO, surat jalan, BAST tetap gambar (D-203). */
+const DOKUMEN_KLIEN = /^\/((tagihan|penawaran)\/\d+\/cetak|tagihan\/\d+\/nota-lunas|pembayaran\/\d+\/kwitansi)$/;
 
 /**
  * Unduh dokumen cetak sebagai gambar (PNG/JPG) — untuk dikirim cepat ke grup

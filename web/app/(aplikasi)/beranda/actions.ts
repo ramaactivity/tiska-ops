@@ -72,7 +72,7 @@ export async function catatStatusKloter(
   // Kabar ke admin + sales pemegang event (D-100), bukan ke yang menekan.
   const e = t.event_kloters.events;
   const sales = await prisma.users.findMany({
-    where: { is_active: true, role: "sales", id: { in: [e.quotations.created_by, e.created_by].filter((x): x is bigint => x !== null) } },
+    where: { is_active: true, role: "sales", id: { in: [e.quotations?.created_by ?? null, e.created_by].filter((x): x is bigint => x !== null) } },
     select: { id: true },
   });
   const admin = await prisma.users.findMany({ where: { is_active: true, role: "admin" }, select: { id: true } });

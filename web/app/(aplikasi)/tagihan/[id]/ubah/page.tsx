@@ -55,7 +55,9 @@ export default async function HalamanUbahTagihan({ params }: PageProps<"/tagihan
         judul={`Ubah ${tagihan.invoice_number}`}
         keterangan={
           // Sudah beredar (D-255): menyimpan = revisi, nomor tetap.
-          tagihan.sent_at || Number(tagihan.paid_amount) > 0
+          tagihan.status === "paid"
+            ? `Invoice ini sudah lunas. Tambahan porsi/biaya sebaiknya lewat "Tagihan tambahan" (invoice baru) supaya invoice & nota lunas yang dipegang customer tidak berubah. Menyimpan di sini menjadi Revisi ${tagihan.revision + 1}.`
+            : tagihan.sent_at || Number(tagihan.paid_amount) > 0
             ? `Invoice ini sudah ${tagihan.sent_at ? "dikirim ke customer" : "dibayar sebagian"} — menyimpan perubahan menjadi Revisi ${tagihan.revision + 1} (nomor tetap). Kirim ulang sesudahnya.`
             : "Nomor invoice tidak berubah setelah disimpan ulang."
         }

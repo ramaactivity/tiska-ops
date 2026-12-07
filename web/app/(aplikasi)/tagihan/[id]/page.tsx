@@ -7,7 +7,7 @@ import { Fragment } from "react";
 
 import { format } from "date-fns";
 import { id as localeId } from "date-fns/locale";
-import { ArrowLeft, Calculator, ChefHat, CopyPlus, FileSpreadsheet, Lock, PencilLine, Printer, Receipt, ReceiptText, TriangleAlert, Wallet } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Calculator, ChefHat, CopyPlus, FileSpreadsheet, Lock, PencilLine, Printer, Receipt, ReceiptText, TriangleAlert, Wallet } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -26,7 +26,8 @@ import { HangatkanPdf } from "@/components/hangatkan-pdf";
 import { prisma } from "@/lib/prisma";
 import { labelSesi } from "@/lib/sesi";
 import { jumlahHariAcara, ringkasTanggalAcara } from "@/lib/tanggal";
-import { bolehKelolaUang as kelolaUang } from "@/lib/peran";
+import { bolehKelolaUang as kelolaUang, bolehUbahEvent } from "@/lib/peran";
+import { TombolBuatEvent } from "../../penawaran/[id]/aksi-status";
 import { hanyaMiliknya, wajibIzin } from "@/lib/rbac";
 import { namaRekanan, opsiRekanan, orderRekanan } from "@/lib/rekanan";
 import { bolehBuka } from "@/lib/navigasi";
@@ -55,7 +56,8 @@ export default async function HalamanDetailTagihan({ params, searchParams }: Pag
     where: { id: BigInt(id), ...hanyaMiliknya(sesi) },
     include: {
       customers: true,
-      quotations: { select: { id: true, quotation_number: true, partner_id: true } },
+      quotations: { select: { id: true, quotation_number: true, partner_id: true, events: { select: { id: true, name: true } } } },
+      events: { select: { id: true, name: true }, take: 1 },
       partner_fees: { select: { id: true } },
       _count: { select: { retail_orders: true } },
       // Siapa yang membatalkan, untuk catatan pembatalannya.
@@ -160,6 +162,33 @@ export default async function HalamanDetailTagihan({ params, searchParams }: Pag
         <>
           Sudah menerima payment, jadi rinciannya boleh diubah selama nilainya <b className="text-foreground">tidak turun di bawah {rupiah(t.paid_amount)}</b>. Kalau memang harus turun, kurangi dulu payment-nya.
         </>
+      ),
+    });
+  // Satu order satu event (D-257): event quotation-nya, atau event yang lahir dari invoice ini.
+  const eventOrder = t.quotations?.events ?? t.events[0] ?? null;
+  const kataJadwal = t.order_type === "retail" ? "jadwal kirim" : "event";
+  if (eventOrder && bolehBuka(sesi.peran, "event", izin))
+    kabar.push({
+      nada: "netral",
+      isi: (
+        <>
+          Sudah punya {kataJadwal}:{" "}
+          <Link href={`/event/${eventOrder.id}`} className="font-medium text-primary underline-offset-4 hover:underline">
+            {eventOrder.name}
+          </Link>
+        </>
+      ),
+    });
+  else if (!eventOrder && t.status !== "cancelled" && !t._count.retail_orders && bolehUbahEvent(sesi.peran) && bolehBuka(sesi.peran, "event", izin))
+    kabar.push({
+      nada: "netral",
+      isi: (
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <span>
+            Belum ada {kataJadwal} — {t.order_type === "retail" ? "driver, Delivery Order, dan Pengiriman" : "crew, kloter, dan Delivery Order"} dibuat dari situ.
+          </span>
+          <TombolBuatEvent id={t.id.toString()} dariInvoice label={t.order_type === "retail" ? "Buat jadwal kirim" : "Buat event"} />
+        </span>
       ),
     });
   if (t.status === "cancelled")
@@ -287,9 +316,16 @@ export default async function HalamanDetailTagihan({ params, searchParams }: Pag
               { label: "Lembar dapur", href: `/tagihan/${t.id}/dapur`, ikon: <ChefHat className="size-4" />, tabBaru: true },
               { label: "Pakai lagi", href: `/tagihan/baru?salin=${t.id}`, ikon: <CopyPlus className="size-4" /> },
               ...(bolehKelolaUang ? [{ label: "Biaya & margin", href: `/tagihan/${t.id}/margin`, ikon: <Calculator className="size-4" /> }] : []),
+              // Lunas: mengubah invoice jarang benar (nota lunas sudah di tangan customer) — tetap bisa, lewat menu ini.
+              ...(t.status === "paid" ? [{ label: "Ubah invoice ini", href: `/tagihan/${t.id}/ubah`, ikon: <PencilLine className="size-4" /> }] : []),
             ]}
           />
-          {t.status !== "cancelled" ? (
+          {t.status === "paid" ? (
+            <Button variant="outline" size="sm" render={<Link href={`/tagihan/baru?tambahan=${t.id}`} />}>
+              <CopyPlus className="size-4" />
+              Tagihan tambahan
+            </Button>
+          ) : t.status !== "cancelled" ? (
             <Button variant="outline" size="sm" render={<Link href={`/tagihan/${t.id}/ubah`} />}>
               <PencilLine className="size-4" />
               Ubah
@@ -297,13 +333,20 @@ export default async function HalamanDetailTagihan({ params, searchParams }: Pag
           ) : null}
           {panelTagih ? <TombolPengingat d={panelTagih} /> : null}
           <Button
-            variant={bolehKelolaUang && belumLunas ? "outline" : "default"}
+            variant={(bolehKelolaUang && belumLunas) || t.status === "paid" ? "outline" : "default"}
             size="sm"
             render={<a href={`/tagihan/${t.id}/cetak`} target="_blank" rel="noopener" />}
           >
             <Printer className="size-4" />
             Cetak &amp; kirim
           </Button>
+          {/* Lunas → Nota Lunas jadi tombol utama (D-257): penutup order yang dikirim ke customer. */}
+          {t.status === "paid" ? (
+            <Button size="sm" render={<a href={`/tagihan/${t.id}/nota-lunas`} target="_blank" rel="noopener" />}>
+              <BadgeCheck className="size-4" />
+              Nota lunas
+            </Button>
+          ) : null}
           {bolehKelolaUang && belumLunas ? (
             <Button size="sm" render={<Link href={`/pembayaran/baru?tagihan=${t.id}`} />}>
               <Wallet className="size-4" />

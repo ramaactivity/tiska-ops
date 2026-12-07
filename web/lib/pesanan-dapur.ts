@@ -308,7 +308,7 @@ export async function pesananDapur(
     .filter(
       (e) =>
         !(e.invoice_id && sudahInvoice.has(e.invoice_id.toString())) &&
-        !e.quotations.invoices.some((i) => sudahInvoice.has(i.id.toString())),
+        !(e.quotations?.invoices ?? []).some((i) => sudahInvoice.has(i.id.toString())),
     )
     .map((e) => {
       const items = e.event_items.filter(
@@ -323,7 +323,7 @@ export async function pesananDapur(
           e.event_kloters[0]?.depart_time ??
           items.find((i) => i.session_time)?.session_time ??
           null,
-        catatanDapur: e.quotations.kitchen_notes?.trim() || null,
+        catatanDapur: e.quotations?.kitchen_notes?.trim() || null,
         items: items.map((i) => ({
           nama: i.item_name,
           jumlah: teksJumlahBaris({

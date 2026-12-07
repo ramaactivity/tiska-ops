@@ -125,6 +125,14 @@ export async function tautkanQuotation(idTagihan: string, idQuotation: string): 
     if (q.invoices[0]) throw new Error(`Quotation itu sudah menjadi ${q.invoices[0].invoice_number}.`);
     if (q.status === "rejected") throw new Error("Quotation itu ditolak — tidak bisa ditautkan.");
 
+    // Event yang sudah lahir dari invoice ini (D-257) ikut menempel ke quotation-nya; satu order tetap satu event.
+    const [evQuotation, evInvoice] = await Promise.all([
+      tx.events.findUnique({ where: { quotation_id: BigInt(idQuotation) }, select: { id: true } }),
+      tx.events.findFirst({ where: { invoice_id: BigInt(idTagihan), quotation_id: null }, select: { id: true } }),
+    ]);
+    if (evQuotation && evInvoice) throw new Error("Invoice dan quotation ini sama-sama sudah punya event — tidak bisa digabung otomatis.");
+    if (evInvoice) await tx.events.update({ where: { id: evInvoice.id }, data: { quotation_id: BigInt(idQuotation) } });
+
     await tx.invoices.update({ where: { id: BigInt(idTagihan) }, data: { quotation_id: BigInt(idQuotation), updated_at: new Date() } });
     if (q.status !== "approved") {
       await tx.quotations.update({ where: { id: BigInt(idQuotation) }, data: { status: "approved", updated_at: new Date() } });

@@ -67,6 +67,8 @@ export type IsiDokumen = {
    * hanya mengundang pertanyaan dari bagian hutang customer.
    */
   referensiPo?: string | null;
+  /** Label baris referensi; bawaan "Referensi PO". Nota Lunas: "Referensi Invoice". */
+  labelReferensi?: string;
   tanggal: Date;
   labelTanggalKedua: string;
   tanggalKedua: Date;
@@ -247,7 +249,7 @@ export function DokumenCetak({ isi, nilaiCompliment = false }: { isi: IsiDokumen
               <div className="font-semibold">{tanggalPanjang(isi.tanggalKedua)}</div>
               {isi.referensiPo ? (
                 <div>
-                  <Label atas>Referensi PO</Label>
+                  <Label atas>{isi.labelReferensi ?? "Referensi PO"}</Label>
                   <div className="font-semibold">{isi.referensiPo}</div>
                 </div>
               ) : null}
@@ -625,6 +627,8 @@ export function DokumenCetak({ isi, nilaiCompliment = false }: { isi: IsiDokumen
                 <div style={{ color: REDUP }}>{isi.perusahaan.company_name}</div>
               </div>
             </td>
+            {/* Nota Lunas tidak meminta persetujuan klien — uangnya sudah diterima. */}
+            {isi.judul === "Nota Lunas" ? null : (
             <td className="w-1/2 pl-[10mm]">
               <div style={{ color: REDUP }}>Persetujuan Klien,</div>
               <div className="h-[19mm]" />
@@ -633,6 +637,7 @@ export function DokumenCetak({ isi, nilaiCompliment = false }: { isi: IsiDokumen
                 <div style={{ color: REDUP }}>Nama, tanda tangan &amp; stempel</div>
               </div>
             </td>
+            )}
           </tr>
         </tbody>
       </table>

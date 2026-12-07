@@ -14,7 +14,7 @@ import { progresEvent } from "@/lib/hitung/progres-event";
 import { dataProgres, hariIniWib, PILIH_PROGRES } from "@/lib/progres-event";
 import { rupiah } from "@/lib/uang";
 import { eventMiliknya } from "@/lib/event-akses";
-import { CARA_LAYANAN, STATUS_EVENT } from "@/lib/hitung/event";
+import { CARA_LAYANAN, nomorEvent, STATUS_EVENT } from "@/lib/hitung/event";
 import { daftarFoto, opsiTujuan } from "@/lib/foto-menu";
 import { aksesPenuh, bolehLihatBiaya, bolehUbahEvent, LABEL_PERAN, PERAN_PENANGGUNG_JAWAB, type Peran } from "@/lib/peran";
 import { uraiAvatar } from "@/lib/avatar";
@@ -23,6 +23,7 @@ import { daftarAset } from "@/lib/aset";
 import { bacaIzin } from "@/lib/izin";
 import { DaftarJadwalProduksi } from "@/components/jadwal-produksi";
 import { bolehBuka } from "@/lib/navigasi";
+import { syaratInvoiceEvent } from "@/lib/hitung/event";
 import { prisma } from "@/lib/prisma";
 import { wajibIzin } from "@/lib/rbac";
 
@@ -150,7 +151,7 @@ export default async function HalamanDetailEvent({ params, searchParams }: PageP
     prisma.events.findUniqueOrThrow({ where: { id: e.id }, select: PILIH_PROGRES }),
     lihatTagihan
       ? prisma.invoices.findMany({
-          where: { quotation_id: e.quotation_id, status: { not: "cancelled" } },
+          where: { ...syaratInvoiceEvent(e), status: { not: "cancelled" } },
           orderBy: { id: "asc" },
           select: {
             id: true,
@@ -200,7 +201,7 @@ export default async function HalamanDetailEvent({ params, searchParams }: PageP
     tanggalEvent.length
       ? prisma.event_kloters.findMany({
           where: { date: { in: tanggalEvent.map((t) => new Date(`${t}T00:00:00Z`)) } },
-          include: { events: { select: { id: true, name: true, customers: { select: { name: true } }, quotations: { select: { quotation_number: true } } } }, event_assignments: { include: { users: { select: { name: true } }, vehicles: { select: { name: true } } } } },
+          include: { events: { select: { id: true, name: true, customers: { select: { name: true } }, quotations: { select: { quotation_number: true } }, invoices: { select: { invoice_number: true } } } }, event_assignments: { include: { users: { select: { name: true } }, vehicles: { select: { name: true } } } } },
         })
       : Promise.resolve([]),
   ]);
@@ -209,7 +210,7 @@ export default async function HalamanDetailEvent({ params, searchParams }: PageP
       tugasLain.flatMap((k) =>
         k.event_assignments.map((a) => ({
           idEvent: k.events.id.toString(),
-          namaEvent: `${k.events.customers.name} ${k.events.quotations.quotation_number}`,
+          namaEvent: `${k.events.customers.name} ${nomorEvent(k.events)}`,
           tanggal: tgl(k.date),
           kloter: k.no,
           jam: k.depart_time,
@@ -366,7 +367,7 @@ export default async function HalamanDetailEvent({ params, searchParams }: PageP
             <h2 className={JUDUL}>Dokumen &amp; pembayaran</h2>
             <p className="pt-1 pb-4 text-sm text-muted-foreground">Semua berkas pesanan ini. Ketuk untuk membuka.</p>
             <ul className="flex flex-col gap-1">
-              <BarisDokumen ikon={FileText} label="Quotation" href={`/penawaran/${e.quotations.id}`} nomor={e.quotations.quotation_number} />
+              {e.quotations ? <BarisDokumen ikon={FileText} label="Quotation" href={`/penawaran/${e.quotations.id}`} nomor={e.quotations.quotation_number} /> : null}
               {lihatTagihan ? (
                 tagihan.length ? (
                   tagihan.map((x) => (

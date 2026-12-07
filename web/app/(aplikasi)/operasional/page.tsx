@@ -7,7 +7,7 @@ import { KartuAngka, PapanAngka } from "@/components/kartu-angka";
 import { ChipStatus } from "@/components/lencana-status";
 import { SaringStatus } from "@/components/saring-status";
 import { geserJam } from "@/lib/brief";
-import { CARA_LAYANAN } from "@/lib/hitung/event";
+import { CARA_LAYANAN, jamEvent, nomorEvent } from "@/lib/hitung/event";
 import { peringatanEvent } from "@/lib/hitung/operasional";
 import { ringkasanMalam, ringkasanPagi, ringkasanSore } from "@/lib/hitung/ringkasan-owner";
 import { prisma } from "@/lib/prisma";
@@ -42,6 +42,7 @@ export default async function HalamanOperasional({ searchParams }: PageProps<"/o
     include: {
       customers: { select: { name: true } },
       quotations: { select: { quotation_number: true, event_time: true } },
+      invoices: { select: { invoice_number: true, event_time: true } },
       event_items: { orderBy: { sort: "asc" }, select: { session_date: true, session_time: true, item_name: true, qty: true, unit: true, pax: true } },
       event_kloters: {
         where: { date: { in: tgl }, program_id: null }, // kloter Ikut Menu Pesta bukan bagian acara klien (D-117)
@@ -133,7 +134,7 @@ export default async function HalamanOperasional({ searchParams }: PageProps<"/o
     const perJam = new Map<string, typeof items>();
     for (const i of items) {
       // Acara satu hari menyimpan jamnya di quotation, bukan di isi event.
-      const j = jamDari(i.session_time || e.quotations.event_time);
+      const j = jamDari(i.session_time || jamEvent(e));
       if (j) perJam.set(j, [...(perJam.get(j) ?? []), i]);
     }
     return { nama: e.customers.name, sesi: [...perJam].map(([j, isi]) => ({ judul: e.customers.name, siap: j, ambil, packing: ringkasIsi(isi) })) };
@@ -260,7 +261,7 @@ export default async function HalamanOperasional({ searchParams }: PageProps<"/o
                       </Link>
                       <p className="text-sm text-muted-foreground">
                         {[CARA_LAYANAN[e.service_mode as keyof typeof CARA_LAYANAN], e.venue].filter(Boolean).join(" · ")}
-                        <span className="nomor-dokumen ml-2 text-subtle-foreground">{e.quotations.quotation_number}</span>
+                        <span className="nomor-dokumen ml-2 text-subtle-foreground">{nomorEvent(e)}</span>
                       </p>
                       {items.length ? (
                         <p className="mt-1 text-sm">

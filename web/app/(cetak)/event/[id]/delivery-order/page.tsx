@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 
 import { barangKloter, nomorDo } from "@/lib/delivery-order";
 import { eventMiliknya } from "@/lib/event-akses";
-import { CARA_LAYANAN } from "@/lib/hitung/event";
+import { CARA_LAYANAN, jamEvent, nomorEvent } from "@/lib/hitung/event";
 import { namaBerkasCetak } from "@/lib/nomor-tiska";
 import { prisma } from "@/lib/prisma";
 import { wajibIzin } from "@/lib/rbac";
@@ -32,6 +32,7 @@ async function ambil(id: string, kloter: string | undefined, tanggalDiminta?: st
     include: {
       customers: { select: { name: true, address: true, phone: true } },
       quotations: { select: { quotation_number: true, event_time: true } },
+      invoices: { select: { invoice_number: true, event_time: true } },
       event_items: { orderBy: { sort: "asc" } },
       event_kloters: {
         orderBy: [{ date: "asc" }, { no: "asc" }],
@@ -52,7 +53,7 @@ export async function generateMetadata({ params, searchParams }: PageProps<"/eve
   const { id } = await params;
   const { kloter, tanggal } = await searchParams;
   const r = await ambil(id, typeof kloter === "string" ? kloter : undefined, typeof tanggal === "string" ? tanggal : undefined);
-  return { title: { absolute: r ? `Delivery-Order-${namaBerkasCetak(nomorDo(r.e.quotations.quotation_number, r.k?.no))}` : "Delivery Order" } };
+  return { title: { absolute: r ? `Delivery-Order-${namaBerkasCetak(nomorDo(nomorEvent(r.e), r.k?.no))}` : "Delivery Order" } };
 }
 
 export default async function DeliveryOrder({ params, searchParams }: PageProps<"/event/[id]/delivery-order">) {
@@ -65,7 +66,7 @@ export default async function DeliveryOrder({ params, searchParams }: PageProps<
   const petugas = k?.event_assignments ?? [];
   const kendaraan = [...new Set(petugas.map((a) => (a.vehicles ? [a.vehicles.name, a.vehicles.plate].filter(Boolean).join(" · ") : null)).filter(Boolean))];
   const driver = petugas.find((a) => a.role === "driver");
-  const jamKirim = k?.depart_time ?? barang.find((i) => i.session_time)?.session_time ?? e.quotations.event_time;
+  const jamKirim = k?.depart_time ?? barang.find((i) => i.session_time)?.session_time ?? jamEvent(e);
 
   return (
     <div className="text-[12px] leading-[1.5] text-black">
@@ -76,9 +77,9 @@ export default async function DeliveryOrder({ params, searchParams }: PageProps<
         </div>
         <div className="text-right text-[11px]">
           <div>
-            <b>No. DO:</b> {nomorDo(e.quotations.quotation_number, k?.no)}
+            <b>No. DO:</b> {nomorDo(nomorEvent(e), k?.no)}
           </div>
-          <div className="text-[#555]">Ref. {e.quotations.quotation_number}</div>
+          <div className="text-[#555]">Ref. {nomorEvent(e)}</div>
         </div>
       </div>
 

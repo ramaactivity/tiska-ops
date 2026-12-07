@@ -13,6 +13,8 @@ export const PILIH_PROGRES = {
   lock_at: true,
   recap_status: true,
   quotations: { select: { invoices: { where: { status: { not: "cancelled" } }, select: { status: true, paid_amount: true } } } },
+  // Event dari invoice tanpa quotation (D-257): invoice asalnya.
+  invoices: { select: { invoice_number: true, status: true, paid_amount: true } },
   // Kloter antar Ikut Menu Pesta bukan bagian acara klien ini (D-117).
   event_kloters: {
     where: { program_id: null },
@@ -26,7 +28,10 @@ export function dataProgres(e: Prisma.eventsGetPayload<{ select: typeof PILIH_PR
     status: e.status,
     caraLayanan: e.service_mode,
     tanggal: e.first_date ? e.first_date.toISOString().slice(0, 10) : null,
-    invoice: e.quotations.invoices.map((i) => ({ status: i.status, dibayar: Number(i.paid_amount) })),
+    invoice: (e.quotations ? e.quotations.invoices : e.invoices && e.invoices.status !== "cancelled" ? [e.invoices] : []).map((i) => ({
+      status: i.status,
+      dibayar: Number(i.paid_amount),
+    })),
     terkunci: Boolean(e.lock_at && e.lock_at < sekarang),
     kloter: e.event_kloters.map((k) => ({ anggota: k._count.event_assignments, selesai: k.kloter_tracking.length > 0 })),
     jumlahBast: e._count.basts,

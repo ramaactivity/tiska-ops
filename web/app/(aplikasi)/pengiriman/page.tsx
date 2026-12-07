@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { eventMiliknya } from "@/lib/event-akses";
 import { bolehUbahEvent } from "@/lib/peran";
 import { PESANAN_DIHITUNG } from "@/lib/ikut-menu-pesta";
+import { jamEvent, nomorEvent } from "@/lib/hitung/event";
 import { prisma } from "@/lib/prisma";
 import { hanyaMiliknya, wajibIzin } from "@/lib/rbac";
 import { LABEL_STATUS_DAPUR, LABEL_STATUS_KIRIM, STATUS_DAPUR, STATUS_KIRIM } from "@/lib/tim";
@@ -52,6 +53,7 @@ export default async function HalamanPengiriman({ searchParams }: PageProps<"/pe
       include: {
         customers: { select: { name: true } },
         quotations: { select: { quotation_number: true, event_time: true } },
+        invoices: { select: { invoice_number: true, event_time: true } },
         event_items: { orderBy: { sort: "asc" }, select: { item_name: true, qty: true, unit: true, pax: true } },
         event_kloters: {
           where: { program_id: null }, // kloter Ikut Menu Pesta tampil di bagiannya sendiri (D-117)
@@ -67,11 +69,42 @@ export default async function HalamanPengiriman({ searchParams }: PageProps<"/pe
     lalu
       ? Promise.resolve([])
       : prisma.quotations.findMany({
-          where: { ...hanyaMiliknya(sesi), status: "approved", order_type: "retail", events: null },
+          // Tanggalnya sudah lewat = bukan pekerjaan "Mendatang" lagi (sama dengan invoice retail di bawah).
+          where: { ...hanyaMiliknya(sesi), status: "approved", order_type: "retail", events: null, OR: [{ event_date: { gte: hariIni } }, { event_date: null }] },
           orderBy: { event_date: "asc" },
           select: { id: true, quotation_number: true, event_date: true, event_time: true, venue: true, customers: { select: { name: true } } },
         }),
   ]);
+  // Order retail langsung lewat invoice, tanpa quotation (D-257) — 64% invoice dibuat begitu (audit K1).
+  // Pesanan Ikut Menu Pesta punya halaman programnya sendiri; yang tanggalnya sudah lewat tidak perlu dijadwalkan lagi.
+  const belumInvoice = lalu
+    ? []
+    : await prisma.invoices.findMany({
+        where: {
+          ...hanyaMiliknya(sesi),
+          order_type: "retail",
+          quotation_id: null,
+          events: { none: {} },
+          retail_orders: { none: {} },
+          status: { not: "cancelled" },
+          cancelled_at: null,
+          OR: [{ invoice_event_dates: { some: { event_date: { gte: hariIni } } } }, { event_date: { gte: hariIni } }],
+        },
+        orderBy: { event_date: "asc" },
+        select: {
+          id: true,
+          invoice_number: true,
+          event_date: true,
+          event_time: true,
+          venue: true,
+          customers: { select: { name: true } },
+          invoice_event_dates: { orderBy: { event_date: "asc" }, take: 1, select: { event_date: true } },
+        },
+      });
+  const belumSemua = [
+    ...belum.map((q) => ({ kunci: `q${q.id}`, href: `/penawaran/${q.id}`, nomor: q.quotation_number, tanggal: q.event_date, jam: q.event_time, venue: q.venue, nama: q.customers.name, idQuotation: q.id.toString(), idInvoice: undefined })),
+    ...belumInvoice.map((t) => ({ kunci: `i${t.id}`, href: `/tagihan/${t.id}`, nomor: t.invoice_number, tanggal: t.invoice_event_dates[0]?.event_date ?? t.event_date, jam: t.event_time, venue: t.venue, nama: t.customers.name, idQuotation: undefined, idInvoice: t.id.toString() })),
+  ].sort((a, b) => (a.tanggal?.getTime() ?? Infinity) - (b.tanggal?.getTime() ?? Infinity));
   const ubah = bolehUbahEvent(sesi.peran);
   // Pilihan driver: akun driver dulu, lalu captain/lapangan; kendaraan aktif.
   const [akun, kendaraan] = ubah
@@ -124,32 +157,33 @@ export default async function HalamanPengiriman({ searchParams }: PageProps<"/pe
         />
       </div>
 
-      {belum.length ? (
+      {belumSemua.length ? (
         <section className="mb-5 overflow-hidden rounded-[14px] border border-perhatian-garis bg-card">
           <div className="border-b border-perhatian-garis bg-perhatian-halus px-4 py-3 text-sm text-perhatian">
-            <b className="font-semibold">{belum.length} order retail belum dijadwalkan.</b> Buat jadwal kirimnya supaya masuk dapur, Layar Dapur, dan Delivery Order.
+            <b className="font-semibold">{belumSemua.length} order retail belum dijadwalkan.</b> Buat jadwal kirimnya supaya masuk dapur, Layar Dapur, dan Delivery Order.
           </div>
           <ul>
-            {belum.map((q) => (
-              <li key={q.id.toString()} className="flex flex-wrap items-center gap-3 border-b border-border-row px-4 py-3 last:border-0">
+            {belumSemua.map((o) => (
+              <li key={o.kunci} className="flex flex-wrap items-center gap-3 border-b border-border-row px-4 py-3 last:border-0">
                 <div className="min-w-0 flex-1">
-                  <Link href={`/penawaran/${q.id}`} className="font-medium hover:underline">
-                    {q.customers.name}
+                  <Link href={o.href} className="font-medium hover:underline">
+                    {o.nama}
                   </Link>
                   <p className="text-sm text-muted-foreground">
-                    {[q.event_date ? hariPanjang(q.event_date.toISOString().slice(0, 10)) : "tanggal belum diisi", q.event_time, q.venue].filter(Boolean).join(" · ")}
-                    <span className="nomor-dokumen ml-2 text-primary">{q.quotation_number}</span>
+                    {[o.tanggal ? hariPanjang(o.tanggal.toISOString().slice(0, 10)) : "tanggal belum diisi", o.jam, o.venue].filter(Boolean).join(" · ")}
+                    <span className="nomor-dokumen ml-2 text-primary">{o.nomor}</span>
                   </p>
                 </div>
                 {ubah ? (
                   <div className="flex flex-wrap items-start gap-2">
-                    <TombolBuatEvent id={q.id.toString()} label="Buat jadwal kirim" />
+                    <TombolBuatEvent id={o.idQuotation ?? o.idInvoice!} dariInvoice={Boolean(o.idInvoice)} label="Buat jadwal kirim" />
                     {/* Sekali tekan: jadwal kirim dibuat + driver ditugaskan. */}
                     <TugaskanDriver
-                      idQuotation={q.id.toString()}
+                      idQuotation={o.idQuotation}
+                      idInvoice={o.idInvoice}
                       jamAwal={(() => {
-                        const j = jamPertama(q.event_time);
-                        return j ? keBerangkat(j, q.event_time) : "";
+                        const j = jamPertama(o.jam);
+                        return j ? keBerangkat(j, o.jam) : "";
                       })()}
                       sekarang={null}
                       teksWa={null}
@@ -226,7 +260,7 @@ export default async function HalamanPengiriman({ searchParams }: PageProps<"/pe
                         : kloter.length
                           ? { label: "Belum berangkat", nada: "netral" as const }
                           : { label: "Belum ada kloter", nada: "perhatian" as const };
-                  const jam = kloter[0]?.depart_time ?? e.quotations.event_time?.split(/[–-]/)[0] ?? "—";
+                  const jam = kloter[0]?.depart_time ?? jamEvent(e)?.split(/[–-]/)[0] ?? "—";
                   // Tugaskan driver (docs/25 #6): pesan "🚚 Delivery order …" dari penugasan driver per kloter.
                   const driverKloter = kloter.map((k) => {
                     const d = k.event_assignments.filter((a) => a.role === "driver");
@@ -238,7 +272,7 @@ export default async function HalamanPengiriman({ searchParams }: PageProps<"/pe
                     };
                   });
                   const driverPertama = kloter[0]?.event_assignments.find((a) => a.role === "driver");
-                  const jamPesanan = jamPertama(e.quotations.event_time);
+                  const jamPesanan = jamPertama(jamEvent(e));
                   const petugas = [...new Set(kloter.flatMap((k) => k.event_assignments.filter((a) => a.role === "driver" || a.role === "captain").map((a) => `${a.users?.name ?? a.person_name}${a.vehicles ? ` (${a.vehicles.name})` : ""}`)))];
                   return (
                     <li key={e.id.toString()} className="flex flex-wrap items-start gap-x-4 gap-y-2 border-b border-border-row px-4 py-4 last:border-0">
@@ -262,13 +296,13 @@ export default async function HalamanPengiriman({ searchParams }: PageProps<"/pe
                         </div>
                         <p className="mt-3 text-xs text-muted-foreground">
                           {petugas.length ? `🚐 ${petugas.join(", ")}` : "Driver belum ditugaskan"}
-                          <span className="nomor-dokumen ml-2 text-subtle-foreground">{e.quotations.quotation_number}</span>
+                          <span className="nomor-dokumen ml-2 text-subtle-foreground">{nomorEvent(e)}</span>
                         </p>
                         {ubah && e.service_mode !== "ambil" ? (
                           <div className="mt-3">
                             <TugaskanDriver
                               idEvent={e.id.toString()}
-                              jamAwal={kloter[0]?.depart_time ?? (jamPesanan ? keBerangkat(jamPesanan, e.quotations.event_time) : "")}
+                              jamAwal={kloter[0]?.depart_time ?? (jamPesanan ? keBerangkat(jamPesanan, jamEvent(e)) : "")}
                               sekarang={
                                 driverPertama
                                   ? {

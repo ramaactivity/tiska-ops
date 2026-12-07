@@ -5,6 +5,7 @@ import type { BarangBast } from "@/lib/bast";
 import { dataUrlBukti } from "@/lib/bukti-berkas";
 import { eventMiliknya } from "@/lib/event-akses";
 import { namaBerkasCetak } from "@/lib/nomor-tiska";
+import { nomorEvent } from "@/lib/hitung/event";
 import { prisma } from "@/lib/prisma";
 import { wajibIzin } from "@/lib/rbac";
 
@@ -26,7 +27,7 @@ async function ambil(id: string, idBast: string) {
     where: { id: BigInt(idBast), event_id: BigInt(id), events: eventMiliknya(sesi) },
     include: {
       users: { select: { name: true } },
-      events: { select: { name: true, venue: true, address: true, customers: { select: { name: true } }, quotations: { select: { quotation_number: true } } } },
+      events: { select: { name: true, venue: true, address: true, customers: { select: { name: true } }, quotations: { select: { quotation_number: true } }, invoices: { select: { invoice_number: true } } } },
       event_kloters: { select: { no: true, date: true, depart_time: true, kloter_tracking: { where: { status: "tiba" }, select: { at: true } } } },
     },
   });
@@ -57,7 +58,7 @@ export default async function HalamanBast({ params }: PageProps<"/event/[id]/bas
           <div>
             <b>No.</b> {b.bast_number}
           </div>
-          <div className="text-[#555]">Ref. {b.events.quotations.quotation_number}</div>
+          <div className="text-[#555]">Ref. {nomorEvent(b.events)}</div>
         </div>
       </div>
 

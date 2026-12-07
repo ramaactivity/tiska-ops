@@ -71,3 +71,23 @@ export function ringkasPerubahan(lama: ItemEvent[], baru: ItemEvent[]): string[]
     b.jenis === "tambah" ? `+ ${b.nama}` : b.jenis === "hapus" ? `− ${b.nama}` : `• ${b.nama}: ${b.rincian.join("; ")}`,
   );
 }
+
+/** Nomor rujukan event: quotation-nya, atau invoice asalnya bila event lahir dari invoice (D-257). */
+export function nomorEvent(e: { quotations: { quotation_number: string } | null; invoices?: { invoice_number: string } | null }): string {
+  return e.quotations?.quotation_number ?? e.invoices?.invoice_number ?? "—";
+}
+
+/** Jam acara/kirim tertulis di dokumen asal event (quotation, atau invoice bila tanpa quotation). */
+export function jamEvent(e: { quotations: { event_time: string | null } | null; invoices?: { event_time: string | null } | null }): string | null {
+  return e.quotations?.event_time ?? e.invoices?.event_time ?? null;
+}
+
+/**
+ * Syarat "invoice milik event ini": lewat quotation-nya dan/atau invoice asalnya.
+ * Event dari invoice (D-257) punya quotation_id kosong — `quotation_id: null`
+ * akan cocok dengan SEMUA invoice tanpa quotation, jadi tidak pernah dipakai.
+ */
+export function syaratInvoiceEvent(e: { quotation_id: bigint | null; invoice_id: bigint | null }) {
+  const atau = [...(e.quotation_id !== null ? [{ quotation_id: e.quotation_id }] : []), ...(e.invoice_id !== null ? [{ id: e.invoice_id }] : [])];
+  return atau.length ? { OR: atau } : { id: BigInt(-1) };
+}

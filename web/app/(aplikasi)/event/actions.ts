@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { eventMiliknya } from "@/lib/event-akses";
-import { barisEvent, isiPesananEvent, itemDariDb, simpanEventBaru } from "@/lib/event";
+import { barisEvent, isiPesananEvent, itemDariDb, simpanEventBaru, sumberEvent } from "@/lib/event";
 import { batasKunci, CARA_LAYANAN, ringkasPerubahan, STATUS_EVENT } from "@/lib/hitung/event";
 import { pesanDitugaskan, pesanRefundMenunggu } from "@/lib/hitung/notifikasi";
 import { hitungRefund } from "@/lib/hitung/pembatalan-event";
@@ -45,15 +45,44 @@ export async function buatEvent(idQuotation: string): Promise<void> {
   if (q.events) redirect(`/event/${q.events.id}`);
   if (q.status !== "approved") throw new Error("Event dibuat dari quotation yang sudah disetujui customer.");
 
-  const id = await simpanEventBaru(q.id, BigInt(sesi.id), q.created_by ?? BigInt(sesi.id));
+  const id = await simpanEventBaru({ quotation: q.id }, BigInt(sesi.id), q.created_by ?? BigInt(sesi.id));
   revalidatePath("/event");
+  redirect(`/event/${id}`);
+}
+
+/**
+ * Invoice → event (D-257): order retail / tagihan tanpa quotation. Invoice yang punya
+ * quotation memakai jalur quotation, supaya satu order tetap satu event.
+ */
+async function eventDariInvoice(idInvoice: string, sesi: Awaited<ReturnType<typeof bolehUbah>>): Promise<bigint> {
+  if (!/^\d+$/.test(idInvoice)) throw new Error("Invoice tidak dikenal.");
+  const t = await prisma.invoices.findFirst({
+    where: { id: BigInt(idInvoice), ...hanyaMiliknya(sesi) },
+    select: { id: true, status: true, quotation_id: true, created_by: true, events: { select: { id: true }, take: 1 } },
+  });
+  if (!t) throw new Error("Invoice tidak ditemukan.");
+  if (t.status === "cancelled") throw new Error("Invoice ini dibatalkan.");
+  if (t.events[0]) return t.events[0].id;
+  if (t.quotation_id !== null) {
+    const ada = await prisma.events.findUnique({ where: { quotation_id: t.quotation_id }, select: { id: true } });
+    return ada?.id ?? simpanEventBaru({ quotation: t.quotation_id }, BigInt(sesi.id), t.created_by ?? BigInt(sesi.id));
+  }
+  return simpanEventBaru({ invoice: t.id }, BigInt(sesi.id), t.created_by ?? BigInt(sesi.id));
+}
+
+export async function buatEventDariInvoice(idInvoice: string): Promise<void> {
+  const sesi = await bolehUbah();
+  const id = await eventDariInvoice(idInvoice, sesi);
+  revalidatePath("/event");
+  revalidatePath("/pengiriman");
+  revalidatePath(`/tagihan/${idInvoice}`);
   redirect(`/event/${id}`);
 }
 
 /** Ambil ulang isi pesanan dari invoice/quotation → "UPDATE ke-n". Sesudah batas kunci hanya owner. */
 export async function perbaruiEvent(id: string): Promise<{ pesan: string }> {
   const { sesi, e } = await eventSaya(id);
-  const isi = await isiPesananEvent(e.quotation_id);
+  const isi = await isiPesananEvent(sumberEvent(e));
   const lama = itemDariDb(await prisma.event_items.findMany({ where: { event_id: e.id }, orderBy: { sort: "asc" } }));
   const ringkas = ringkasPerubahan(lama, isi.items);
   if (!ringkas.length) return { pesan: "Isi pesanan sama dengan event — tidak ada yang diperbarui." };
@@ -264,6 +293,7 @@ export async function hapusAnggota(idAnggota: string): Promise<void> {
 export async function tugaskanDriver(isian: {
   idEvent?: string;
   idQuotation?: string;
+  idInvoice?: string;
   userId: string | null;
   nama: string;
   kendaraanId: string | null;
@@ -281,6 +311,8 @@ export async function tugaskanDriver(isian: {
   let idEvent: bigint;
   if (isian.idEvent) {
     idEvent = (await eventSaya(isian.idEvent)).e.id;
+  } else if (isian.idInvoice) {
+    idEvent = await eventDariInvoice(isian.idInvoice, sesi);
   } else {
     if (!isian.idQuotation || !/^\d+$/.test(isian.idQuotation)) throw new Error("Order tidak dikenal.");
     const q = await prisma.quotations.findFirst({
@@ -289,7 +321,7 @@ export async function tugaskanDriver(isian: {
     });
     if (!q) throw new Error("Order tidak ditemukan.");
     if (q.status !== "approved") throw new Error("Order belum disetujui customer.");
-    idEvent = q.events?.id ?? (await simpanEventBaru(q.id, BigInt(sesi.id), q.created_by ?? BigInt(sesi.id)));
+    idEvent = q.events?.id ?? (await simpanEventBaru({ quotation: q.id }, BigInt(sesi.id), q.created_by ?? BigInt(sesi.id)));
   }
   const e = await prisma.events.findUnique({ where: { id: idEvent }, select: { id: true, name: true, first_date: true } });
   if (!e?.first_date) throw new Error("Tanggal kirim belum diisi di order ini — lengkapi dulu tanggalnya.");

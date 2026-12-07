@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { Pil } from "@/components/halaman";
 import { bolehKelolaUang, type Peran } from "@/lib/peran";
+import { syaratInvoiceEvent } from "@/lib/hitung/event";
 import { prisma } from "@/lib/prisma";
 
 import { AksiRefund, TombolUrungkan } from "./aksi-pembatalan";
@@ -20,7 +21,7 @@ export async function KartuPembatalan({ idEvent, peran, ubah }: { idEvent: bigin
   const ev = await prisma.events.findUnique({ where: { id: idEvent }, select: { quotation_id: true, invoice_id: true } });
   const terbuka = ev
     ? await prisma.invoices.findMany({
-        where: { status: { in: ["unpaid", "partial", "overdue"] }, OR: [{ quotation_id: ev.quotation_id }, ...(ev.invoice_id ? [{ id: ev.invoice_id }] : [])] },
+        where: { status: { in: ["unpaid", "partial", "overdue"] }, ...syaratInvoiceEvent(ev) },
         select: { id: true, invoice_number: true },
       })
     : [];

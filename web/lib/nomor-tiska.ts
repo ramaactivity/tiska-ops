@@ -28,3 +28,11 @@ export function nomorRevisi(nomor: string, revisi: number): string {
 export function namaBerkasCetak(nomor: string): string {
   return nomor.replace(/[\\/:*?"<>|\s]+/g, "-");
 }
+
+/**
+ * Nomor Nota Lunas (D-257) diturunkan dari nomor invoicenya: INV/TC/2612/001 → NL/TC/2612/001.
+ * Tetap selamanya tanpa kolom/penghitung baru, dan langsung terbaca invoice mana yang dilunasi.
+ */
+export function nomorNotaLunas(nomorInvoice: string): string {
+  return /INV/.test(nomorInvoice) ? nomorInvoice.replace("INV", "NL") : `NL-${nomorInvoice}`;
+}

@@ -1051,7 +1051,8 @@ model event_items {
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model events {
   id                                     BigInt               @id @default(autoincrement())
-  quotation_id                           BigInt               @unique
+  /// Kosong = event lahir dari invoice tanpa quotation (order retail, D-257).
+  quotation_id                           BigInt?              @unique
   invoice_id                             BigInt?
   customer_id                            BigInt
   name                                   String               @db.VarChar(255)
@@ -1092,7 +1093,7 @@ model events {
   users                                  users?               @relation(fields: [created_by], references: [id], onUpdate: NoAction)
   customers                              customers            @relation(fields: [customer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   invoices                               invoices?            @relation(fields: [invoice_id], references: [id], onUpdate: NoAction)
-  quotations                             quotations           @relation(fields: [quotation_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  quotations                             quotations?          @relation(fields: [quotation_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   users_events_recap_approved_byTousers  users?               @relation("events_recap_approved_byTousers", fields: [recap_approved_by], references: [id], onUpdate: NoAction)
   users_events_recap_locked_byTousers    users?               @relation("events_recap_locked_byTousers", fields: [recap_locked_by], references: [id], onUpdate: NoAction)
   users_events_recap_submitted_byTousers users?               @relation("events_recap_submitted_byTousers", fields: [recap_submitted_by], references: [id], onUpdate: NoAction)

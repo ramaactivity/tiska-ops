@@ -23,6 +23,7 @@ type Opsi = { id: string; label: string };
 export function TugaskanDriver({
   idEvent,
   idQuotation,
+  idInvoice,
   jamAwal,
   sekarang,
   teksWa,
@@ -32,6 +33,8 @@ export function TugaskanDriver({
   idEvent?: string;
   /** Order yang belum punya jadwal kirim: jadwalnya dibuat sekalian. */
   idQuotation?: string;
+  /** Sama, untuk invoice retail tanpa quotation (D-257). */
+  idInvoice?: string;
   jamAwal: string;
   /** Driver yang sudah ditugaskan (untuk tombol Ubah). */
   sekarang: { userId: string | null; nama: string; kendaraanId: string | null; pesan: string } | null;
@@ -51,7 +54,7 @@ export function TugaskanDriver({
   const simpan = () =>
     mulai(async () => {
       try {
-        await tugaskanDriver({ idEvent, idQuotation, userId: pilih?.id ?? null, nama, kendaraanId: mobil || null, jam, pesan });
+        await tugaskanDriver({ idEvent, idQuotation, idInvoice, userId: pilih?.id ?? null, nama, kendaraanId: mobil || null, jam, pesan });
         toast.success("Driver ditugaskan. Pesan WA siap disalin.");
         setBuka(false);
         router.refresh();

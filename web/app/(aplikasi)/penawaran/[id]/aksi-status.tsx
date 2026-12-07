@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { DialogPembatalan } from "@/components/dialog-pembatalan";
 import { Button } from "@/components/ui/button";
 
-import { buatEvent } from "../../event/actions";
+import { buatEvent, buatEventDariInvoice } from "../../event/actions";
 import { setujuiHarga, ubahStatusPenawaran } from "../actions";
 import { DialogSetuju } from "./dialog-setuju";
 
@@ -133,8 +133,11 @@ export function TombolSetujuiHarga({ id }: { id: string }) {
   );
 }
 
-/** Quotation disetujui → event (D-049); order retail menyebutnya "jadwal kirim" (D-078). */
-export function TombolBuatEvent({ id, label = "Buat event" }: { id: string; label?: string }) {
+/**
+ * Quotation disetujui → event (D-049); order retail menyebutnya "jadwal kirim" (D-078).
+ * `dariInvoice`: id adalah invoice tanpa quotation (D-257).
+ */
+export function TombolBuatEvent({ id, label = "Buat event", dariInvoice = false }: { id: string; label?: string; dariInvoice?: boolean }) {
   const [menunggu, mulai] = useTransition();
   return (
     <Button
@@ -144,7 +147,7 @@ export function TombolBuatEvent({ id, label = "Buat event" }: { id: string; labe
       onClick={() =>
         mulai(async () => {
           try {
-            await buatEvent(id);
+            await (dariInvoice ? buatEventDariInvoice(id) : buatEvent(id));
           } catch (galat) {
             // buatEvent berakhir dengan redirect ke event — itu bukan galat (dulu muncul toast "NEXT_REDIRECT").
             unstable_rethrow(galat);
