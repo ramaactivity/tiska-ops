@@ -10,6 +10,8 @@ import {
   Building2,
   Calculator,
   CalendarCheck,
+  CalendarHeart,
+  CalendarOff,
   CalendarClock,
   Car,
   Carrot,
@@ -131,6 +133,7 @@ const IKON: Record<string, LucideIcon> = {
   perusahaan: Building2,
   alur: Workflow,
   "ulang-tahun": Cake,
+  cuti: CalendarOff,
   "seo-geo": TrendingUp,
   "artikel-website": Newspaper,
 };
@@ -158,9 +161,12 @@ export function KerangkaAplikasi({
   sesi,
   kelompok,
   onKeluar,
+  ikutCuti = false,
   children,
 }: {
   sesi: Sesi;
+  /** Ikut jatah cuti (D-259) → menu akun menampilkan "Cuti saya". */
+  ikutCuti?: boolean;
   /**
    * Menu yang sudah disaring DI SERVER dengan peta izin yang sama dengan
    * penjaga halamannya.
@@ -243,7 +249,7 @@ export function KerangkaAplikasi({
           {tampakCiut ? <LogoTiska varian="portrait" tinggi={44} /> : <LogoTiska tinggi={56} />}
         </div>
         <IsiNavigasi kelompok={kelompok} aktif={aktif?.b.href} ciut={tampakCiut} lipat={lipat} onLipat={ubahLipat} />
-        <KartuPengguna sesi={sesi} onKeluar={onKeluar} ciut={tampakCiut} />
+        <KartuPengguna sesi={sesi} onKeluar={onKeluar} ciut={tampakCiut} ikutCuti={ikutCuti} />
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col lg:py-3 lg:pr-3">
@@ -266,7 +272,7 @@ export function KerangkaAplikasi({
                 onLipat={ubahLipat}
                 onPilih={() => setBukaMenu(false)}
               />
-              <KartuPengguna sesi={sesi} onKeluar={onKeluar} ciut={false} />
+              <KartuPengguna sesi={sesi} onKeluar={onKeluar} ciut={false} ikutCuti={ikutCuti} />
             </SheetContent>
           </Sheet>
           <span className="min-w-0 flex-1 truncate text-[0.9375rem] font-semibold text-primary-strong">
@@ -403,7 +409,7 @@ function IsiNavigasi({
   );
 }
 
-function KartuPengguna({ sesi, onKeluar, ciut }: { sesi: Sesi; onKeluar: () => Promise<void>; ciut: boolean }) {
+function KartuPengguna({ sesi, onKeluar, ciut, ikutCuti }: { sesi: Sesi; onKeluar: () => Promise<void>; ciut: boolean; ikutCuti: boolean }) {
   const router = useRouter();
   const [sedangKeluar, mulaiKeluar] = useTransition();
 
@@ -448,6 +454,12 @@ function KartuPengguna({ sesi, onKeluar, ciut }: { sesi: Sesi; onKeluar: () => P
             <BellRing className="size-4" />
             Notifikasi HP
           </DropdownMenuItem>
+          {ikutCuti ? (
+            <DropdownMenuItem onClick={() => router.push("/cuti-saya")}>
+              <CalendarHeart className="size-4" />
+              Cuti saya
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuItem onClick={() => router.push("/pin")}>
             <KeyRound className="size-4" />
             PIN masuk HP

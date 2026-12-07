@@ -521,6 +521,9 @@ model users {
   customers                                                 customers[]
   digital_assets                                            digital_assets[]
   employee_birthdays                                        employee_birthdays?
+  employee_profiles                                         employee_profiles?
+  leave_requests                                            leave_requests[]
+  leave_adjustments                                         leave_adjustments[]
   equipment                                                 equipment[]
   event_assignments_event_assignments_locked_byTousers      event_assignments[]     @relation("event_assignments_locked_byTousers")
   event_assignments_event_assignments_paid_byTousers        event_assignments[]     @relation("event_assignments_paid_byTousers")
@@ -2293,4 +2296,96 @@ model website_index_requests {
   user_id      BigInt?
 
   @@index([path, requested_at(sort: Desc)])
+}
+
+/// Profil karyawan lengkap (D-259): satu-satu dengan akun. Data sensitif (KTP, rekening) hanya halaman Tim (admin/owner).
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model employee_profiles {
+  user_id            BigInt    @id
+  nik                String?   @unique @db.VarChar(20)
+  nickname           String?   @db.VarChar(60)
+  job_title          String?   @db.VarChar(80)
+  join_date          DateTime? @db.Date
+  /// Hari kerja ISO (1 = Senin … 7 = Minggu), mis. "12345" atau "123".
+  work_days          String    @default("12345") @db.VarChar(7)
+  leave_enabled      Boolean   @default(false)
+  /// Jatah cuti tahunan pribadi; NULL = jatah bawaan di leave_policy.
+  leave_entitlement  Decimal?  @db.Decimal(4, 1)
+  ktp_no             String?   @db.VarChar(16)
+  phone              String?   @db.VarChar(20)
+  address            String?   @db.VarChar(255)
+  emergency_name     String?   @db.VarChar(80)
+  emergency_relation String?   @db.VarChar(40)
+  emergency_phone    String?   @db.VarChar(20)
+  bank_name          String?   @db.VarChar(40)
+  bank_account       String?   @db.VarChar(30)
+  bank_holder        String?   @db.VarChar(80)
+  notes              String?   @db.VarChar(255)
+  updated_by         BigInt?
+  created_at         DateTime  @default(now()) @db.Timestamp(0)
+  updated_at         DateTime  @default(now()) @db.Timestamp(0)
+  users              users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+/// Catatan cuti (D-259) — sheet "Keterangan" di Excel Mas Reza. `days` = hari kerja terpotong saat disimpan/diputus.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model leave_requests {
+  id            BigInt    @id @default(autoincrement())
+  user_id       BigInt
+  type          String    @db.VarChar(20)
+  special_kind  String?   @db.VarChar(30)
+  start_date    DateTime  @db.Date
+  end_date      DateTime  @db.Date
+  half_day      Boolean   @default(false)
+  days          Decimal   @db.Decimal(5, 1)
+  reason        String?   @db.VarChar(255)
+  status        String    @default("menunggu") @db.VarChar(12)
+  requested_by  BigInt?
+  decided_by    BigInt?
+  decided_at    DateTime? @db.Timestamp(0)
+  decision_note String?   @db.VarChar(255)
+  created_at    DateTime  @default(now()) @db.Timestamp(0)
+  updated_at    DateTime  @default(now()) @db.Timestamp(0)
+  users         users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([user_id, start_date], map: "leave_requests_orang_idx")
+  @@index([status, start_date], map: "leave_requests_status_idx")
+}
+
+/// Penyesuaian saldo cuti (D-259): terpakai sebelum aplikasi, koreksi. Negatif = mengurangi sisa.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model leave_adjustments {
+  id         BigInt   @id @default(autoincrement())
+  user_id    BigInt
+  year       Int      @db.SmallInt
+  days       Decimal  @db.Decimal(5, 1)
+  reason     String   @db.VarChar(255)
+  created_by BigInt?
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  users      users    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([user_id, year], map: "leave_adjustments_orang_idx")
+}
+
+/// Tanggal merah & cuti bersama (D-259). cuts_leave hanya untuk cuti bersama: true = memotong jatah, NULL = belum ditentukan.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model holidays {
+  date       DateTime @id @db.Date
+  name       String   @db.VarChar(120)
+  kind       String   @db.VarChar(12)
+  cuts_leave Boolean?
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  updated_at DateTime @default(now()) @db.Timestamp(0)
+}
+
+/// Aturan cuti (D-259), satu baris id = 1. carry_until "MM-DD" = batas sisa tahun lalu boleh dipakai.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model leave_policy {
+  id                  Int      @id @default(1) @db.SmallInt
+  default_entitlement Decimal  @default(12) @db.Decimal(4, 1)
+  carry_max           Decimal  @default(3) @db.Decimal(4, 1)
+  carry_until         String   @default("03-31") @db.VarChar(5)
+  min_notice_days     Int      @default(3) @db.SmallInt
+  updated_by          BigInt?
+  updated_at          DateTime @default(now()) @db.Timestamp(0)
 }

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { ORANG_ASLI, penyetujuCuti, saldoPeserta } from "@/lib/cuti";
+import { pesanCutiMenunggu, pesanSisaCuti } from "@/lib/hitung/cuti";
 import { labelPeriode } from "@/lib/hitung/opname";
 import { pesanHutangJatuhTempo, pesanJadwalBesok, pesanKwitansiMeterai, pesanPengingatOpname, pesanUlangTahun } from "@/lib/hitung/notifikasi";
 import { pesanPengingatBayar, sisaHari } from "@/lib/hitung/pengingat-bayar";
@@ -23,7 +25,9 @@ import { pesanKelengkapan } from "@/lib/kelengkapan";
                        kecuali yang berulang tahun (tetap kejutan);
                        tagihan kantor masuk masa pengingat / lewat (D-128) →
                        Finance (+ notif_finance) & PIC tagihan masing-masing;
-                       kwitansi wajib meterai yang belum diberi meterai (D-130) → Finance
+                       kwitansi wajib meterai yang belum diberi meterai (D-130) → Finance;
+                       cuti menunggu persetujuan → penyetuju (D-259); sisa cuti tahun lalu
+                       14 hari sebelum hangus & sisa tahun ini tiap 1 Desember → orangnya
    ========================================================================== */
 
 export const dynamic = "force-dynamic";
@@ -97,6 +101,26 @@ export async function GET(request: Request, { params }: { params: Promise<{ jeni
     // Meterai kwitansi (D-130): tiap pagi sampai e-meterai diunggah / meterai tempel ditandai / ditandai tidak perlu.
     const pesanMeterai = pesanKwitansiMeterai((await kwitansiBelumBermeterai()).map((k) => k.nomor));
     if (pesanMeterai) hasil.meterai = (await kirimPush(await akunBerperan(["finance"]), pesanMeterai)).terkirim;
+    // Cuti (D-259): yang menunggu → penyetuju, tiap pagi sampai diputuskan (pemohon tidak ikut dikirimi soal cutinya sendiri).
+    const cutiMenunggu = await prisma.leave_requests.findMany({ where: { status: "menunggu", users: ORANG_ASLI }, select: { user_id: true } });
+    if (cutiMenunggu.length) {
+      hasil.cutiMenunggu = 0;
+      for (const id of await penyetujuCuti()) {
+        const pesan = pesanCutiMenunggu(cutiMenunggu.filter((c) => c.user_id !== id).length);
+        if (pesan) hasil.cutiMenunggu += (await kirimPush([id], pesan)).terkirim;
+      }
+    }
+    const { daftar: saldoCuti, aturan: aturanCuti } = await saldoPeserta(Number(hariIni.slice(0, 4)), hariIni);
+    const batasBawaan = new Date(tgl(saldoCuti[0]?.saldo.bawaSampai ?? hariIni).getTime() - 14 * 86_400_000).toISOString().slice(0, 10);
+    for (const { profil, saldo } of saldoCuti) {
+      const pesan =
+        hariIni === batasBawaan && saldo.bawaanTersisa > 0
+          ? pesanSisaCuti(saldo.bawaanTersisa, saldo.bawaSampai, aturanCuti.bawaMaks)
+          : hariIni.slice(5) === "12-01"
+            ? pesanSisaCuti(saldo.sisa, null, aturanCuti.bawaMaks)
+            : null;
+      if (pesan) hasil.sisaCuti = (hasil.sisaCuti ?? 0) + (await kirimPush([profil.user_id], pesan)).terkirim;
+    }
     return NextResponse.json({ jenis, hariIni, ...hasil });
   }
 

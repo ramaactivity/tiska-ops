@@ -90,6 +90,7 @@ export type KunciMenu =
   | "perusahaan"
   | "alur"
   | "ulang-tahun"
+  | "cuti"
   | "cari"
   | "tanya"
   | "seo-geo"
@@ -312,6 +313,8 @@ export const MENU: KelompokMenu[] = [
     butir: [
       // Owner & admin (selalu lolos); admin bisa mencentangnya untuk peran lain.
       { kunci: "ulang-tahun", label: "Ulang Tahun", href: "/ulang-tahun", peran: [] },
+      // Cuti karyawan kantor (D-259): kelola & setujui. Pengajuan pribadi lewat menu akun → Cuti saya.
+      { kunci: "cuti", label: "Cuti", href: "/cuti", peran: [] },
     ],
   },
   {
@@ -485,6 +488,7 @@ export const URUTAN_AWAL: KunciMenu[] = [
   "pengguna",
   "perusahaan",
   "ulang-tahun",
+  "cuti",
   "cari",
   "tanya",
   "alur",

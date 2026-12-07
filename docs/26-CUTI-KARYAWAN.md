@@ -1,10 +1,11 @@
-# 26 — Cuti Karyawan Kantor (riset & rancangan, menunggu jawaban Mas Reza)
+# 26 — Cuti Karyawan Kantor (sudah dibangun, aturan menunggu konfirmasi Mas Reza)
 
 Permintaan Mas Reza (7 Des 2026, lewat Rama): fitur untuk mengatur, mencatat, dan memantau cuti karyawan. Jatah 12 hari
 berkurang otomatis setiap kali cuti dipakai. Karyawan kantor, tim kitchen, dan tim captain dipisah.
 
-Status: **riset & rancangan, belum ada kode**. Titik berangkat: Excel Mas Reza (bagian 3b). Aturan perusahaan di bagian 6 perlu dijawab Mas Reza dulu, karena
-menentukan cara sistem menghitung.
+Status: **sudah dibangun (D-259, 7 Des 2026)** — lihat bagian 8. Aturan di bagian 6 berjalan dengan usulan bawaan dan bisa
+diubah Mas Reza di menu Cuti → tab Setelan tanpa ubah kode. Data asli (NIK, tanggal masuk, dll.) diisi langsung di aplikasi,
+bukan lewat Excel (keputusan Rama: supaya tidak kerja dua kali).
 
 **Pembaruan 7 Des 2026 (Rama): fokus karyawan kantor dulu** — lihat bagian 4. Kitchen & captain belum ikut.
 
@@ -177,6 +178,42 @@ bukan tertanam di aplikasi.
    kerja, saldo awal), ajukan → setujui → saldo terpotong otomatis, kalender, riwayat, notifikasi, kartu Dashboard.
 2. **Tahap 2**: tanggal merah & cuti bersama per tanggal, pengingat sisa hangus, rekap & Excel.
 3. **Nanti, kalau dibutuhkan**: catatan libur kitchen & captain (diliburkan / masuk di hari libur), dirancang terpisah.
+
+## 8. Yang sudah dibangun (D-259, 7 Des 2026)
+
+**Data karyawan lengkap — menu Tim → klik nama orang (`/tim/[id]`)**
+- Identitas: nama panggilan, NIK karyawan, No. KTP (16 angka), tanggal lahir (tersambung ke menu Ulang Tahun).
+- Pekerjaan & cuti: jabatan, status kerja (tetap/freelance, sama dengan tarif Honor & DW), tanggal masuk, hari kerja per orang,
+  centang "Ikut jatah cuti tahunan", jatah pribadi (kosong = jatah bawaan; ada usulan sebanding untuk yang hari kerjanya lebih sedikit).
+- Kontak (HP, alamat, kontak darurat) dan rekening (bank, nomor, atas nama) + catatan. KTP & rekening hanya terlihat oleh pemegang menu Tim.
+- Tab Cuti (saldo, catat cuti, riwayat, penyesuaian saldo) dan tab Tugas event (30 hari terakhir + mendatang).
+- Kartu di halaman Tim: masa kerja, chip "cuti hari ini", jabatan; "n data kurang" sampai datanya lengkap.
+
+**Menu Cuti (`/cuti`, pemegang menu Cuti)** — tab Perlu disetujui · Saldo · Kalender · Catatan · Setelan.
+- Setujui satu ketukan; Tolak dengan alasan. Tidak bisa menyetujui cuti sendiri.
+- "Catat cuti" oleh pengelola untuk orang lain langsung disetujui (untuk cuti yang dilaporkan lewat WA).
+- Setelan: jatah bawaan, sisa yang dibawa + batas hangus, minimal pengajuan (peringatan saja), tanggal merah & cuti bersama 2026–2027
+  (dari SKB resmi), dan pilihan per tanggal cuti bersama: potong jatah / tidak memotong / belum ditentukan.
+
+**Cuti saya (`/cuti-saya`, menu akun di pojok kiri bawah)** — sisa cuti besar, ajukan cuti dengan pratinjau "hari terpotong, sisa
+sekarang → sesudah", riwayat, batalkan selama belum mulai.
+
+**Notifikasi HP**: pengajuan baru → penyetuju; diputuskan → pemohon; dicatatkan pengelola → orangnya; tiap pagi pengingat yang masih
+menunggu; 14 hari sebelum sisa bawaan hangus dan tiap 1 Desember → pengingat sisa ke orangnya. Banner di Dashboard: siapa yang tidak masuk
+hari ini/besok + jumlah yang menunggu.
+
+**Cara hitung** (`web/lib/hitung/cuti.ts`, 17 tes): hanya hari kerja orang itu, tanpa tanggal merah; setengah hari 0,5; hanya Cuti Tahunan
+memotong jatah; berhak setelah genap 12 bulan, tahun pertama sebanding sisa bulan. Saldo dihitung berantai mulai tahun pertama yang punya
+catatan — tahun sebelum aplikasi dipakai **tidak** dianggap utuh, jadi sisa/pemakaian sebelum aplikasi dimasukkan lewat **Penyesuaian saldo**.
+
+**Sudah diaktifkan**: Mas Reza, Mbak Rakhma (hari kerja Senin–Rabu), Rama, Tya. **Belum**: Pak Sur (gudang) — tunggu keputusan Mas Reza
+(tinggal centang di profilnya).
+
+**Menunggu Mas Reza** (aplikasi sudah jalan dengan usulan bawaan): jatah Mbak Rakhma (sekarang 12; usulan sebanding 7), cuti bersama
+2026–2027 potong jatah atau tidak (sekarang "belum ditentukan" = libur tanpa memotong), siapa penyetuju (sekarang semua pemegang menu
+Cuti: admin & owner — bisa dipersempit di menu Izin), isi data diri tiap orang + cuti yang sudah terpakai 2026 (lewat Penyesuaian saldo).
+
+**Belum dibangun (tahap berikutnya)**: unduh rekap Excel, lampiran surat dokter, rekening otomatis di Honor & DW, catatan libur kitchen & captain.
 
 ## Sumber
 - Cuti tahunan: [Hukumonline — kapan pekerja bisa menikmati hak cuti tahunan](https://www.hukumonline.com/klinik/a/kapan-pekerja-bisa-menikmati-hak-cuti-tahunan--lt4f1e22e54ef9d/),

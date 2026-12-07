@@ -1,6 +1,7 @@
 "use client";
 
 import { LoaderCircle, Plus } from "lucide-react";
+import Link from "next/link";
 import { useActionState, useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -122,6 +123,11 @@ export function DialogPengguna({
               ? "Kosongkan kata sandi kalau tidak ingin menggantinya."
               : "Akun langsung aktif dan bisa dipakai masuk."}
           </DialogDescription>
+          {pengguna ? (
+            <Link href={`/tim/${pengguna.id}`} className="w-fit text-sm text-primary underline underline-offset-4">
+              Data karyawan lengkap: NIK, tanggal masuk, kontak, rekening, cuti →
+            </Link>
+          ) : null}
         </DialogHeader>
 
         <form action={kirim} className="flex flex-col gap-4" noValidate>
@@ -279,19 +285,39 @@ export function DialogPengguna({
   );
 }
 
-/** Tanggal + bulan ulang tahun (tahun tidak ditanya — cukup untuk ucapan, D-109). */
-function IsianUlangTahun({ awal, galat }: { awal: { hari: number; bulan: number } | null; galat?: string }) {
+/**
+ * Tanggal + bulan ulang tahun (D-109); profil karyawan (D-259) menambah tahun lahir opsional.
+ * Satu komponen untuk form User & profil — keduanya menulis ke daftar Ulang Tahun.
+ */
+export function IsianUlangTahun({
+  awal,
+  galat,
+  tahunAwal,
+  denganTahun = false,
+  label = "Ulang tahun",
+}: {
+  awal: { hari: number; bulan: number } | null;
+  galat?: string;
+  tahunAwal?: number | null;
+  denganTahun?: boolean;
+  label?: string;
+}) {
   const [bulan, setBulan] = useState(awal ? String(awal.bulan) : "");
   const opsi = BULAN.map((b, i) => ({ id: String(i + 1), label: b }));
   return (
     <div className="flex flex-col gap-2">
-      <Label htmlFor="ulang_hari">Ulang tahun</Label>
-      <div className="grid grid-cols-[5rem_minmax(0,1fr)] gap-2">
-        <Input id="ulang_hari" name="ulang_hari" inputMode="numeric" maxLength={2} defaultValue={awal ? String(awal.hari) : ""} placeholder="Tgl" aria-label="Tanggal ulang tahun" />
+      <Label htmlFor="ulang_hari">{label}</Label>
+      <div className={denganTahun ? "grid grid-cols-[4.5rem_minmax(0,1fr)_5.5rem] gap-2" : "grid grid-cols-[5rem_minmax(0,1fr)] gap-2"}>
+        <Input id="ulang_hari" name="ulang_hari" inputMode="numeric" maxLength={2} defaultValue={awal ? String(awal.hari) : ""} placeholder="Tgl" aria-label="Tanggal lahir" />
         <input type="hidden" name="ulang_bulan" value={bulan} />
         <PilihCari semuaSaatKosong nilai={opsi.find((o) => o.id === bulan)} pilihan={[{ id: "", label: "— kosongkan —" }, ...opsi]} onPilih={(o) => setBulan(o.id)} placeholder="Bulan" />
+        {denganTahun ? <Input name="ulang_tahun_lahir" inputMode="numeric" maxLength={4} defaultValue={tahunAwal ? String(tahunAwal) : ""} placeholder="Tahun" aria-label="Tahun lahir" className="font-mono" /> : null}
       </div>
-      {galat ? <p className="text-xs text-destructive">{galat}</p> : <p className="text-xs text-muted-foreground">Untuk pengingat ulang tahun di menu Ulang Tahun. Boleh dikosongkan.</p>}
+      {galat ? (
+        <p className="text-xs text-destructive">{galat}</p>
+      ) : (
+        <p className="text-xs text-muted-foreground">{denganTahun ? "Tahun boleh dikosongkan. Dipakai pengingat di menu Ulang Tahun." : "Untuk pengingat ulang tahun di menu Ulang Tahun. Boleh dikosongkan."}</p>
+      )}
     </div>
   );
 }

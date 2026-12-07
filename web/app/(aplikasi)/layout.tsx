@@ -1,6 +1,7 @@
 import { KerangkaAplikasi } from "@/components/kerangka-aplikasi";
 import { bacaIzin } from "@/lib/izin";
 import { menuUntukIzin } from "@/lib/navigasi";
+import { prisma } from "@/lib/prisma";
 import { wajibSesi } from "@/lib/rbac";
 
 import { aksiKeluar } from "../aksi-sesi";
@@ -19,10 +20,14 @@ export default async function LayoutAplikasi({ children }: LayoutProps<"/">) {
   // selama satu permintaan, jadi keduanya pasti melihat keadaan yang sama —
   // menu yang menampilkan halaman yang ternyata ditolak adalah cara paling
   // membingungkan untuk memberitahu orang bahwa ia tidak punya akses.
-  const kelompok = menuUntukIzin(sesi.peran, await bacaIzin());
+  const [izin, profil] = await Promise.all([
+    bacaIzin(),
+    prisma.employee_profiles.findUnique({ where: { user_id: BigInt(sesi.id) }, select: { leave_enabled: true } }),
+  ]);
+  const kelompok = menuUntukIzin(sesi.peran, izin);
 
   return (
-    <KerangkaAplikasi sesi={sesi} kelompok={kelompok} onKeluar={aksiKeluar}>
+    <KerangkaAplikasi sesi={sesi} kelompok={kelompok} onKeluar={aksiKeluar} ikutCuti={Boolean(profil?.leave_enabled)}>
       {children}
     </KerangkaAplikasi>
   );
