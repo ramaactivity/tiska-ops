@@ -1237,7 +1237,7 @@ export function FormDokumen({
   const tombolSimpanLabel = sedangKirim ? "Menyimpan…" : istilah.tombolSimpan;
 
   /**
-   * Urungkan / ulangi selalu terjangkau (16 Nov 2026): di kanan judul halaman, panel kiri yang menempel, dan bilah
+   * Urungkan / ulangi selalu terjangkau (16 Nov 2026): di panel kiri yang menempel (layar lebar) dan bilah
    * bawah HP — dulu hanya satu baris tombol di tengah bagian Menu & harga, jadi tidak terlihat saat salah pencet.
    */
   const tombolRiwayat = (kelas = "size-11", ringkasDiHp = false) => (

@@ -499,7 +499,7 @@ export function FormPembayaran({
             </div>
             <p className="text-xs text-muted-foreground">
               {usulanPph.gt(0)
-                ? `2% dari harga makanan dan service charge: ${rupiah(usulanPph)}`
+                ? `2% dari harga makanan dan layanan perlengkapan: ${rupiah(usulanPph)}`
                 : "Isi alokasinya dulu untuk menghitung 2% otomatis."}
             </p>
           </Bidang>
