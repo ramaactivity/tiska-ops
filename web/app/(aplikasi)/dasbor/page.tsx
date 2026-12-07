@@ -32,6 +32,10 @@ import { BannerOpname } from "../stok/banner-opname";
 import { tandaiJatuhTempo } from "../tagihan/actions";
 import { d, rupiah } from "@/lib/uang";
 
+// Server berjalan di UTC: format() date-fns menulis tanggal kemarin antara 00.00–06.59 WIB (audit 7 Des 2026).
+const tanggalWib = new Intl.DateTimeFormat("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Jakarta" });
+const bulanWib = new Intl.DateTimeFormat("id-ID", { month: "long", year: "numeric", timeZone: "Asia/Jakarta" });
+
 export const metadata: Metadata = { title: "Dashboard" };
 
 // Angka piutang harus selalu menunjukkan keadaan sekarang, bukan hasil
@@ -57,8 +61,6 @@ export default async function HalamanDasbor({ searchParams }: PageProps<"/dasbor
   }
 
   const sekarang = new Date();
-  const awalHariIni = new Date(sekarang);
-  awalHariIni.setHours(0, 0, 0, 0);
 
 
   // Status "jatuh tempo" hanya berpindah ketika ada yang menyentuhnya —
@@ -203,7 +205,7 @@ export default async function HalamanDasbor({ searchParams }: PageProps<"/dasbor
       <KepalaHalaman
         ikon={LayoutDashboard}
         judul="Dashboard"
-        keterangan={`Ringkasan uang, tagihan, dan pekerjaan hari ini. ${format(sekarang, "EEEE, d MMMM yyyy", { locale: localeId })}.`}
+        keterangan={`Ringkasan uang, tagihan, dan pekerjaan hari ini. ${tanggalWib.format(sekarang)}.`}
         aksi={
           <>
             <Button variant="outline" render={<Link href="/tagihan" />}>
@@ -235,7 +237,7 @@ export default async function HalamanDasbor({ searchParams }: PageProps<"/dasbor
           className="group flex flex-col justify-between gap-4 kartu px-6 py-5 transition-[box-shadow,transform] duration-200 ease-out hover:shadow-[0_4px_16px_-8px_rgba(31,42,92,0.25)] active:scale-[0.995] lg:col-span-2 lg:row-span-2"
         >
           <div>
-            <p className="label-kecil group-hover:underline">Penjualan diakui · {format(sekarang, "MMMM yyyy", { locale: localeId })}</p>
+            <p className="label-kecil group-hover:underline">Penjualan diakui · {bulanWib.format(sekarang)}</p>
             <p className="uang mt-3 text-[1.75rem] leading-tight sm:text-[2.75rem]">{rupiah(nilaiBulanIni)}</p>
             <p className="mt-1.5 text-[0.9375rem] text-muted-foreground">
               dari {diakuiBulanIni.length} acara yang sudah terjadi bulan ini

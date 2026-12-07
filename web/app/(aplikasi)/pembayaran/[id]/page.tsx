@@ -202,9 +202,15 @@ export default async function HalamanDetailPembayaran({
       ) : null}
 
 
+      {p.receipt_for ? (
+        <section className="kartu p-5 sm:p-7">
+          <h2 className="eyebrow pb-3">Untuk pembayaran (di kwitansi)</h2>
+          <p className="text-sm whitespace-pre-wrap">{p.receipt_for}</p>
+        </section>
+      ) : null}
       {p.notes ? (
         <section className="kartu p-5 sm:p-7">
-          <h2 className="eyebrow pb-3">Catatan</h2>
+          <h2 className="eyebrow pb-3">Catatan internal</h2>
           <p className="text-sm whitespace-pre-wrap text-muted-foreground">{p.notes}</p>
         </section>
       ) : null}

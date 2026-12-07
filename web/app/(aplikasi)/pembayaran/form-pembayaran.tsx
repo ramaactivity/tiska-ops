@@ -78,6 +78,8 @@ export function FormPembayaran({
     metode: string;
     bankCash: string;
     catatan: string;
+    /** "Untuk pembayaran" di kwitansi; kosong = otomatis. */
+    untuk: string;
     totalDiterima: string;
     alokasi: Record<string, string>;
     /** Jalur bukti transfer yang sudah tersimpan (D-071). */
@@ -97,6 +99,7 @@ export function FormPembayaran({
   const [metode, setMetode] = useState(isiAwal?.metode ?? "transfer");
   const [bankCash, setBankCash] = useState(isiAwal?.bankCash ?? "");
   const [catatan, setCatatan] = useState(isiAwal?.catatan ?? "");
+  const [untuk, setUntuk] = useState(isiAwal?.untuk ?? "");
   const [buktiTransfer, setBuktiTransfer] = useState(isiAwal?.buktiTransfer ?? "");
   // Kosong = belum dipilih sendiri → ikut penandatangan invoice yang dibayar (D-129).
   const [ttdDipilih, setTtdDipilih] = useState(isiAwal?.ttd ?? "");
@@ -186,6 +189,7 @@ export function FormPembayaran({
   );
 
   // Penandatangan invoice pertama yang dialokasikan; tidak aktif lagi → penandatangan aktif pertama.
+  const nomorDibayar = tagihan.filter((t) => (uraikanRupiah(alokasi[t.id] ?? "") ?? d(0)).gt(0)).map((t) => t.nomor);
   const ttdInvoice = tagihan.find((t) => t.ttd && (uraikanRupiah(alokasi[t.id] ?? "") ?? d(0)).gt(0))?.ttd ?? null;
   const ttd = ttdDipilih || (ttdInvoice && penandatangan.some((p) => p.id === ttdInvoice) ? ttdInvoice : (penandatangan[0]?.id ?? ""));
 
@@ -196,6 +200,7 @@ export function FormPembayaran({
     payment_method: metode,
     bank_cash: bankCash,
     notes: catatan,
+    receipt_for: untuk,
     total_amount: totalDiterima,
     pph23_amount: pph23,
     pph23_bukti: buktiPph,
@@ -445,13 +450,23 @@ export function FormPembayaran({
           </div>
         ) : null}
 
-        <Bidang label="Catatan" nama="notes">
+        {/* Dua isian terpisah (audit 7 Des 2026): dulu "Catatan" tercetak sebagai "Untuk pembayaran" di kwitansi klien. */}
+        <Bidang label="Untuk pembayaran (tercetak di kwitansi)" nama="receipt_for">
+          <Input
+            id="receipt_for"
+            value={untuk}
+            onChange={(e) => setUntuk(e.target.value)}
+            maxLength={200}
+            placeholder={`Kosongkan = otomatis "Pembayaran invoice ${nomorDibayar.join(", ") || "…"}"`}
+          />
+        </Bidang>
+        <Bidang label="Catatan internal (tidak tercetak)" nama="notes">
           <Textarea
             id="notes"
             rows={2}
             value={catatan}
             onChange={(e) => setCatatan(e.target.value)}
-            placeholder="Nomor giro, nama pengirim, atau keterangan lain"
+            placeholder="Nomor giro, nama pengirim, selisih kurs, atau keterangan lain untuk tim"
           />
         </Bidang>
       </section>

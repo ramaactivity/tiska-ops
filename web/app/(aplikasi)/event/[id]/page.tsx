@@ -407,6 +407,11 @@ export default async function HalamanDetailEvent({ params, searchParams }: PageP
                 kloter.map((k) => (
                   <BarisDokumen key={k.id} ikon={Truck} label={`Delivery order · ${tanggalPendek.format(new Date(`${k.tanggal}T00:00:00Z`))}`} teks={`Kloter ${k.no}`} href={`/event/${e.id}/delivery-order?kloter=${k.id}`} baruTab />
                 ))
+              ) : tanggalEvent.length > 1 ? (
+                // Acara beberapa hari tanpa kloter: satu surat jalan per hari, bukan hanya hari pertama.
+                tanggalEvent.map((t) => (
+                  <BarisDokumen key={t} ikon={Truck} label={`Delivery order · ${tanggalPendek.format(new Date(`${t}T00:00:00Z`))}`} teks="Surat jalan" href={`/event/${e.id}/delivery-order?tanggal=${t}`} baruTab />
+                ))
               ) : (
                 <BarisDokumen ikon={Truck} label="Delivery order" teks="Surat jalan" href={`/event/${e.id}/delivery-order`} baruTab />
               )}

@@ -295,7 +295,7 @@ export default async function HalamanPengiriman({ searchParams }: PageProps<"/pe
                               variant="outline"
                               size="sm"
                               className="rounded-full bg-card"
-                              render={<a href={`/event/${e.id}/delivery-order${k ? `?kloter=${k.id}` : ""}`} target="_blank" rel="noopener" />}
+                              render={<a href={`/event/${e.id}/delivery-order${k ? `?kloter=${k.id}` : t ? `?tanggal=${t}` : ""}`} target="_blank" rel="noopener" />}
                             >
                               <FileText className="size-4" />
                               {kloter.length > 1 && k ? `DO kloter ${k.no}` : "Delivery order"}

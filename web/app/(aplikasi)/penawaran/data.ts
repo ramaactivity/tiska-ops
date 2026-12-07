@@ -117,7 +117,7 @@ export function isiAwalPenawaran(
         // mewarisi. Menampilkannya sebagai angka membuat orang mengira
         // ia terpisah dari induknya.
         day: Number(a.day) === Number(b.day) ? "" : Number(a.day).toString(),
-        qty: a.qty && Number(a.qty) > 0 ? Number(a.qty).toString() : "",
+        qty: a.qty && Number(a.qty) > 0 ? Number(a.qty).toLocaleString("id-ID") : "",
         pax: a.pax === null ? "" : String(a.pax),
         price: a.price && Number(a.price) > 0 ? Number(a.price).toString() : "",
         menu_id: a.menu_id?.toString(),

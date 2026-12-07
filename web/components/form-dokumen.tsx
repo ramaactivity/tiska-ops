@@ -78,7 +78,7 @@ import { ISTILAH, JENIS_PESANAN, labelPpn } from "@/lib/istilah";
 import { KATEGORI_MENU, type KategoriMenu } from "@/lib/menu";
 import { JENIS_SESI, labelSesi, tanggalSesiPendek } from "@/lib/sesi";
 import { type BagianSyarat, type JenisPesanan, rakitSyarat, tebakJenisPesanan } from "@/lib/syarat";
-import { d, hitungTotalDokumen, rupiah, subtotalBaris, uraikanRupiah } from "@/lib/uang";
+import { d, hitungTotalDokumen, rupiah, subtotalBaris, uraikanJumlah, uraikanRupiah } from "@/lib/uang";
 
 import type { KeadaanDokumen, RincianGalat } from "@/lib/dokumen";
 import { InputSaran } from "@/components/input-saran";
@@ -610,18 +610,18 @@ export function FormDokumen({
     () =>
       hitungTotalDokumen({
         items: f.items.map((b) => ({
-          day: uraikanRupiah(b.day) ?? 1,
-          qty: uraikanRupiah(b.qty) ?? 0,
-          pax: uraikanRupiah(b.pax) ?? null,
+          day: uraikanJumlah(b.day) ?? 1,
+          qty: uraikanJumlah(b.qty) ?? 0,
+          pax: uraikanJumlah(b.pax) ?? null,
           price: uraikanRupiah(b.price) ?? 0,
           is_compliment: b.is_compliment,
           charge_service: b.charge_service,
           charge_pb1: b.charge_pb1,
           charge_ppn: b.charge_ppn ?? false,
           children: b.children.map((a) => ({
-            day: uraikanRupiah(a.day) ?? uraikanRupiah(b.day) ?? 1,
-            qty: uraikanRupiah(a.qty) ?? 0,
-            pax: uraikanRupiah(a.pax) ?? null,
+            day: uraikanJumlah(a.day) ?? uraikanJumlah(b.day) ?? 1,
+            qty: uraikanJumlah(a.qty) ?? 0,
+            pax: uraikanJumlah(a.pax) ?? null,
             price: uraikanRupiah(a.price) ?? 0,
           })),
         })),
@@ -2478,9 +2478,9 @@ function BarisItem({
   paketAsal?: PilihanPaket;
 }) {
   const nilai = subtotalBaris({
-    day: uraikanRupiah(baris.day) ?? 1,
-    qty: uraikanRupiah(baris.qty) ?? 0,
-    pax: uraikanRupiah(baris.pax) ?? null,
+    day: uraikanJumlah(baris.day) ?? 1,
+    qty: uraikanJumlah(baris.qty) ?? 0,
+    pax: uraikanJumlah(baris.pax) ?? null,
     price: uraikanRupiah(baris.price) ?? 0,
     is_compliment: baris.is_compliment,
   });
@@ -3085,9 +3085,9 @@ function BarisItem({
                     <IsianRupiah bolehMinus value={anak.price} onChange={(teks) => ubahAnak(j, { price: teks })} placeholder="Harga" aria-label={`Harga sub-item ${j + 1} pada baris ${nomor}`} className="h-9 bg-card text-sm" />
                     <span className="uang text-right text-sm text-muted-foreground">
                       {rupiah(
-                        (uraikanRupiah(anak.day) ?? uraikanRupiah(baris.day) ?? d(1))
-                          .times(uraikanRupiah(anak.qty) ?? d(0))
-                          .times(uraikanRupiah(anak.pax) ?? d(1))
+                        (uraikanJumlah(anak.day) ?? uraikanJumlah(baris.day) ?? d(1))
+                          .times(uraikanJumlah(anak.qty) ?? d(0))
+                          .times(uraikanJumlah(anak.pax) ?? d(1))
                           .times(uraikanRupiah(anak.price) ?? d(0)),
                       )}
                     </span>
@@ -4155,7 +4155,7 @@ function BarisAlat({
 }) {
   const [tulisCatatan, setTulisCatatan] = useState(false);
   const [menyimpan, setMenyimpan] = useState(false);
-  const nilai = subtotalBaris({ day: uraikanRupiah(baris.day) ?? 1, qty: uraikanRupiah(baris.qty) ?? 0, pax: null, price: uraikanRupiah(baris.price) ?? 0, is_compliment: baris.is_compliment });
+  const nilai = subtotalBaris({ day: uraikanJumlah(baris.day) ?? 1, qty: uraikanJumlah(baris.qty) ?? 0, pax: null, price: uraikanRupiah(baris.price) ?? 0, is_compliment: baris.is_compliment });
   const id = `alat-${baris.kunci}`;
   const label = "text-[0.8125rem] font-medium text-muted-foreground";
   return (
@@ -4367,7 +4367,7 @@ function RekapSimpan({
   const refSimpan = useRef<HTMLButtonElement>(null);
   const isi = items.filter((b) => b.item_name.trim() || b.price.trim());
   const nilai = (b: BarisForm) =>
-    subtotalBaris({ day: uraikanRupiah(b.day) ?? 1, qty: uraikanRupiah(b.qty) ?? 0, pax: uraikanRupiah(b.pax) ?? null, price: uraikanRupiah(b.price) ?? 0, is_compliment: b.is_compliment });
+    subtotalBaris({ day: uraikanJumlah(b.day) ?? 1, qty: uraikanJumlah(b.qty) ?? 0, pax: uraikanJumlah(b.pax) ?? null, price: uraikanRupiah(b.price) ?? 0, is_compliment: b.is_compliment });
   const angka = (s: string, bawaan: string) => (s.trim() ? s.trim() : bawaan);
 
   // Asal order & Partner Fee (rumus sama dengan isian di langkah 1).
@@ -4404,7 +4404,10 @@ function RekapSimpan({
   if (!tanggal.length) ingat.push([1, "Tanggal acara belum diisi"]);
   isi.forEach((b) => {
     const nama = b.item_name.trim() || `Baris ${nomorBaris(b)}`;
-    if (!b.is_compliment && !(uraikanRupiah(b.price)?.gt(0) ?? false)) ingat.push([2, `${nama}: harga masih Rp 0`, b.kunci]);
+    const harga = uraikanRupiah(b.price);
+    if (!b.is_compliment && !(harga?.gt(0) ?? false)) ingat.push([2, `${nama}: harga masih Rp 0`, b.kunci]);
+    // "85rb"/"1,5jt" yang terketik tanpa singkatannya terbaca Rp85 / Rp1 (audit 7 Des 2026) — ditanya, bukan ditebak.
+    else if (!b.is_compliment && harga?.gt(0) && harga.lt(1000)) ingat.push([2, `${nama}: harga Rp ${b.price.trim()} — terlalu kecil? Contoh: 85.000 atau 85rb`, b.kunci]);
     if (satuanBerupaAngka(b.unit)) ingat.push([2, `${nama}: Vol. berisi angka "${b.unit.trim()}" — maksudnya Qty?`, b.kunci]);
     const satu = (v: string) => !v.trim() || v.trim() === "1";
     if (b.package_id && satu(b.pax) && satu(b.qty)) ingat.push([2, `${nama}: Qty / Pax belum diisi`, b.kunci]);

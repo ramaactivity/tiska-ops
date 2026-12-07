@@ -11,7 +11,7 @@ import { IsianRupiah } from "@/components/isian-rupiah";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { KATEGORI_RAB, labelKategori } from "@/lib/biaya";
-import { rupiah } from "@/lib/uang";
+import { angkaJumlah, rupiah } from "@/lib/uang";
 
 import { selesaikanPr } from "../../uang-muka/actions";
 import { ajukanPr, batalkanPr, kembalikanPr, setujuiPr, simpanIsiPr } from "../actions";
@@ -37,7 +37,7 @@ type Baris = {
 const PILIHAN_KATEGORI = KATEGORI_RAB.map((k) => ({ nilai: k, label: labelKategori(k) }));
 
 // "1,5" (kebiasaan Indonesia) dan "1.5" sama-sama diterima.
-const keAngka = (t: string) => Number(t.replace(",", "."));
+const keAngka = (t: string) => (t.trim() === "" ? 0 : angkaJumlah(t));
 const tampil = (t: string) => t.replace(/\.?0+$/, "").replace(".", ",");
 
 function jalankan(mulai: (f: () => Promise<void>) => void, kerja: () => Promise<void>, sukses?: string) {

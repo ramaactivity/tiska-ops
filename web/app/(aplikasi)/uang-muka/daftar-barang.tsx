@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { IsianRupiah } from "@/components/isian-rupiah";
 import { nilaiBarisNota } from "@/lib/hitung/uang-muka";
-import { rupiah } from "@/lib/uang";
+import { angkaJumlah, rupiah } from "@/lib/uang";
 
 /* Daftar barang Jumlah × Harga = Total (pola Google Sheets tim) — dipakai nota
    belanja pasar (D-081) dan PO supplier (D-083). */
@@ -16,8 +16,8 @@ import { rupiah } from "@/lib/uang";
 export type Barang = { prItemId: string | null; idBahan: string | null; nama: string; qty: number; satuan: string };
 export type Baris = Omit<Barang, "qty"> & { kunci: string; qty: string; harga: string };
 
-// "1,5" (kebiasaan Indonesia) dan "1.5" sama-sama diterima.
-export const keAngka = (t: string) => (t.trim() === "" ? NaN : Number(t.replace(",", ".")));
+// "1,5", "1.5", dan "1.250" (ribuan) dibaca satu aturan untuk semua jumlah — lib/uang.ts `uraikanJumlah`.
+export const keAngka = angkaJumlah;
 const tampilQty = (n: number) => String(n).replace(".", ",");
 export const keBaris = (b: Barang): Baris => ({ ...b, kunci: crypto.randomUUID(), qty: tampilQty(b.qty), harga: "" });
 

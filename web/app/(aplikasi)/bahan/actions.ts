@@ -9,7 +9,7 @@ import { kodeBerikutnya } from "@/lib/kode-master";
 import { bolehLihatBiaya } from "@/lib/peran";
 import { prisma } from "@/lib/prisma";
 import { pastikanIzin } from "@/lib/rbac";
-import { uraikanRupiah } from "@/lib/uang";
+import { uraikanJumlah, uraikanRupiah } from "@/lib/uang";
 
 const teksOpsional = z.preprocess(
   (v) => (typeof v === "string" && v.trim() === "" ? null : v),
@@ -40,7 +40,7 @@ export type KeadaanForm = {
 /** Angka opsional bergaya Indonesia ("33,25", "1.000"); kosong = null, salah = undefined. */
 function angkaOpsional(v: FormDataEntryValue | null) {
   if (v === null || String(v).trim() === "") return null;
-  const a = uraikanRupiah(v);
+  const a = uraikanJumlah(v);
   return a && a.gt(0) ? a : undefined;
 }
 

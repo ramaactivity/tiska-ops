@@ -73,7 +73,8 @@ export const isiKwitansi = cache(async (idTeks: string): Promise<IsiKwitansi | n
     dari: p.customers.name,
     jumlah: jumlah.toFixed(0),
     terbilang: terbilang(jumlah.toFixed(0)),
-    untuk: p.notes?.trim() || (invoice.length ? `Pembayaran invoice ${invoice.join(", ")}` : "Pembayaran"),
+    // notes = catatan internal, TIDAK tercetak (audit 7 Des 2026); teks kwitansi punya kolomnya sendiri.
+    untuk: p.receipt_for?.trim() || (invoice.length ? `Pembayaran invoice ${invoice.join(", ")}` : "Pembayaran"),
     pph23: d(p.pph23_amount).toFixed(0),
     metode: [LABEL_METODE[p.payment_method] ?? p.payment_method, p.bank_cash].filter(Boolean).join(" · "),
     perlu_materai: jumlah.gt(bisnis.materai.batas),

@@ -12,7 +12,7 @@ import { IsianRupiah } from "@/components/isian-rupiah";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { nilaiBarisNota, totalNota } from "@/lib/hitung/uang-muka";
-import { rupiah } from "@/lib/uang";
+import { angkaJumlah, rupiah } from "@/lib/uang";
 
 import { FotoNota } from "../../uang-muka/foto-nota";
 import { batalkanPo, tandaiDipesan, terimaBarang } from "../actions";
@@ -93,7 +93,9 @@ export function FormTerima({ id, hariIni, baris }: { id: string; hariIni: string
   const [tanpaNota, setTanpaNota] = useState(false);
   const [alasan, setAlasan] = useState("");
   const [menunggu, mulai] = useTransition();
-  const angka = (t: string) => (t.trim() === "" ? 0 : Number(t.replace(",", ".")));
+  const angka = (t: string) => (t.trim() === "" ? 0 : angkaJumlah(t));
+  // Jumlah yang tidak terbaca ("abc", "1.2.3") dulu diam-diam terbuang dari total lalu ditolak server dengan pesan mentah.
+  const salah = isi.find((b) => !(angka(b.qty) >= 0));
   const total = totalNota(isi.map((b) => ({ qty: angka(b.qty), harga: angka(b.hargaTeks) })).filter((b) => b.qty > 0 && b.harga >= 0)).toNumber();
   const ganti = (i: number, x: Partial<(typeof isi)[number]>) => setIsi((s) => s.map((b, j) => (j === i ? { ...b, ...x } : b)));
 
@@ -147,9 +149,10 @@ export function FormTerima({ id, hariIni, baris }: { id: string; hariIni: string
         </div>
       </div>
       <div className="flex flex-wrap items-center justify-end gap-3">
+        {salah ? <span className="text-sm text-destructive">Jumlah {salah.nama} tidak terbaca — isi angka, mis. 2 atau 1,5.</span> : null}
         <span className="font-mono tabular-nums">Total diterima {rupiah(total)}</span>
         <Button
-          disabled={menunggu || total < 0}
+          disabled={menunggu || Boolean(salah) || !(total >= 0)}
           onClick={() =>
             mulai(async () => {
               try {

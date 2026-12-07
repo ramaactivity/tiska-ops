@@ -1,4 +1,4 @@
-import { uraikanRupiah } from "./uang";
+import { uraikanJumlah, uraikanRupiah } from "./uang";
 
 /* ==========================================================================
    SEWA ALAT DI FORM DOKUMEN (D-209, D-211)
@@ -50,8 +50,8 @@ export const bisaJadiAlat = (b: BarisDasar) =>
  * dikosongkan. Pajak ikut saklar PPN alat dokumen.
  */
 export function jadikanAlat<T extends BarisDasar>(b: T, ppn: boolean): T {
-  const qty = uraikanRupiah(b.qty);
-  const pax = uraikanRupiah(b.pax);
+  const qty = uraikanJumlah(b.qty);
+  const pax = uraikanJumlah(b.pax);
   const kali = pax && !pax.isZero() ? pax : null;
   const jumlah = qty === null ? "" : (kali ? qty.times(kali) : qty).toNumber().toLocaleString("id-ID");
   const isi = b.children.map((a) => a.item_name.trim()).filter(Boolean);

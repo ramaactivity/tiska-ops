@@ -11,9 +11,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 import { aturMinimum, catatKeluar, catatMutasiManual, hapusKeluar, masukkanBarisNota } from "./actions";
+import { angkaJumlah } from "@/lib/uang";
 
 // "1,5" (kebiasaan Indonesia) dan "1.5" sama-sama diterima.
-const keAngka = (t: string) => (t.trim() === "" ? NaN : Number(t.replace(",", ".")));
+const keAngka = angkaJumlah;
 const hariIni = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
 
 function jalankan(mulai: (f: () => Promise<void>) => void, kerja: () => Promise<void>, sukses: string) {

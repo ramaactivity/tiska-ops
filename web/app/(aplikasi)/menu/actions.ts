@@ -10,7 +10,7 @@ import { KATEGORI_MENU } from "@/lib/menu";
 import { bolehUbahResep } from "@/lib/peran";
 import { prisma } from "@/lib/prisma";
 import { pastikanIzin } from "@/lib/rbac";
-import { uraikanRupiah } from "@/lib/uang";
+import { uraikanJumlah } from "@/lib/uang";
 
 export type KeadaanMenu = { sukses?: boolean; pesan?: string; galat?: Record<string, string | undefined>; /** Nama mirip menu lain — form menampilkan centang "Ini memang menu berbeda". */ mirip?: boolean; /** Nama yang diketik, supaya tidak hilang saat form dikembalikan. */ nama?: string };
 
@@ -35,7 +35,7 @@ export async function simpanMenu(_s: KeadaanMenu, data: FormData): Promise<Keada
   if (!bolehUbahResep(sesi.peran)) return { pesan: "Hanya Kepala Dapur atau owner yang bisa mengubah menu." };
 
   const hasil = skema.safeParse(Object.fromEntries(data));
-  const faktor = uraikanRupiah(data.get("portion_factor"));
+  const faktor = uraikanJumlah(data.get("portion_factor"));
   if (!hasil.success || !faktor || faktor.lte(0)) {
     const bidang = hasil.success ? {} : z.flattenError(hasil.error).fieldErrors;
     return {

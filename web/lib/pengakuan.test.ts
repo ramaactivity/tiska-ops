@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { acaraSudahTerjadi, pengakuanDokumen, ringkasPengakuan } from "./pengakuan";
+import { acaraSudahTerjadi, pengakuanDokumen, rentangBulan, ringkasPengakuan } from "./pengakuan";
 
 /* ==========================================================================
    KAPAN PENJUALAN DIAKUI
@@ -166,5 +166,13 @@ describe("ringkasPengakuan", () => {
     const hasil = ringkasPengakuan([], HARI_INI);
     expect(hasil.diakui.toString()).toBe("0");
     expect(hasil.proyeksi.toString()).toBe("0");
+  });
+});
+
+describe("rentangBulan menurut WIB (audit 7 Des 2026)", () => {
+  it("tanggal 1 pukul 02.00 WIB sudah bulan baru walau UTC masih bulan lalu", () => {
+    const { awal, akhir } = rentangBulan(new Date("2026-11-30T19:00:00Z")); // 1 Des 02.00 WIB
+    expect(awal.toISOString()).toBe("2026-12-01T00:00:00.000Z");
+    expect(akhir.toISOString()).toBe("2027-01-01T00:00:00.000Z");
   });
 });

@@ -3,7 +3,7 @@
 import { type ComponentProps, useEffect, useRef, useState } from "react";
 
 import { Input } from "@/components/ui/input";
-import { ketikRupiah, tampilRupiah } from "@/lib/uang";
+import { ketikRupiah, singkatanRupiah, tampilRupiah } from "@/lib/uang";
 import { cn } from "@/lib/utils";
 
 type Props = Omit<ComponentProps<typeof Input>, "value" | "defaultValue" | "onChange" | "type" | "inputMode"> & {
@@ -17,7 +17,8 @@ type Props = Omit<ComponentProps<typeof Input>, "value" | "defaultValue" | "onCh
 
 /**
  * Isian rupiah seragam (Rama, 18 Nov 2026): "Rp" di depan, titik ribuan muncul sendiri saat mengetik, dan kursor
- * tetap di tempatnya walau angka di tengah diubah (isian lama melompatkan kursor ke ujung).
+ * tetap di tempatnya walau angka di tengah diubah (isian lama melompatkan kursor ke ujung). Singkatan chat "85rb",
+ * "85k", "2jt" langsung jadi angka utuh (`singkatanRupiah`).
  */
 export function IsianRupiah({ value, onChange, bolehMinus = false, className, ...props }: Props) {
   return (
@@ -39,7 +40,9 @@ export function IsianRupiah({ value, onChange, bolehMinus = false, className, ..
           const baru = ketikRupiah(el.value, bolehMinus);
           el.value = baru;
           let i = 0;
-          while (i < baru.length && n > 0) if (/[\d-]/.test(baru[i++])) n--;
+          // Singkatan chat ("85rb" → 85.000) menambah angka: kursor ke ujung, bukan setelah "85".
+          if (singkatanRupiah(el.value) !== null) i = baru.length;
+          else while (i < baru.length && n > 0) if (/[\d-]/.test(baru[i++])) n--;
           el.setSelectionRange(i, i);
           onChange(baru);
         }}

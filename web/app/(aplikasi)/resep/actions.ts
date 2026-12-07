@@ -9,7 +9,7 @@ import { bolehUbahResep } from "@/lib/peran";
 import { prisma } from "@/lib/prisma";
 import { pastikanIzin } from "@/lib/rbac";
 import { AWALAN_KODE_RESEP } from "@/lib/resep";
-import { uraikanRupiah } from "@/lib/uang";
+import { uraikanJumlah } from "@/lib/uang";
 
 export type KeadaanResep = { sukses?: boolean; pesan?: string; galat?: Record<string, string | undefined> };
 
@@ -30,7 +30,7 @@ export async function ubahResep(_s: KeadaanResep, data: FormData): Promise<Keada
   if (!bolehUbahResep(sesi.peran)) return { pesan: "Hanya Kepala Dapur atau owner yang bisa mengubah resep." };
 
   const hasil = skema.safeParse(Object.fromEntries(data));
-  const porsi = uraikanRupiah(data.get("portions_per_batch"));
+  const porsi = uraikanJumlah(data.get("portions_per_batch"));
   if (!hasil.success || !porsi || porsi.lte(0)) {
     const bidang = hasil.success ? {} : z.flattenError(hasil.error).fieldErrors;
     return {
@@ -90,7 +90,7 @@ export async function simpanBahanResep(_s: KeadaanResep, data: FormData): Promis
   const baris = [];
   for (const [i, b] of hasil.data.entries()) {
     if (!/^\d+$/.test(b.bahanId)) return { pesan: `Baris ${i + 1}: bahan belum dipilih.` };
-    const qty = uraikanRupiah(b.qty);
+    const qty = uraikanJumlah(b.qty);
     if (!qty || qty.lte(0)) return { pesan: `Baris ${i + 1}: isi takaran lebih dari 0, contoh: 250 atau 0,5.` };
     baris.push({ bahanId: BigInt(b.bahanId), qty });
   }

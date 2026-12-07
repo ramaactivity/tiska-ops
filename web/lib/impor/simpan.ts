@@ -13,7 +13,7 @@ import { penentuMenu } from "@/lib/menu-dapur";
 import { kodePelangganBerikutnya, kodeProdukBerikutnya } from "@/lib/nomor";
 import { aksesPenuh, bolehUbahPaket, bolehUbahResep, LABEL_PERAN, type Peran } from "@/lib/peran";
 import { prisma } from "@/lib/prisma";
-import { uraikanRupiah } from "@/lib/uang";
+import { uraikanJumlah, uraikanRupiah } from "@/lib/uang";
 
 import { type DefinisiImpor, PERAN_IMPOR_USER } from "./definisi";
 
@@ -42,7 +42,7 @@ const kosongNull = (s: string) => (s.trim() === "" ? null : s.trim());
 const pesanZod = (e: z.ZodError) => e.issues.map((x) => x.message).join(" ");
 const angka = (s: string, nama: string): number | null | string => {
   if (!s.trim()) return null;
-  const n = uraikanRupiah(s);
+  const n = uraikanJumlah(s);
   return n && n.gt(0) ? n.toNumber() : `${nama} harus angka lebih dari 0.`;
 };
 

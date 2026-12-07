@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { barisUntukDisimpan, siapkanDokumen } from "./dokumen";
+import { bacaJumlahTamu, barisUntukDisimpan, siapkanDokumen } from "./dokumen";
 
 /* ==========================================================================
    TANDA HUBUNG YANG DIKETIK BERARTI KOSONG
@@ -831,5 +831,18 @@ describe("sub-item: catatan & pax", () => {
       { labelTanggalAkhir: "Jatuh tempo" },
     );
     expect(hasil.ok).toBe(false);
+  });
+});
+
+describe("bacaJumlahTamu (audit 7 Des 2026)", () => {
+  it("menerima angka berikut kata/simbol, menanyakan dua angka", () => {
+    expect(bacaJumlahTamu("300")).toBe(300);
+    expect(bacaJumlahTamu("300 pax")).toBe(300);
+    expect(bacaJumlahTamu("±300")).toBe(300);
+    expect(bacaJumlahTamu("1.200 orang")).toBe(1200);
+    expect(bacaJumlahTamu("")).toBeNull();
+    expect(bacaJumlahTamu(null)).toBeNull();
+    expect(bacaJumlahTamu("300-350")).toBeUndefined();
+    expect(bacaJumlahTamu("banyak")).toBeUndefined();
   });
 });

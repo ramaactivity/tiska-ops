@@ -16,9 +16,10 @@ import { GRUP_CETAKAN, JENIS_CETAKAN } from "@/lib/hitung/cetakan";
 import { cn } from "@/lib/utils";
 
 import { simpanCetakan } from "./actions";
+import { angkaJumlah } from "@/lib/uang";
 
 /** "11,5" → 11.5; kosong → null; bukan angka → NaN (ditolak server dengan pesan jelas). */
-const angka = (s: string) => (s.trim() === "" ? null : Number(s.replace(/\./g, "").replace(",", ".")));
+const angka = (s: string) => (s.trim() === "" ? null : angkaJumlah(s));
 const cmKeMm = (s: string) => {
   const n = angka(s);
   return n == null || Number.isNaN(n) ? n : Math.round(n * 100) / 10;

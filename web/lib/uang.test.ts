@@ -22,6 +22,9 @@ import {
   subtotalBaris,
   tampilRupiah,
   uraikanRupiah,
+  uraikanJumlah,
+  angkaJumlah,
+  singkatanRupiah,
   type BarisItem,
 } from "./uang";
 
@@ -615,6 +618,45 @@ describe("Tampilan", () => {
     expect(uraikanRupiah("2.500,75")?.toString()).toBe("2500.75");
     expect(uraikanRupiah(" 45.000 ")?.toString()).toBe("45000");
     expect(uraikanRupiah(0)?.toString()).toBe("0");
+  });
+
+  it("membaca jumlah/takaran: koma desimal, titik ribuan hanya bila tiga angka (audit 7 Des 2026)", () => {
+    // Takaran "0.5" dulu tersimpan 5 lewat uraikanRupiah.
+    expect(uraikanJumlah("0.5")?.toString()).toBe("0.5");
+    expect(uraikanJumlah("0,5")?.toString()).toBe("0.5");
+    expect(uraikanJumlah("33.25")?.toString()).toBe("33.25");
+    expect(uraikanJumlah("0.125")?.toString()).toBe("0.125");
+    expect(uraikanJumlah("1.5")?.toString()).toBe("1.5");
+    // Tampilan id-ID yang dipakai form mengisi ulang angka lama harus terbaca sama.
+    expect(uraikanJumlah("1.250")?.toString()).toBe("1250");
+    expect(uraikanJumlah("12.500,5")?.toString()).toBe("12500.5");
+    expect(uraikanJumlah("1.000.000")?.toString()).toBe("1000000");
+    expect(uraikanJumlah(" 250 ")?.toString()).toBe("250");
+    expect(uraikanJumlah("1250,75")?.toString()).toBe("1250.75");
+    for (const n of [0.5, 1.25, 1250, 1250.5, 12500, 0.125, 33.25, 1_000_000]) {
+      expect(uraikanJumlah(n.toLocaleString("id-ID", { maximumFractionDigits: 6 }))?.toNumber()).toBe(n);
+    }
+    expect(uraikanJumlah("")).toBeNull();
+    expect(uraikanJumlah("1.2.3")).toBeNull();
+    expect(uraikanJumlah("abc")).toBeNull();
+    expect(angkaJumlah("1,5")).toBe(1.5);
+    expect(angkaJumlah("x")).toBeNaN();
+  });
+
+  it("mengenali singkatan rupiah gaya chat", () => {
+    expect(ketikRupiah("85r")).toBe("85.000");
+    expect(ketikRupiah("85rb")).toBe("85.000");
+    expect(ketikRupiah("85k")).toBe("85.000");
+    expect(ketikRupiah("Rp 85 ribu")).toBe("85.000");
+    expect(ketikRupiah("2j")).toBe("2.000.000");
+    expect(ketikRupiah("1,5jt")).toBe("1.500.000");
+    expect(ketikRupiah("1.500rb")).toBe("1.500.000");
+    expect(ketikRupiah("-50rb", true)).toBe("-50.000");
+    expect(ketikRupiah("-50rb")).toBe("50.000");
+    // Bukan singkatan → perilaku lama.
+    expect(ketikRupiah("85.000b")).toBe("85.000");
+    expect(ketikRupiah("1500000")).toBe("1.500.000");
+    expect(singkatanRupiah("85")).toBeNull();
   });
 
   it("menolak isian yang bukan angka alih-alih diam-diam menjadikannya nol", () => {

@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ALASAN_SELISIH, selisihOpname } from "@/lib/hitung/opname";
 
 import { ajukanOpname, finalkanOpname, hapusOpname, isiHitung, kembalikanOpname, tambahBarisOpname } from "../actions";
+import { angkaJumlah } from "@/lib/uang";
 
 type Baris = {
   id: string;
@@ -27,7 +28,7 @@ type Baris = {
   oleh: string | null;
 };
 
-const keAngka = (t: string) => (t.trim() === "" ? NaN : Number(t.replace(",", ".")));
+const keAngka = angkaJumlah;
 const tampil = (n: string | number) => Number(n).toLocaleString("id-ID", { maximumFractionDigits: 3 });
 const lewatkanRedirect = (e: unknown) => {
   if (e && typeof e === "object" && "digest" in e && String(e.digest).startsWith("NEXT_REDIRECT")) throw e;

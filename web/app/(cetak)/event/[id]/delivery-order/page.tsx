@@ -14,14 +14,17 @@ export const dynamic = "force-dynamic";
 /* ==========================================================================
    DELIVERY ORDER / SURAT JALAN (D-077) — dibawa driver per kloter, ditanda-
    tangani penerima. Isinya dari event (bukan invoice), jadi tidak ada harga.
-   ?kloter=<id> → barang kloter itu; tanpa kloter → semua barang tanggal pertama.
+   ?kloter=<id> → barang kloter itu; tanpa kloter → semua barang satu tanggal (?tanggal=YYYY-MM-DD, bawaan tanggal
+   pertama) — acara beberapa hari dapat satu DO per hari (audit 7 Des 2026).
    ========================================================================== */
 
 const NAMA = "Tiska Catering";
 const hariPanjang = (t: Date) => new Intl.DateTimeFormat("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(t);
+/** Kosong dicetak sebagai garis isian, bukan "-", supaya driver/kendaraan bisa ditulis tangan. */
+const ISIAN = "……………………………";
 const LABEL_PERAN: Record<string, string> = { captain: "Captain", driver: "Driver", steward: "Steward", delivery_lauk: "Delivery lauk", crew: "Crew", dw: "DW" };
 
-async function ambil(id: string, kloter: string | undefined) {
+async function ambil(id: string, kloter: string | undefined, tanggalDiminta?: string) {
   const sesi = await wajibIzin("event");
   if (!/^\d+$/.test(id)) return null;
   const e = await prisma.events.findFirst({
@@ -38,7 +41,8 @@ async function ambil(id: string, kloter: string | undefined) {
   });
   if (!e) return null;
   const k = kloter && /^\d+$/.test(kloter) ? e.event_kloters.find((x) => x.id.toString() === kloter) : undefined;
-  const tanggal = k?.date ?? e.first_date ?? e.event_items.find((i) => i.session_date)?.session_date ?? null;
+  const diminta = !k && tanggalDiminta && /^\d{4}-\d{2}-\d{2}$/.test(tanggalDiminta) ? new Date(`${tanggalDiminta}T00:00:00Z`) : null;
+  const tanggal = k?.date ?? diminta ?? e.first_date ?? e.event_items.find((i) => i.session_date)?.session_date ?? null;
   const iso = (t: Date | null) => t?.toISOString().slice(0, 10);
   const diTanggal = e.event_items.filter((i) => !tanggal || (iso(i.session_date) ?? iso(e.first_date)) === iso(tanggal));
   return { e, k, tanggal, barang: k ? barangKloter(diTanggal, k.depart_time) : diTanggal };
@@ -46,15 +50,15 @@ async function ambil(id: string, kloter: string | undefined) {
 
 export async function generateMetadata({ params, searchParams }: PageProps<"/event/[id]/delivery-order">): Promise<Metadata> {
   const { id } = await params;
-  const { kloter } = await searchParams;
-  const r = await ambil(id, typeof kloter === "string" ? kloter : undefined);
+  const { kloter, tanggal } = await searchParams;
+  const r = await ambil(id, typeof kloter === "string" ? kloter : undefined, typeof tanggal === "string" ? tanggal : undefined);
   return { title: { absolute: r ? `Delivery-Order-${namaBerkasCetak(nomorDo(r.e.quotations.quotation_number, r.k?.no))}` : "Delivery Order" } };
 }
 
 export default async function DeliveryOrder({ params, searchParams }: PageProps<"/event/[id]/delivery-order">) {
   const { id } = await params;
-  const { kloter } = await searchParams;
-  const r = await ambil(id, typeof kloter === "string" ? kloter : undefined);
+  const { kloter, tanggal: tanggalDiminta } = await searchParams;
+  const r = await ambil(id, typeof kloter === "string" ? kloter : undefined, typeof tanggalDiminta === "string" ? tanggalDiminta : undefined);
   if (!r) notFound();
   const { e, k, tanggal, barang } = r;
   const ambilSendiri = e.service_mode === "ambil";
@@ -85,9 +89,10 @@ export default async function DeliveryOrder({ params, searchParams }: PageProps<
           <Baris label={ambilSendiri ? "Diambil di" : "Alamat kirim"} nilai={ambilSendiri ? `${NAMA} (diambil customer)` : [e.venue, e.address].filter(Boolean).join(" — ") || e.customers.address || "-"} />
           {!ambilSendiri && e.maps_url ? <Baris label="Peta" nilai={e.maps_url} /> : null}
           <Baris label="Tanggal" nilai={tanggal ? hariPanjang(tanggal) : "-"} tebal samping={k ? `Kloter ${k.no}` : CARA_LAYANAN[e.service_mode as keyof typeof CARA_LAYANAN]} sampingLabel={k ? "Berangkat" : "Layanan"} />
-          <Baris label={ambilSendiri ? "Jam ambil" : "Jam berangkat"} nilai={jamKirim ? `${jamKirim} WIB` : "-"} tebal samping={kendaraan.join(", ") || "-"} sampingLabel="Kendaraan" />
+          {/* Tanpa kloter, jam yang diketahui hanya jam acara/sesi — dulu tercetak sebagai "Jam berangkat" (audit 7 Des 2026). */}
+          <Baris label={k ? "Jam berangkat" : ambilSendiri ? "Jam ambil" : "Jam acara"} nilai={jamKirim ? `${jamKirim} WIB` : ISIAN} tebal samping={kendaraan.join(", ") || ISIAN} sampingLabel="Kendaraan" />
           {k?.note ? <Baris label="Catatan kloter" nilai={k.note} /> : null}
-          <Baris label="Driver / tim" nilai={petugas.length ? petugas.map((a) => `${a.users?.name ?? a.person_name} (${LABEL_PERAN[a.role] ?? a.role})`).join(", ") : "-"} />
+          <Baris label="Driver / tim" nilai={petugas.length ? petugas.map((a) => `${a.users?.name ?? a.person_name} (${LABEL_PERAN[a.role] ?? a.role})`).join(", ") : ISIAN} />
         </tbody>
       </table>
 

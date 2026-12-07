@@ -607,11 +607,53 @@ export function uraikanRupiah(teks: unknown): Decimal | null {
 }
 
 /**
+ * Membaca JUMLAH / TAKARAN yang diketik (qty, day, pax, takaran resep, isi kemasan, jumlah nota/opname/PO/PR/stok).
+ *
+ * Beda dengan rupiah, jumlah sering berdesimal dan orang mengetiknya dengan koma ATAU titik: "0,5", "0.5", "1,25".
+ * Membuang semua titik seperti `uraikanRupiah` membuat takaran "0.5" tersimpan 5 (audit 7 Des 2026, docs/27).
+ * Aturannya satu, sama dengan tampilan id-ID yang dipakai form untuk mengisi ulang angka lama:
+ *   - koma selalu desimal ("1,5" · "1.250,5");
+ *   - titik = ribuan HANYA bila diikuti kelompok tiga angka dan tidak diawali nol ("1.250" = 1250, "12.000.000");
+ *   - titik lain = desimal ("0.5", "1.25", "33.25", "0.125"), karena pemisah ribuan selalu tiga angka.
+ * Bukan angka → null, supaya pemanggil menampilkan pesan, bukan menyimpan nol.
+ */
+export function uraikanJumlah(teks: unknown): Decimal | null {
+  if (teks === null || teks === undefined) return null;
+  const t = String(teks).trim().replace(/\s/g, "");
+  let normal: string;
+  if (/^-?\d+$/.test(t)) normal = t;
+  else if (/^-?(\d+|[1-9]\d{0,2}(\.\d{3})+),\d+$/.test(t)) normal = t.replace(/\./g, "").replace(",", ".");
+  else if (/^-?[1-9]\d{0,2}(\.\d{3})+$/.test(t)) normal = t.replace(/\./g, "");
+  else if (/^-?\d+\.\d+$/.test(t)) normal = t;
+  else return null;
+  return new Decimal(normal);
+}
+
+/** `uraikanJumlah` untuk hitungan di layar (number); kosong/bukan angka → NaN. */
+export const angkaJumlah = (teks: string): number => uraikanJumlah(teks)?.toNumber() ?? Number.NaN;
+
+/**
+ * Singkatan gaya chat → rupiah utuh: "85rb"/"85r"/"85k" → 85.000, "2jt"/"2j" → 2.000.000, "1,5jt" → 1.500.000.
+ * Cukup huruf pertama singkatannya (isian langsung merapikan ketikan, jadi "b" di "rb" tidak pernah sempat masuk).
+ * Bukan singkatan → null.
+ */
+export function singkatanRupiah(teks: string): string | null {
+  const m = /^(?:rp\.?)?(-?)(\d{1,3}(?:\.\d{3})*|\d+)(?:,(\d+))?(r|rb|ribu|k|j|jt|juta)$/i.exec(teks.replace(/\s/g, ""));
+  if (!m) return null;
+  const kali = /^[rk]/i.test(m[4]) ? 1_000 : 1_000_000;
+  const nilai = new Decimal(`${m[2].replace(/\./g, "")}.${m[3] ?? "0"}`).times(kali).toDecimalPlaces(0, Decimal.ROUND_HALF_UP);
+  return m[1] + nilai.toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
+
+/**
  * Teks yang diketik di isian rupiah → "1.500.000" (titik ribuan, rupiah bulat). Dipakai IsianRupiah saat
  * mengetik; hasilnya dibaca kembali oleh `uraikanRupiah`. Bagian setelah koma dibuang ("Rp 1.500.000,00" →
- * "1.500.000"); tanda minus hanya dipertahankan bila `bolehMinus` (potongan).
+ * "1.500.000"); tanda minus hanya dipertahankan bila `bolehMinus` (potongan). Singkatan chat ("85rb", "2jt")
+ * dikenali lewat `singkatanRupiah`.
  */
 export function ketikRupiah(teks: string, bolehMinus = false): string {
+  const singkat = singkatanRupiah(teks);
+  if (singkat !== null) return bolehMinus || !singkat.startsWith("-") ? singkat : singkat.slice(1);
   const bulat = teks.split(",")[0];
   const digit = bulat.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
   const minus = bolehMinus && bulat.replace(/rp|\s/gi, "").startsWith("-") ? "-" : "";

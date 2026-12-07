@@ -7,7 +7,7 @@ import { BATAS_CATATAN, BATAS_SYARAT } from "./batas";
 import { BAWAAN } from "./pengaturan-bisnis";
 import { rapikanSatuan } from "./saran-dokumen";
 import { rapikanTanggal } from "./tanggal";
-import { d, hitungTotalDokumen, uraikanRupiah } from "./uang";
+import { d, hitungTotalDokumen, uraikanJumlah, uraikanRupiah } from "./uang";
 
 /* ==========================================================================
    ISI DOKUMEN PENJUALAN
@@ -263,11 +263,17 @@ function kosongkanStrip(nilai: string | null | undefined): string | null {
   return bersih;
 }
 
-function angkaBulat(teks: unknown): number | null {
-  const nilai = uraikanRupiah(teks);
-  if (nilai === null) return null;
-  const bulat = nilai.toNumber();
-  return Number.isFinite(bulat) ? Math.trunc(bulat) : null;
+/**
+ * Jumlah tamu: "300", "300 pax", "±300", "1.200 orang" → angkanya; kosong → null. Dulu "300 pax" tersimpan kosong
+ * tanpa pesan (audit 7 Des 2026). Lebih dari satu angka ("300-350") → undefined: ditanyakan, bukan ditebak.
+ */
+export function bacaJumlahTamu(teks: unknown): number | null | undefined {
+  const t = String(teks ?? "").trim();
+  if (t === "") return null;
+  const angka = t.match(/\d[\d.]*/g) ?? [];
+  if (angka.length !== 1) return undefined;
+  const n = uraikanJumlah(angka[0].replace(/\.+$/, ""));
+  return n && n.isInteger() ? n.toNumber() : undefined;
 }
 
 /** Nama kolom dalam bahasa formulir, untuk kalimat galat. */
@@ -444,7 +450,7 @@ function siapkanDokumenInti(mentah: unknown, opsi: { labelTanggalAkhir: string }
   // baris ke berapa yang bermasalah.
   const items: BarisSiap[] = [];
   for (const [i, baris] of f.items.entries()) {
-    const qty = uraikanRupiah(baris.qty);
+    const qty = uraikanJumlah(baris.qty);
     const price = uraikanRupiah(baris.price);
 
     // Hari. Kosong berarti SATU — itu yang membuat seluruh dokumen yang
@@ -452,7 +458,7 @@ function siapkanDokumenInti(mentah: unknown, opsi: { labelTanggalAkhir: string }
     // Nol ditolak, bukan dianggap satu: baris berhari nol tidak menagih apa
     // pun, dan dokumennya tetap terlihat wajar.
     const teksHari = String(baris.day ?? "").trim();
-    const hari = teksHari === "" ? d(1) : uraikanRupiah(teksHari);
+    const hari = teksHari === "" ? d(1) : uraikanJumlah(teksHari);
 
     if (hari === null) {
       return gagalBaris(`Baris ${i + 1}: jumlah hari tidak terbaca. Isi angka saja, contoh: 3.`, "day", i);
@@ -507,7 +513,7 @@ function siapkanDokumenInti(mentah: unknown, opsi: { labelTanggalAkhir: string }
     }
 
     for (const [j, anak] of baris.children.entries()) {
-      const qtyAnak = uraikanRupiah(anak.qty ?? "");
+      const qtyAnak = uraikanJumlah(anak.qty ?? "");
       const hargaAnak = uraikanRupiah(anak.price ?? "");
 
       if ((anak.qty ?? "").trim() !== "" && (qtyAnak === null || qtyAnak.isNegative())) {
@@ -523,7 +529,7 @@ function siapkanDokumenInti(mentah: unknown, opsi: { labelTanggalAkhir: string }
       // membuka peluang keduanya menyimpang.
       const teksHariAnak = String(anak.day ?? "").trim();
       if (teksHariAnak !== "") {
-        const hariAnak = uraikanRupiah(teksHariAnak);
+        const hariAnak = uraikanJumlah(teksHariAnak);
         if (hariAnak === null) {
           return gagalBaris(`Baris ${i + 1} sub-item ${j + 1}: jumlah hari tidak terbaca.`, "day", i, j);
         }
@@ -549,8 +555,8 @@ function siapkanDokumenInti(mentah: unknown, opsi: { labelTanggalAkhir: string }
         item_name: a.item_name,
         unit: a.unit ?? null,
         // Kosong berarti mengikuti induknya.
-        dayD: uraikanRupiah(String(a.day ?? "").trim()) ?? hari,
-        qtyD: uraikanRupiah(a.qty ?? "") ?? d(0),
+        dayD: uraikanJumlah(String(a.day ?? "").trim()) ?? hari,
+        qtyD: uraikanJumlah(a.qty ?? "") ?? d(0),
         priceD: uraikanRupiah(a.price ?? "") ?? d(0),
         pax: bacaPax(a.pax),
         menu_id: a.menu_id ?? null,
@@ -593,6 +599,10 @@ function siapkanDokumenInti(mentah: unknown, opsi: { labelTanggalAkhir: string }
   // Tanggal kembar yang lolos akan menghitung jumlah hari lebih banyak
   // daripada yang benar-benar terjadi, dan angka itu ikut tercetak.
   const tanggalRapi = rapikanTanggal(tanggalAcara);
+
+  if (bacaJumlahTamu(f.guest_count) === undefined) {
+    return { ok: false, keadaan: { galat: { guest_count: "Isi satu angka saja, contoh: 300" } } };
+  }
 
   const teksDelivery = String(f.delivery_amount ?? "").trim();
   if (teksDelivery !== "" && uraikanRupiah(teksDelivery) === null) {
@@ -726,7 +736,7 @@ function siapkanDokumenInti(mentah: unknown, opsi: { labelTanggalAkhir: string }
       event_type: kosongkanStrip(f.event_type),
       event_category: f.event_category ?? null,
       event_time: kosongkanStrip(f.event_time),
-      guest_count: angkaBulat(f.guest_count),
+      guest_count: bacaJumlahTamu(f.guest_count) ?? null,
       fnb_planner: kosongkanStrip(f.fnb_planner),
       venue: kosongkanStrip(f.venue),
       order_type: f.order_type ?? null,
@@ -771,7 +781,7 @@ export function bacaPax(nilai: string | undefined): number | null {
   const teks = String(nilai ?? "").trim();
   if (teks === "") return null;
 
-  const angka = uraikanRupiah(teks);
+  const angka = uraikanJumlah(teks);
   if (angka === null || angka.isNegative() || !angka.isInteger()) return null;
 
   return angka.toNumber();

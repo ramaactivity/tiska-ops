@@ -242,12 +242,14 @@ export type BarisPengakuan = {
   acaraTerakhir: Date | null;
 };
 
-/** Awal bulan dan awal bulan depan dari satu saat. */
+/**
+ * Awal bulan dan awal bulan depan dari satu saat — bulan menurut WIB, bukan jam server (UTC di Vercel): tanggal 1
+ * pukul 00.00–06.59 WIB dulu masih terhitung bulan lalu, padahal judul Dashboard sudah bulan baru (audit 7 Des 2026).
+ * Batasnya tengah malam UTC, sama dengan kolom tanggal (@db.Date) yang dibandingkan.
+ */
 export function rentangBulan(sekarang: Date): { awal: Date; akhir: Date } {
-  return {
-    awal: new Date(sekarang.getFullYear(), sekarang.getMonth(), 1),
-    akhir: new Date(sekarang.getFullYear(), sekarang.getMonth() + 1, 1),
-  };
+  const [th, bl] = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(sekarang).split("-").map(Number);
+  return { awal: new Date(Date.UTC(th, bl - 1, 1)), akhir: new Date(Date.UTC(th, bl, 1)) };
 }
 
 /**
