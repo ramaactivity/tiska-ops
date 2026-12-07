@@ -210,8 +210,8 @@ catatan — tahun sebelum aplikasi dipakai **tidak** dianggap utuh, jadi sisa/pe
 (tinggal centang di profilnya).
 
 **Menunggu Mas Reza** (aplikasi sudah jalan dengan usulan bawaan): jatah Mbak Rakhma (sekarang 12; usulan sebanding 7), cuti bersama
-2026–2027 potong jatah atau tidak (sekarang "belum ditentukan" = libur tanpa memotong), siapa penyetuju (sekarang semua pemegang menu
-Cuti: admin & owner — bisa dipersempit di menu Izin), isi data diri tiap orang + cuti yang sudah terpakai 2026 (lewat Penyesuaian saldo).
+2026–2027 potong jatah atau tidak (sekarang "belum ditentukan" = libur tanpa memotong), siapa penyetuju (sekarang semua akun Admin & Owner.
+Hak akses diatur per peran dan admin selalu lolos, jadi "hanya Mas Reza" butuh perubahan kode: penyetuju khusus per orang), isi data diri tiap orang + cuti yang sudah terpakai 2026 (lewat Penyesuaian saldo).
 
 **Belum dibangun (tahap berikutnya)**: unduh rekap Excel, lampiran surat dokter, rekening otomatis di Honor & DW, catatan libur kitchen & captain.
 
