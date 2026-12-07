@@ -32,6 +32,7 @@ describe("periode cepat laporan", () => {
   });
   it("lintas bulan/tahun & hari Minggu", () => {
     expect(rentangPeriode("minggu-ini", "2026-11-01")).toEqual({ dari: "2026-10-26", sampai: "2026-11-01" });
+    expect(rentangPeriode("minggu-lalu", "2026-11-03")).toEqual({ dari: "2026-10-26", sampai: "2026-11-01" });
     expect(rentangPeriode("bulan-lalu", "2026-01-15")).toEqual({ dari: "2025-12-01", sampai: "2025-12-31" });
     expect(rentangPeriode("bulan-ini", "2028-02-10")).toEqual({ dari: "2028-02-01", sampai: "2028-02-29" });
   });

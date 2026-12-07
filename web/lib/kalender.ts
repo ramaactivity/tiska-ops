@@ -39,6 +39,7 @@ export function hariIniWib(): string {
 export const PERIODE_CEPAT = [
   { nilai: "hari-ini", label: "Hari ini" },
   { nilai: "minggu-ini", label: "Minggu ini" },
+  { nilai: "minggu-lalu", label: "Minggu lalu" },
   { nilai: "bulan-ini", label: "Bulan ini" },
   { nilai: "bulan-lalu", label: "Bulan lalu" },
   { nilai: "tahun-ini", label: "Tahun ini" },
@@ -58,6 +59,8 @@ export function rentangPeriode(periode: PeriodeCepat, hariIni = hariIniWib()): {
       return { dari: hariIni, sampai: hariIni };
     case "minggu-ini":
       return { dari: t(y, m, d - keSenin), sampai: t(y, m, d - keSenin + 6) };
+    case "minggu-lalu":
+      return { dari: t(y, m, d - keSenin - 7), sampai: t(y, m, d - keSenin - 1) };
     case "bulan-ini":
       return { dari: t(y, m, 1), sampai: t(y, m + 1, 0) };
     case "bulan-lalu":

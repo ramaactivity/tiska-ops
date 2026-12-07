@@ -7,6 +7,7 @@ import { bacaPengaturanBisnis } from "./pengaturan";
 import { tandaTanganDokumen } from "./penandatangan";
 import { prisma } from "./prisma";
 import { terbilang } from "./terbilang";
+import { jenisSetoran } from "./hitung/penagihan";
 import { d } from "./uang";
 
 export type IsiKwitansi = {
@@ -51,7 +52,20 @@ export const isiKwitansi = cache(async (idTeks: string): Promise<IsiKwitansi | n
       where: { id },
       include: {
         customers: { select: { name: true } },
-        payment_details: { orderBy: { id: "asc" }, include: { invoices: { select: { invoice_number: true, event_type: true, signatory_id: true } } } },
+        payment_details: {
+          orderBy: { id: "asc" },
+          include: {
+            invoices: {
+              select: {
+                invoice_number: true,
+                event_type: true,
+                signatory_id: true,
+                status: true,
+                payment_details: { select: { payment_id: true, payments: { select: { payment_date: true } } } },
+              },
+            },
+          },
+        },
       },
     }),
     prisma.company_settings.findUnique({ where: { id: BigInt(1) } }),
@@ -62,6 +76,15 @@ export const isiKwitansi = cache(async (idTeks: string): Promise<IsiKwitansi | n
   // Yang menutup invoice = uang masuk + PPh 23 yang dipotong customer.
   const jumlah = d(p.total_amount).plus(d(p.pph23_amount));
   const invoice = p.payment_details.map((x) => x.invoices.invoice_number + (x.invoices.event_type ? ` (${x.invoices.event_type})` : ""));
+  // DP / Pembayaran ke-n / Pelunasan (audit P11) — hanya bila semua invoice yang dibayar sejenis.
+  const jenisTiap = p.payment_details.map((x) =>
+    jenisSetoran(
+      x.invoices.payment_details.map((y) => ({ id: y.payment_id.toString(), tanggal: y.payments.payment_date.toISOString().slice(0, 10) })),
+      p.id.toString(),
+      x.invoices.status === "paid",
+    ),
+  );
+  const jenis = new Set(jenisTiap).size === 1 ? jenisTiap[0] : "Pembayaran";
   // Penandatangan yang dipilih di payment; payment lama (kosong) ikut penandatangan invoice-nya (D-129).
   const ttd = await tandaTanganDokumen({
     idPenandatangan: p.signatory_id ?? p.payment_details.find((x) => x.invoices.signatory_id)?.invoices.signatory_id ?? null,
@@ -76,7 +99,7 @@ export const isiKwitansi = cache(async (idTeks: string): Promise<IsiKwitansi | n
     jumlah: jumlah.toFixed(0),
     terbilang: terbilang(jumlah.toFixed(0)),
     // notes = catatan internal, TIDAK tercetak (audit 7 Des 2026); teks kwitansi punya kolomnya sendiri.
-    untuk: p.receipt_for?.trim() || (invoice.length ? `Pembayaran invoice ${invoice.join(", ")}` : "Pembayaran"),
+    untuk: p.receipt_for?.trim() || (invoice.length ? `${jenis} invoice ${invoice.join(", ")}` : "Pembayaran"),
     pph23: d(p.pph23_amount).toFixed(0),
     buktiPph23: p.pph23_bukti?.trim() || null,
     metode: [LABEL_METODE[p.payment_method] ?? p.payment_method, p.bank_cash].filter(Boolean).join(" · "),

@@ -48,6 +48,8 @@ export default async function HalamanPembayaran({ searchParams }: PageProps<"/pe
   const [dariT, sampaiT] = [tgl(dari), tgl(sampai)];
   const metodeT = typeof metode === "string" && metode in LABEL_METODE ? metode : "";
 
+  // Cari juga lewat nomor invoice & nominal (audit P10): "INV/TC/2611/011", "5.000.000", "Rp 5jt" tidak — angka utuh saja.
+  const nominal = /^(rp\.?\s*)?[\d.,\s]+$/i.test(kunci) ? Number(kunci.replace(/[^\d]/g, "")) : 0;
   const semua = await prisma.payments.findMany({
     where: kunci
       ? {
@@ -55,6 +57,8 @@ export default async function HalamanPembayaran({ searchParams }: PageProps<"/pe
             { payment_number: { contains: kunci, mode: "insensitive" } },
             { customers: { name: { contains: kunci, mode: "insensitive" } } },
             { bank_cash: { contains: kunci, mode: "insensitive" } },
+            { payment_details: { some: { invoices: { invoice_number: { contains: kunci, mode: "insensitive" } } } } },
+            ...(nominal >= 1000 ? [{ total_amount: nominal }, { payment_details: { some: { amount_applied: nominal } } }] : []),
           ],
         }
       : undefined,
@@ -144,7 +148,7 @@ export default async function HalamanPembayaran({ searchParams }: PageProps<"/pe
         <SaringPeriode />
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="w-full sm:max-w-sm">
-            <Pencarian placeholder="Cari nomor, customer, atau bank…" />
+            <Pencarian placeholder="Cari nomor payment/invoice, customer, nominal…" />
           </div>
           {/* Hanya bila ada lebih dari satu cara bayar di periode ini — "Semua 34 | Transfer 34" tidak membantu. */}
           {metodeT || caraAda.length > 1 ? (
@@ -204,7 +208,8 @@ export default async function HalamanPembayaran({ searchParams }: PageProps<"/pe
                         {p.payment_number}
                       </Link>
                       <span className="block text-xs text-muted-foreground">
-                        {p._count.payment_details} invoice
+                        {p.payment_details[0]?.invoices.invoice_number ?? "Tanpa invoice"}
+                        {p._count.payment_details > 1 ? ` +${p._count.payment_details - 1}` : ""}
                       </span>
                     </Td>
                     <Td className="max-w-0">

@@ -76,8 +76,35 @@ export function rapikanNomorHp(teks: string | null): string | null {
   return bagian
     .map((s) => {
       const a = angkaHp(s);
-      if (a.length < 9 || a.length > 14 || /[a-z]/i.test(s.replace(/^\+/, ""))) return s;
-      return [a.slice(0, 4), ...(a.slice(4).match(/.{1,4}/g) ?? [])].join("-");
+      // Nomor luar negeri (+44 …) dan yang bukan nomor Indonesia berawalan 0 dibiarkan apa adanya.
+      if (a.length < 9 || a.length > 14 || !a.startsWith("0") || /^\+(?!62)/.test(s) || /[a-z]/i.test(s.replace(/^\+/, ""))) return s;
+      // 4 angka awal, lalu sisa 6 → 3-3 (0816-703-880), 7 → 4-3, 8 → 4-4, lebih → 4-sisanya.
+      const sisa = a.slice(4);
+      const potong = sisa.length <= 6 ? 3 : 4;
+      return [a.slice(0, 4), sisa.slice(0, potong), sisa.slice(potong)].filter(Boolean).join("-");
     })
     .join(" / ");
+}
+
+/**
+ * Rekening perusahaan sebagai pilihan Bank/kas di payment (audit P3): "BCA (Bank Central Asia)" + "123-456-7890"
+ * → "BCA 1234567890" — ejaan yang paling banyak dipakai di data lama, supaya rekap per rekening tidak pecah.
+ */
+export function labelRekening(bank: string | null | undefined, nomor: string | null | undefined): string | null {
+  const angka = (nomor ?? "").replace(/\D/g, "");
+  if (!angka) return null;
+  const nama = (bank ?? "").replace(/\s*\(.*$/, "").trim();
+  return nama ? `${nama} ${angka}` : angka;
+}
+
+/**
+ * Jenis setoran untuk teks otomatis kwitansi (audit P11): DP, Pembayaran ke-n, Pelunasan — atau "Pembayaran" bila
+ * invoice lunas sekali bayar. `urutan` = semua payment invoice itu (tanggal "YYYY-MM-DD" + id).
+ */
+export function jenisSetoran(urutan: { id: string; tanggal: string }[], idIni: string, lunas: boolean): string {
+  const s = [...urutan].sort((a, b) => a.tanggal.localeCompare(b.tanggal) || Number(a.id) - Number(b.id));
+  const i = s.findIndex((x) => x.id === idIni);
+  if (i < 0) return "Pembayaran";
+  if (lunas && i === s.length - 1) return s.length === 1 ? "Pembayaran" : "Pelunasan";
+  return i === 0 ? "DP" : `Pembayaran ke-${i + 1}`;
 }

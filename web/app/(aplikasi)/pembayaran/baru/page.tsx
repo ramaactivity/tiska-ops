@@ -7,6 +7,7 @@ import { hariIni } from "@/lib/pilihan";
 import { prisma } from "@/lib/prisma";
 import { wajibIzin } from "@/lib/rbac";
 
+import { dataFormPembayaran } from "../data-form";
 import { FormPembayaran, type BarisTagihan } from "../form-pembayaran";
 
 export const metadata: Metadata = { title: "Catat payment" };
@@ -21,10 +22,7 @@ export default async function HalamanPembayaranBaru({
   const dariTagihan = typeof idTagihan === "string" && /^\d+$/.test(idTagihan) ? idTagihan : "";
   const dariPelanggan = typeof idPelanggan === "string" && /^\d+$/.test(idPelanggan) ? idPelanggan : "";
 
-  const pelanggan = await prisma.customers.findMany({
-    orderBy: { name: "asc" },
-    select: { id: true, name: true, customer_code: true, pic_name: true },
-  });
+  const { pelanggan, rekening } = await dataFormPembayaran();
 
   // Kalau datang dari halaman tagihan, pelanggannya langsung terpilih dan
   // tagihan itu langsung tercentang sejumlah sisanya.
@@ -81,12 +79,8 @@ export default async function HalamanPembayaranBaru({
       />
 
       <FormPembayaran
-        pelanggan={pelanggan.map((p) => ({
-          id: p.id.toString(),
-          nama: p.name,
-          kode: p.customer_code,
-          pic: p.pic_name,
-        }))}
+        pelanggan={pelanggan}
+        rekening={rekening}
         pelangganAwal={pelangganAwal}
         tagihanAwal={daftarTagihan}
         tandaiAwal={dariTagihan || undefined}

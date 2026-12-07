@@ -26,7 +26,10 @@ export function PilihCari({
   autoFocus = false,
   id,
   onTulisBaru,
+  saatKosong,
 }: {
+  /** Daftar yang ditawarkan sebelum mengetik (mis. customer yang masih berpiutang). */
+  saatKosong?: OpsiCari[];
   nilai?: OpsiCari;
   pilihan: OpsiCari[];
   onPilih: (p: OpsiCari) => void;
@@ -50,12 +53,12 @@ export function PilihCari({
     tutup.current = null;
   };
   const { cocok, saran } = useMemo(() => {
-    if (!teks.trim()) return { cocok: semuaSaatKosong ? pilihan : [], saran: false };
+    if (!teks.trim()) return { cocok: saatKosong ?? (semuaSaatKosong ? pilihan : []), saran: false };
     const hasil = saringMirip(teks, pilihan, (p) => [p.label, p.sub], 8);
     if (hasil.length) return { cocok: hasil, saran: false };
     const dekat = calonMirip(teks, pilihan, (p) => p.label, 0.34, 5).map((c) => c.x);
     return { cocok: dekat, saran: dekat.length > 0 };
-  }, [teks, pilihan, semuaSaatKosong]);
+  }, [teks, pilihan, semuaSaatKosong, saatKosong]);
   const baru = teks.trim();
   // Label customer berbentuk "Nama (KODE) · PIC" — nama yang sudah terdaftar tidak ditawarkan sebagai baru.
   const kecil = baru.toLowerCase();

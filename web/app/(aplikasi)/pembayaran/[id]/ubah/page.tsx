@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { wajibIzin } from "@/lib/rbac";
 
 import { tagihanBelumLunas } from "../../actions";
+import { dataFormPembayaran } from "../../data-form";
 import { FormPembayaran } from "../../form-pembayaran";
 
 export const metadata: Metadata = { title: "Ubah payment" };
@@ -20,7 +21,7 @@ export default async function HalamanUbahPembayaran({
 
   const { id } = await params;
 
-  const [pembayaran, pelanggan] = await Promise.all([
+  const [pembayaran, { pelanggan, rekening }] = await Promise.all([
     prisma.payments.findUnique({
       where: { id: BigInt(id) },
       select: {
@@ -40,10 +41,7 @@ export default async function HalamanUbahPembayaran({
         payment_details: { select: { invoice_id: true, amount_applied: true } },
       },
     }),
-    prisma.customers.findMany({
-      orderBy: { name: "asc" },
-      select: { id: true, name: true, customer_code: true, pic_name: true },
-    }),
+    dataFormPembayaran(),
   ]);
 
   if (!pembayaran) notFound();
@@ -71,12 +69,8 @@ export default async function HalamanUbahPembayaran({
 
       <FormPembayaran
         id={pembayaran.id.toString()}
-        pelanggan={pelanggan.map((p) => ({
-          id: p.id.toString(),
-          nama: p.name,
-          kode: p.customer_code,
-          pic: p.pic_name,
-        }))}
+        pelanggan={pelanggan}
+        rekening={rekening}
         pelangganAwal={pembayaran.customer_id.toString()}
         tagihanAwal={daftarTagihan}
         tanggalAwal={pembayaran.payment_date.toISOString().slice(0, 10)}

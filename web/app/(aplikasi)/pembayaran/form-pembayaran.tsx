@@ -12,6 +12,7 @@ import { IsianRupiah } from "@/components/isian-rupiah";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { labelTanggal } from "@/lib/kalender";
 import { labelPelanggan } from "@/lib/kontak";
 import { PilihCari } from "@/components/pilih-cari";
 import { PilihanChip } from "@/components/pilihan-chip";
@@ -26,6 +27,8 @@ export type PilihanPelanggan = {
   nama: string;
   kode: string;
   pic: string | null;
+  /** "2 invoice · sisa Rp…" untuk customer berpiutang (audit P9). */
+  sub?: string;
 };
 
 export type BarisTagihan = {
@@ -60,7 +63,10 @@ export function FormPembayaran({
   tanggalAwal,
   isiAwal,
   penandatangan,
+  rekening = [],
 }: {
+  /** Rekening perusahaan untuk pilihan Bank/kas (audit P3), mis. "BCA 1234567890". */
+  rekening?: string[];
   /** Penandatangan aktif untuk kwitansi (D-129). */
   penandatangan: { id: string; nama: string }[];
   /** Diisi saat MENGUBAH pembayaran yang sudah ada. */
@@ -103,7 +109,17 @@ export function FormPembayaran({
   const [pph23, setPph23] = useState(isiAwal?.pph23 ?? "");
   const [buktiPph, setBuktiPph] = useState(isiAwal?.buktiPph ?? "");
   const [metode, setMetode] = useState(isiAwal?.metode ?? "transfer");
-  const [bankCash, setBankCash] = useState(isiAwal?.bankCash ?? "");
+  const [bankCash, setBankCash] = useState(isiAwal?.bankCash ?? rekening[0] ?? "");
+  // Bank/kas dipilih, bukan diketik (audit P3): satu rekening dulu ditulis dua cara sehingga rekapnya pecah.
+  // "Lainnya" membuka kotak ketik untuk rekening/kas yang belum terdaftar.
+  const opsiBank = [...rekening, "Kas"];
+  const [bankLain, setBankLain] = useState(() => bankCash !== "" && !opsiBank.includes(bankCash));
+  function gantiMetode(m: string) {
+    setMetode(m);
+    if (bankLain) return;
+    if (m === "cash") setBankCash("Kas");
+    else if (bankCash === "Kas" || bankCash === "") setBankCash(m === "transfer" ? (rekening[0] ?? "") : "");
+  }
   const [catatan, setCatatan] = useState(isiAwal?.catatan ?? "");
   const [untuk, setUntuk] = useState(isiAwal?.untuk ?? "");
   const [buktiTransfer, setBuktiTransfer] = useState(isiAwal?.buktiTransfer ?? "");
@@ -147,7 +163,9 @@ export function FormPembayaran({
     return tagihanDitandai ? { [tagihanDitandai.id]: sisaDitandai } : {};
   });
 
-  const opsiPelanggan = useMemo(() => pelanggan.map((p) => ({ id: p.id, label: labelPelanggan(p) })), [pelanggan]);
+  const opsiPelanggan = useMemo(() => pelanggan.map((p) => ({ id: p.id, label: labelPelanggan(p), sub: p.sub })), [pelanggan]);
+  // Sebelum mengetik: yang masih berpiutang (maks. 8) — payment hampir selalu untuk mereka.
+  const opsiBerpiutang = useMemo(() => opsiPelanggan.filter((o) => o.sub).slice(0, 8), [opsiPelanggan]);
 
   function gantiPelanggan(idBaru: string) {
     setIdPelanggan(idBaru);
@@ -240,6 +258,7 @@ export function FormPembayaran({
               nilai={opsiPelanggan.find((o) => o.id === idPelanggan)}
               pilihan={opsiPelanggan}
               onPilih={(o) => gantiPelanggan(o.id)}
+              saatKosong={opsiBerpiutang}
               placeholder="Ketik nama atau kode customer…"
             />
           </Bidang>
@@ -251,16 +270,31 @@ export function FormPembayaran({
 
         <div className="grid gap-4 sm:grid-cols-3">
           <Bidang label="Cara bayar" nama="payment_method" wajib>
-            <PilihanChip pilihan={METODE} nilai={metode} onPilih={setMetode} label="Cara bayar" kecil />
+            <PilihanChip pilihan={METODE} nilai={metode} onPilih={gantiMetode} label="Cara bayar" kecil />
           </Bidang>
 
           <Bidang label="Bank / kas" nama="bank_cash">
-            <Input
-              id="bank_cash"
-              value={bankCash}
-              onChange={(e) => setBankCash(e.target.value)}
-              placeholder="BCA 123456789"
-            />
+            <div className="flex flex-col gap-2">
+              <PilihanChip
+                pilihan={[...opsiBank.map((b) => ({ nilai: b, label: b === "Kas" ? "Kas tunai" : b })), { nilai: "__lain", label: "Lainnya" }]}
+                nilai={bankLain ? "__lain" : bankCash}
+                onPilih={(v) => {
+                  setBankLain(v === "__lain");
+                  setBankCash(v === "__lain" ? "" : v);
+                }}
+                label="Bank / kas"
+                kecil
+              />
+              {bankLain ? (
+                <Input
+                  id="bank_cash"
+                  value={bankCash}
+                  onChange={(e) => setBankCash(e.target.value)}
+                  placeholder="Nama bank + nomor rekening"
+                  autoFocus={!isiAwal}
+                />
+              ) : null}
+            </div>
           </Bidang>
 
           <Bidang
@@ -421,7 +455,7 @@ export function FormPembayaran({
                         <td className="px-4 py-3">
                           <span className="nomor-dokumen">{t.nomor}</span>
                           <span className="block text-xs text-muted-foreground">
-                            jatuh tempo {t.jatuhTempo}
+                            jatuh tempo {labelTanggal(t.jatuhTempo)}
                             {t.status === "overdue" ? " · lewat tempo" : ""}
                           </span>
                         </td>
@@ -446,6 +480,11 @@ export function FormPembayaran({
           )}
         </div>
 
+      </section>
+
+      {/* Bagian sendiri (audit P11): isian kwitansi dulu menumpuk di bawah judul "Alokasi ke invoice". */}
+      <section className="flex flex-col gap-4">
+        <h2 className="eyebrow">Kwitansi</h2>
         {penandatangan.length ? (
           <div className="flex flex-col gap-2">
             <Label>Penandatangan kwitansi</Label>
@@ -463,7 +502,7 @@ export function FormPembayaran({
             value={untuk}
             onChange={(e) => setUntuk(e.target.value)}
             maxLength={200}
-            placeholder={`Kosongkan = otomatis "Pembayaran invoice ${nomorDibayar.join(", ") || "…"}"`}
+            placeholder={`Kosongkan = otomatis "DP / Pelunasan invoice ${nomorDibayar.join(", ") || "…"}"`}
           />
         </Bidang>
         <Bidang label="Catatan internal (tidak tercetak)" nama="notes">

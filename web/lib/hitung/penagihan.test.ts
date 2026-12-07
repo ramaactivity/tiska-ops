@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { angkaHp, kelompokTagih, nomorWa, pesanPengingat, rapikanNomorHp } from "./penagihan";
+import { angkaHp, jenisSetoran, kelompokTagih, labelRekening, nomorWa, pesanPengingat, rapikanNomorHp } from "./penagihan";
 
 const H = "2026-10-16";
 
@@ -35,6 +35,12 @@ describe("rapikan nomor HP customer", () => {
     expect(rapikanNomorHp("6281234567890")).toBe("0812-3456-7890");
     expect(rapikanNomorHp("81234567890")).toBe("0812-3456-7890");
     expect(rapikanNomorHp("0251.8312345")).toBe("0251-8312-345");
+    expect(rapikanNomorHp("0816-703-880")).toBe("0816-703-880");
+    expect(rapikanNomorHp("08111104975")).toBe("0811-1104-975");
+    expect(rapikanNomorHp("0896282980951")).toBe("0896-2829-80951");
+  });
+  it("nomor luar negeri tidak diubah", () => {
+    expect(rapikanNomorHp("+44 (0) 1865 954972")).toBe("+44 (0) 1865 954972");
   });
   it("menerima dua nomor sekaligus dan membiarkan yang bukan nomor", () => {
     expect(rapikanNomorHp("0812 3456 7890 / 0813-1111-2222")).toBe("0812-3456-7890 / 0813-1111-2222");
@@ -45,5 +51,31 @@ describe("rapikan nomor HP customer", () => {
   it("angkaHp menyamakan nomor untuk dicari & dicek kembar", () => {
     expect(angkaHp("+62 812-3456")).toBe("08123456");
     expect(angkaHp("0812-3456-7890")).toBe(angkaHp("62 812 3456 7890"));
+  });
+});
+
+describe("label rekening perusahaan", () => {
+  it("nama bank tanpa kurung + nomor tanpa tanda baca", () => {
+    expect(labelRekening("BCA (Bank Central Asia)", "123-456-7890")).toBe("BCA 1234567890");
+    expect(labelRekening(null, "1234567890")).toBe("1234567890");
+    expect(labelRekening("BCA", "")).toBeNull();
+  });
+});
+
+describe("jenis setoran di kwitansi", () => {
+  const u = [
+    { id: "9", tanggal: "2026-11-20" },
+    { id: "3", tanggal: "2026-11-01" },
+    { id: "5", tanggal: "2026-11-10" },
+  ];
+  it("DP, ke-n, pelunasan menurut urutan tanggal", () => {
+    expect(jenisSetoran(u, "3", true)).toBe("DP");
+    expect(jenisSetoran(u, "5", true)).toBe("Pembayaran ke-2");
+    expect(jenisSetoran(u, "9", true)).toBe("Pelunasan");
+    expect(jenisSetoran(u, "9", false)).toBe("Pembayaran ke-3");
+  });
+  it("sekali bayar lunas = Pembayaran; sekali bayar belum lunas = DP", () => {
+    expect(jenisSetoran([{ id: "1", tanggal: "2026-11-01" }], "1", true)).toBe("Pembayaran");
+    expect(jenisSetoran([{ id: "1", tanggal: "2026-11-01" }], "1", false)).toBe("DP");
   });
 });
