@@ -1,10 +1,12 @@
-# 26 — Cuti Karyawan (riset & rancangan, menunggu jawaban Mas Reza)
+# 26 — Cuti Karyawan Kantor (riset & rancangan, menunggu jawaban Mas Reza)
 
 Permintaan Mas Reza (7 Des 2026, lewat Rama): fitur untuk mengatur, mencatat, dan memantau cuti karyawan. Jatah 12 hari
 berkurang otomatis setiap kali cuti dipakai. Karyawan kantor, tim kitchen, dan tim captain dipisah.
 
-Status: **riset & rancangan, belum ada kode**. Aturan perusahaan di bagian 5 perlu dijawab Mas Reza dulu, karena
+Status: **riset & rancangan, belum ada kode**. Aturan perusahaan di bagian 6 perlu dijawab Mas Reza dulu, karena
 menentukan cara sistem menghitung.
+
+**Pembaruan 7 Des 2026 (Rama): fokus karyawan kantor dulu** — lihat bagian 4. Kitchen & captain belum ikut.
 
 ---
 
@@ -29,7 +31,9 @@ Perusahaan boleh memberi **lebih** dari aturan ini, tidak boleh kurang.
   diubah UU 6/2023 Cipta Kerja). Karyawan yang belum genap 12 bulan belum wajib diberi; banyak perusahaan tetap
   memberi jatah prorata (dihitung sebanding masa kerja) sebagai kebijakan.
 - Cara pelaksanaannya (periode, boleh dibawa ke tahun depan atau hangus, prosedur pengajuan) **diatur perusahaan**
-  lewat perjanjian kerja atau peraturan perusahaan. Karena itu bagian 5 perlu dijawab.
+  lewat perjanjian kerja atau peraturan perusahaan. Karena itu bagian 6 perlu dijawab.
+- Pekerja paruh waktu: undang-undang tidak membedakan, jadi besaran jatahnya (penuh atau sebanding hari kerja)
+  ditetapkan perusahaan.
 - **Cuti panjang** (dulu wajib setelah 6 tahun) sekarang tidak wajib, tergantung kebijakan perusahaan.
 - Karyawan berhenti/resign dengan sisa cuti yang belum diambil dan belum hangus: sisa itu **diganti uang**
   (uang penggantian hak, PP 35/2021).
@@ -57,8 +61,6 @@ Dari UU Ketenagakerjaan Pasal 93:
 - Cuti bersama 2027 (SKB 3 Menteri, ditandatangani 15 Sep 2026, 8 tanggal): 5 Feb, 9 Mar, 12 Mar, 15 Mar, 25 Mar,
   18 Mei, 19 Mei, 24 Des. Antarsumber berita ada sedikit perbedaan, jadi tanggalnya dicocokkan ke teks resmi SKB saat
   dimasukkan ke aplikasi.
-- Untuk catering, tanggal merah dan musim Lebaran justru sering ramai pesanan. Kemungkinan kantor libur sementara
-  kitchen dan captain tetap jalan. Ini salah satu alasan aturan tiap kelompok harus bisa berbeda.
 
 ## 3. Yang dipelajari dari aplikasi HR yang umum dipakai (Talenta, Gadjian)
 
@@ -70,88 +72,73 @@ Dari UU Ketenagakerjaan Pasal 93:
 
 Yang **tidak** kita tiru: absensi sidik jari/GPS, slip gaji, dan BPJS. Itu wilayah lain dan tidak diminta.
 
-## 4. Rancangan fitur
+## 4. Ruang lingkup: karyawan kantor dulu (keputusan Rama, 7 Des 2026)
 
-### 4a. Tiga kelompok karyawan, aturan masing-masing
+- **Kantor** masuk Senin–Jumat. Ada juga karyawan kantor yang masuknya hanya beberapa hari, misalnya **Mbak Rakhma
+  (Ariz Rakhma, freelance) masuk Senin–Rabu**. Jadi hari kerja diatur **per orang**: bawaannya Senin–Jumat, bisa diubah.
+- **Kitchen & captain belum ikut.** Libur mereka tidak menentu dan mengikuti orderan: saat sepi diliburkan beberapa
+  hari untuk istirahat, saat ramai bisa lebih dari seminggu masuk tanpa libur. Jatah cuti tetap 12 hari tidak cocok
+  dengan pola ini. Nanti, kalau dibutuhkan, yang lebih cocok untuk mereka adalah catatan "diliburkan / masuk di hari
+  libur" (saldo libur pengganti), dirancang terpisah.
+- Akun kantor yang ada sekarang: Mbak Rakhma, Rama, Mas Reza, Tya (cost), Pak Sur (gudang). Owner & direksi tidak ikut.
 
-| Kelompok | Isi (usulan, menunggu Mas Reza) | Kenapa dipisah |
-|---|---|---|
-| **Kantor** | admin, cost/finance, sales, bizdev, gudang | Jam kerja tetap, kemungkinan ikut cuti bersama |
-| **Kitchen** | kepala dapur, dapur | Libur bergilir, jumlah koki minimal tiap hari harus terjaga |
-| **Captain** | captain, field, driver | Ikut jadwal acara (sering akhir pekan & tanggal merah) |
+## 5. Rancangan fitur (kantor)
 
-Owner dan direksi tidak ikut. Tiap kelompok punya setelan sendiri: hari kerja/libur mingguan, ikut cuti bersama atau
-tidak, siapa yang menyetujui, dan maksimal berapa orang boleh cuti di hari yang sama.
-
-### 4b. Saldo cuti otomatis
-- Tiap karyawan punya kartu saldo: **Jatah 12 · Terpakai · Sisa**, plus tanggal mulai berhak dan kapan jatah diperbarui.
-- Saat cuti tahunan **disetujui**, sisa langsung berkurang. Yang dihitung hanya **hari kerja orang itu**: hari libur
-  mingguannya dan tanggal merah tidak ikut terpotong. Contoh: koki yang libur tiap Selasa mengajukan Senin–Rabu =
-  terpotong 2 hari, bukan 3.
+### 5a. Saldo cuti otomatis
+- Tiap karyawan kantor punya kartu: **Jatah · Terpakai · Sisa**, tanggal mulai berhak, dan kapan jatah diperbarui.
+- Saat cuti tahunan **disetujui**, sisa langsung berkurang. Yang dihitung hanya **hari kerja orang itu** dan bukan
+  tanggal merah. Contoh: Mbak Rakhma mengajukan Senin–Jumat = terpotong 3 hari (Senin–Rabu), bukan 5.
 - Cuti dibatalkan → saldo kembali. Setiap perubahan saldo tercatat (siapa, kapan, kenapa), termasuk koreksi manual
-  oleh Mas Reza.
-- Jenis lain (sakit, izin Pasal 93, melahirkan) tercatat tapi **tidak memotong** jatah. Izin tanpa keterangan
-  atau izin tidak dibayar dicatat terpisah supaya Finance tahu.
+  Mas Reza (mis. saldo awal).
+- Jenis lain (sakit, izin Pasal 93, melahirkan) tercatat tapi **tidak memotong** jatah. Izin tidak dibayar / tanpa
+  keterangan dicatat terpisah supaya Finance tahu.
+- Cuti setengah hari (kalau Mas Reza setuju): memotong 0,5.
 
-### 4c. Mencatat & mengajukan
-- **Tahap awal: Mas Reza/admin yang mencatat** atas nama karyawan (banyak tim dapur & lapangan belum biasa
-  mengisi aplikasi). Satu halaman: pilih orang → jenis → tanggal di kalender → sistem langsung menunjukkan
-  "terpotong X hari, sisa jadi Y" sebelum disimpan.
-- **Tahap berikutnya: karyawan mengajukan sendiri dari HP** dengan pola halaman tim (`08-TIM-PWA-LAYAR-DAPUR.md`):
-  tombol besar, pilih jenis lewat ikon, ketuk tanggal, tanpa mengetik panjang. Penyetuju dapat notifikasi HP, sekali
-  ketuk Setujui/Tolak, karyawan dikabari.
-- Lampiran surat dokter (foto) untuk sakit.
+### 5b. Mengajukan & menyetujui
+- Karyawan kantor sudah terbiasa memakai aplikasi, jadi **langsung mengajukan sendiri** (HP atau laptop): pilih jenis →
+  pilih tanggal di kalender → sebelum dikirim, sistem menunjukkan "terpotong X hari, sisa jadi Y".
+- Penyetuju dapat notifikasi HP, sekali ketuk **Setujui / Tolak** (bisa dengan catatan). Karyawan dikabari.
+- Mas Reza juga bisa mencatat atas nama karyawan (mis. sakit mendadak yang dikabari lewat WA).
+- Sakit: foto surat dokter bisa dilampirkan.
 
-### 4d. Kalender tim & peringatan bentrok
-- Kalender per kelompok: siapa cuti hari apa. Kartu Dashboard **"Hari ini tidak masuk"**.
-- Peringatan, **bukan larangan** (keputusan tetap di penyetuju):
-  - Captain/field/driver mengajukan cuti di tanggal ia sudah ditugaskan di kloter Event.
-  - Jumlah koki yang cuti di satu hari melewati batas, atau tanggalnya jatuh di persiapan acara besar.
-  - Tanggal yang ditandai Mas Reza sebagai "sebaiknya tidak cuti" (mis. H-7 Lebaran, puncak musim nikah).
-- Karyawan yang sedang cuti diberi tanda saat dipilih di penugasan Event atau pengiriman.
+### 5c. Kalender & peringatan
+- Kalender kantor: siapa cuti hari apa. Kartu Dashboard **"Hari ini tidak masuk"**.
+- Peringatan, **bukan larangan**: dua orang kantor cuti di hari yang sama, atau tanggal yang ditandai Mas Reza
+  "sebaiknya tidak cuti" (mis. H-7 Lebaran, akhir bulan tutup buku).
 
-### 4e. Pengingat & rekap
-- Notifikasi pagi ke Mas Reza: pengajuan yang menunggu, siapa cuti hari ini & besok.
-- Pengingat **sisa cuti akan hangus** (mis. sebulan sebelum periode berganti) ke karyawan dan Mas Reza.
-- Rekap per bulan per kelompok + unduhan Excel untuk keperluan gaji. Riwayat per karyawan.
-- Saat karyawan dinonaktifkan/resign: tampilkan sisa cuti yang wajib diganti uang.
+### 5d. Pengingat & rekap
+- Notifikasi ke penyetuju saat ada pengajuan; ringkasan pagi siapa cuti hari ini & besok.
+- Pengingat **sisa cuti akan hangus** sebulan sebelum periode berganti.
+- Riwayat per karyawan, rekap per bulan + unduhan Excel untuk gaji.
+- Karyawan dinonaktifkan/resign: tampilkan sisa cuti yang wajib diganti uang.
 
-### 4f. Siapa melihat apa
-- Karyawan: hanya saldo & riwayatnya sendiri.
-- Kepala dapur / captain: kalender timnya (siapa tidak masuk), **tanpa** alasan sakit atau surat dokter.
-- Mas Reza & owner: semuanya.
+### 5e. Siapa melihat apa
+- Karyawan: saldo & riwayatnya sendiri, plus kalender kantor (siapa tidak masuk, **tanpa** alasan).
+- Mas Reza & owner: semuanya, termasuk alasan dan surat dokter.
 
-### 4g. Usulan tambahan: libur pengganti
-Tim kitchen dan captain sering bekerja di tanggal merah atau hari liburnya karena ada acara. Usul: catat "kerja di
-hari libur" → jadi saldo **libur pengganti** terpisah dari jatah 12 hari, bisa diambil kemudian. Ini kebutuhan nyata
-di catering, tapi **tidak diminta**, jadi menunggu Mas Reza mau atau tidak.
+## 6. Pertanyaan untuk Mas Reza (dengan usulan bawaan)
 
-## 5. Pertanyaan untuk Mas Reza (menentukan cara hitung)
+Kalau Mas Reza setuju dengan usulannya, cukup jawab "ikut usulan". Semua angka ini nanti jadi setelan yang bisa diubah,
+bukan tertanam di aplikasi.
 
-1. **Pembagian kelompok**: driver dan gudang masuk kelompok mana? Ada yang lain di luar tabel 4a?
-2. **Hari kerja & libur mingguan** tiap kelompok: kantor Senin–Jumat atau Senin–Sabtu? Kitchen dan captain libur
-   bergilir? Kalau iya, tiap orang punya hari libur tetap atau berubah tiap minggu?
-3. **Periode jatah**: diperbarui tiap 1 Januari (semua sama) atau tiap tanggal masuk kerja masing-masing? Karyawan
-   yang belum genap 12 bulan: belum dapat, atau prorata?
-4. **Sisa cuti akhir periode**: hangus, dibawa ke periode berikutnya (maksimal berapa hari, sampai kapan), atau
-   diuangkan?
-5. **Cuti bersama**: kantor libur dan memotong jatah? Kitchen dan captain tetap bekerja?
-6. **Siapa menyetujui** tiap kelompok? Kitchen lewat Mbak Sarinah dulu baru Mas Reza? Tahap awal cukup Mas Reza/admin
-   yang mencatat, atau langsung karyawan mengajukan dari HP?
-7. **Aturan pengajuan**: minimal berapa hari sebelumnya? Maksimal berapa orang cuti bersamaan per kelompok? Tanggal
-   yang sebaiknya tidak cuti?
-8. **Sakit & bolos**: surat dokter wajib mulai hari ke berapa? Tidak masuk tanpa keterangan memotong jatah cuti atau
-   memotong gaji? Ada cuti setengah hari?
-9. **Data awal**: tanggal masuk kerja tiap karyawan, dan cuti yang sudah dipakai sepanjang 2026 (ada catatan di Excel
-   atau buku?).
-10. **Libur pengganti** (4g): mau dipakai?
+| # | Pertanyaan | Usulan bawaan |
+|---|---|---|
+| 1 | Siapa saja yang ikut? Pak Sur (gudang) termasuk kantor? Ada karyawan kantor yang belum punya akun? | Mbak Rakhma, Rama, Mas Reza, Tya, Pak Sur |
+| 2 | Mbak Rakhma (freelance, Senin–Rabu) dapat cuti? Jatah penuh 12 atau sebanding hari kerja? | Sebanding: 12 × 3/5 = **7 hari** (sama-sama ±2,5 minggu libur dengan karyawan penuh) |
+| 3 | Jatah diperbarui tiap 1 Januari atau tiap tanggal masuk kerja? Karyawan yang belum genap 12 bulan? | 1 Januari. Belum genap 12 bulan belum dapat; setelah genap, dapat jatah sebanding sisa bulan tahun itu |
+| 4 | Sisa cuti akhir tahun: hangus, dibawa, atau diuangkan? | Dibawa maksimal 3 hari, habis 31 Maret |
+| 5 | Cuti bersama: kantor libur dan memotong jatah? **2027 ada 8 tanggal; kalau semua diliburkan & memotong, jatah tinggal 4.** | Ditentukan per tanggal oleh Mas Reza (libur-potong jatah / libur-tidak potong / tetap masuk) |
+| 6 | Siapa menyetujui? Cuti Mas Reza sendiri disetujui siapa? | Mas Reza untuk semua; cuti Mas Reza disetujui owner |
+| 7 | Minimal mengajukan berapa hari sebelumnya? | 3 hari kerja (sakit & duka dikecualikan), hanya peringatan |
+| 8 | Surat dokter wajib mulai hari ke berapa? Tidak masuk tanpa keterangan memotong jatah atau gaji? Ada cuti setengah hari? | Surat dokter mulai hari ke-2; tanpa keterangan dicatat "tidak dibayar" (keputusan potong gaji di Finance); setengah hari boleh |
+| 9 | Tanggal masuk kerja tiap orang & cuti yang sudah dipakai 2026? | Mas Reza isi sekali di halaman Cuti |
 
-## 6. Urutan pengerjaan setelah dijawab
+## 7. Urutan pengerjaan
 
-1. **Tahap 1, bisa langsung dicoba Mas Reza**: data karyawan (kelompok, tanggal masuk, hari libur, saldo awal),
-   catat cuti, saldo terpotong otomatis, kalender tim, riwayat, kartu Dashboard.
-2. **Tahap 2**: pengajuan dari HP + persetujuan + notifikasi, peringatan bentrok dengan Event & jadwal dapur.
-3. **Tahap 3**: cuti bersama otomatis, pengingat sisa hangus, rekap & Excel, libur pengganti (kalau disetujui).
+1. **Tahap 1, bisa langsung dicoba**: setelan (jatah, periode, sisa dibawa), data karyawan kantor (tanggal masuk, hari
+   kerja, saldo awal), ajukan → setujui → saldo terpotong otomatis, kalender, riwayat, notifikasi, kartu Dashboard.
+2. **Tahap 2**: tanggal merah & cuti bersama per tanggal, pengingat sisa hangus, rekap & Excel.
+3. **Nanti, kalau dibutuhkan**: catatan libur kitchen & captain (diliburkan / masuk di hari libur), dirancang terpisah.
 
 ## Sumber
 - Cuti tahunan: [Hukumonline — kapan pekerja bisa menikmati hak cuti tahunan](https://www.hukumonline.com/klinik/a/kapan-pekerja-bisa-menikmati-hak-cuti-tahunan--lt4f1e22e54ef9d/),
