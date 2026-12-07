@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { DokumenCetak } from "@/components/dokumen-cetak";
+import { TandaTerkirim } from "@/components/tanda-terkirim";
+import { hariWib, labelTanggal } from "@/lib/kalender";
 import { isiDokumenTagihan } from "@/lib/isi-dokumen";
 import { prisma } from "@/lib/prisma";
 import { hanyaMiliknya, wajibIzin } from "@/lib/rbac";
@@ -30,6 +32,18 @@ export default async function CetakTagihan({ params }: PageProps<"/tagihan/[id]/
   // kertas dan berkasnya tidak pernah berbeda isi. Lihat lib/isi-dokumen.ts.
   const isi = await isiDokumenTagihan(id, hanyaMiliknya(sesi));
   if (!isi) notFound();
+  const t = await prisma.invoices.findUniqueOrThrow({ where: { id: BigInt(id) }, select: { sent_at: true, revision: true, status: true } });
 
-  return <DokumenCetak isi={isi} />;
+  return (
+    <>
+      <DokumenCetak isi={isi} />
+      <TandaTerkirim
+        jenis="invoice"
+        id={id}
+        terkirim={t.sent_at ? `Ditandai terkirim ${labelTanggal(hariWib(t.sent_at))}` : null}
+        bisaDitandai={t.status !== "cancelled"}
+        revisiBerikut={`Revisi ${t.revision + 1}`}
+      />
+    </>
+  );
 }

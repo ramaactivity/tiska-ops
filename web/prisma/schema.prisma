@@ -214,6 +214,8 @@ model invoices {
   signatory_id                       BigInt?
   revision                           Int                   @default(0)
   revised_at                         DateTime?             @db.Timestamp(0)
+  /// Ditandai terkirim ke customer dari panel cetak (D-255); mengubah invoice terkirim = revisi.
+  sent_at                            DateTime?             @db.Timestamp(0)
   po_reference                       String?               @db.VarChar(255)
   service_charge_minimum             Decimal?              @db.Decimal(15, 2)
   /// Layanan nominal tetap + keterangan tercetak (D-215); terisi → persen & minimum diabaikan.

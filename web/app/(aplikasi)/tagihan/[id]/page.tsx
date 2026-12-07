@@ -1,3 +1,5 @@
+import { hariIniWib, hariWib, labelTanggal } from "@/lib/kalender";
+import { riwayatPenagihan } from "@/lib/laporan-piutang";
 import { JENIS_ACARA, type JenisAcara } from "@/lib/hitung/acara";
 import { TeksSyarat } from "@/components/teks-syarat";
 import { ISTILAH, JENIS_PESANAN, type JenisPesanan, labelLayanan, labelLokasi, labelPajak, labelPpn } from "@/lib/istilah";
@@ -12,6 +14,8 @@ import { notFound } from "next/navigation";
 
 import { ToastTersimpan } from "@/components/toast-tersimpan";
 import { TautkanQuotation } from "./tautkan-quotation";
+import { TombolPengingat } from "./tombol-pengingat";
+
 import { Halaman, Pil, Td, Th } from "@/components/halaman";
 import { BarisIsiPaket } from "@/components/isi-paket";
 import { StatusTagihan } from "@/components/lencana-status";
@@ -36,6 +40,8 @@ import { KotakInvoiceLama } from "../../ikut-menu-pesta/loyalti/kotak-invoice-la
 import { KotakRekanan } from "../../rekanan/kotak-rekanan";
 
 export const metadata: Metadata = { title: "Detail invoice" };
+const JENIS_TAGIH: Record<string, string> = { wa: "Pengingat WA", telepon: "Ditelepon", janji_bayar: "Janji bayar", catatan: "Catatan" };
+
 export const dynamic = "force-dynamic";
 
 export default async function HalamanDetailTagihan({ params, searchParams }: PageProps<"/tagihan/[id]">) {
@@ -137,6 +143,15 @@ export default async function HalamanDetailTagihan({ params, searchParams }: Pag
         </>
       ),
     });
+  if (t.sent_at && t.status !== "cancelled")
+    kabar.push({
+      nada: "netral",
+      isi: (
+        <>
+          Ditandai <b className="text-foreground">terkirim ke customer {labelTanggal(hariWib(t.sent_at))}</b>. Mengubah isinya sekarang menjadi Revisi {t.revision + 1} (nomor tetap) — kirim ulang sesudahnya.
+        </>
+      ),
+    });
   if (Number(t.paid_amount) > 0 && t.status !== "cancelled")
     kabar.push({
       nada: "netral",
@@ -175,6 +190,50 @@ export default async function HalamanDetailTagihan({ params, searchParams }: Pag
         nomor: q.quotation_number,
         acara: [q.event_type, q.event_date ? format(q.event_date, "EEEE, d MMM yyyy", { locale: localeId }) : null].filter(Boolean).join(" · ") || "—",
       }));
+
+  // Pengingat bayar dari sini (audit I2): semua invoice belum lunas customer ini, termasuk DP/pelunasan sebelum acara
+  // yang tidak masuk Kartu Piutang. Mencatatnya butuh izin Kartu piutang.
+  const panelTagih =
+    belumLunas && sisa.gt(0) && bolehBuka(sesi.peran, "laporan-piutang", izin)
+      ? await (async () => {
+          const hariIni = hariIniWib();
+          const [inv, riwayat] = await Promise.all([
+            prisma.invoices.findMany({
+              where: { customer_id: t.customer_id, status: { in: ["unpaid", "partial", "overdue"] }, ...hanyaMiliknya(sesi) },
+              orderBy: { due_date: "asc" },
+              select: { id: true, invoice_number: true, due_date: true, grand_total: true, paid_amount: true },
+            }),
+            riwayatPenagihan(t.customer_id.toString()),
+          ]);
+          const baris = inv.map((x) => {
+            const tempo = x.due_date.toISOString().slice(0, 10);
+            return {
+              id: x.id.toString(),
+              nomor: x.invoice_number,
+              tempo,
+              sisa: x.grand_total.minus(x.paid_amount).toFixed(0),
+              terlambat: Math.max(0, Math.round((Date.parse(hariIni) - Date.parse(tempo)) / 86_400_000)),
+            };
+          });
+          return {
+            id: t.customer_id.toString(),
+            nama: t.customers.name,
+            kode: t.customers.customer_code,
+            pic: t.customers.pic_name,
+            hp: t.contact_phone || t.customers.phone,
+            sisa: baris.reduce((s, b) => s + Number(b.sisa), 0).toFixed(0),
+            terlambatNilai: baris.filter((b) => b.terlambat > 0).reduce((s, b) => s + Number(b.sisa), 0).toFixed(0),
+            // Invoice ini dulu, lalu yang paling lama terlambat.
+            invoice: [...baris].sort((a, b) => Number(b.id === t.id.toString()) - Number(a.id === t.id.toString()) || b.terlambat - a.terlambat),
+            riwayat: riwayat.map((r) => ({
+              id: r.id.toString(),
+              teks: `${JENIS_TAGIH[r.kind] ?? r.kind}${r.users?.name ? ` oleh ${r.users.name.split(" ")[0]}` : ""}`,
+              kapan: format(r.created_at, "d MMM, HH.mm", { locale: localeId }),
+            })),
+            bolehCatatBayar: bolehKelolaUang,
+          };
+        })()
+      : null;
 
   return (
     <Halaman>
@@ -263,6 +322,7 @@ export default async function HalamanDetailTagihan({ params, searchParams }: Pag
               Biaya &amp; margin
             </Button>
           ) : null}
+          {panelTagih ? <TombolPengingat d={panelTagih} /> : null}
           {bolehKelolaUang && belumLunas ? (
             <Button size="sm" render={<Link href={`/pembayaran/baru?tagihan=${t.id}`} />}>
               <Wallet className="size-4" />

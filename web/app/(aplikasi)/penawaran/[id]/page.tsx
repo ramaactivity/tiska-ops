@@ -11,6 +11,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { ToastTersimpan } from "@/components/toast-tersimpan";
+import { SalinTeks } from "@/components/salin-teks";
+import { bandingkanVersi, ringkasanPerubahan, type SalinanPenawaran } from "@/lib/revisi";
+import { salinanPenawaran } from "@/lib/revisi-penawaran";
 import { Halaman, Pil, Td, Th } from "@/components/halaman";
 import { BarisIsiPaket } from "@/components/isi-paket";
 import { SaringStatus } from "@/components/saring-status";
@@ -181,6 +184,47 @@ export default async function HalamanDetailPenawaran({
   const masihBisaDikirim = p.status === "draft" || p.status === "sent";
   if (!bolehLihatMargin && masihBisaDikirim && p.owner_approval === "perlu")
     kabar.push({ nada: "perhatian", isi: <>Harga di bawah batas untung. <b>Tunggu persetujuan owner</b> sebelum dikirim ke customer.</> });
+  // Revisi kelihatan (audit Q6): apa yang berubah dari versi yang dipegang customer, siap disalin ke WA.
+  if (p.revision > 0) {
+    const lama = await prisma.quotation_versions.findFirst({
+      where: { quotation_id: p.id },
+      orderBy: { revision: "desc" },
+      select: { quotation_number: true, snapshot: true },
+    });
+    if (lama) {
+      const baris = ringkasanPerubahan(bandingkanVersi(lama.snapshot as unknown as SalinanPenawaran, await salinanPenawaran(prisma, p.id)));
+      kabar.push({
+        nada: "netral",
+        isi: (
+          <>
+            <span className="font-medium text-foreground">Berubah dari {lama.quotation_number}</span>
+            {baris.length ? (
+              <>
+                <ul className="mt-1.5 flex flex-col gap-0.5 text-sm">
+                  {baris.slice(0, 6).map((b) => (
+                    <li key={b}>{b}</li>
+                  ))}
+                  {baris.length > 6 ? <li>…dan {baris.length - 6} perubahan lain</li> : null}
+                </ul>
+                <span className="mt-2 flex flex-wrap items-center gap-2">
+                  <SalinTeks
+                    label="Salin ringkasan"
+                    pesan="Ringkasan perubahan tersalin — tempel di chat customer."
+                    teks={`Perubahan ${p.quotation_number} dari ${lama.quotation_number}:\n${baris.join("\n")}`}
+                  />
+                  <Link href={`/penawaran/${p.id}/riwayat`} className="text-sm font-medium text-primary underline-offset-4 hover:underline">
+                    Lihat riwayat
+                  </Link>
+                </span>
+              </>
+            ) : (
+              <>: tidak ada perubahan isi atau angka.</>
+            )}
+          </>
+        ),
+      });
+    }
+  }
   // Sales dulu tidak pernah tahu kapan boleh kirim sesudah owner menyetujui (audit Q4).
   if (!bolehLihatMargin && masihBisaDikirim && p.owner_approval === "disetujui")
     kabar.push({ nada: "baik", isi: <><b>Harga disetujui owner</b> — boleh dikirim ke customer.</> });

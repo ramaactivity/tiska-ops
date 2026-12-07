@@ -71,6 +71,8 @@ import { sambungCatatan, tampakCatatan, teksCatatan } from "@/lib/catatan-dapur"
 import { judulHariBerikutnya } from "@/lib/hari-berikutnya";
 import { BAWAAN_PPN_ALAT, bisaJadiAlat, centangPajakAlat, jadikanAlat, tampakAlat } from "@/lib/sewa-alat";
 import { partnerFee, usulanPembulatan } from "@/lib/hitung/quotation";
+import { pilihanJatuhTempo } from "@/lib/hitung/termin";
+import { PilihanChip } from "@/components/pilihan-chip";
 import { daftarkanMenuDariDokumen, kategoriMenuDariDokumen } from "@/app/(aplikasi)/menu/actions";
 import { daftarkanAlatDariDokumen } from "@/app/(aplikasi)/peralatan/actions";
 import { namaIsiBersih, peringkatIsi, posisiSisipIsi } from "@/lib/hitung/urutan-isi";
@@ -301,6 +303,7 @@ export function FormDokumen({
   istilah,
   medanTambahan,
   pakaiReferensiPo = false,
+  hariPelunasan,
   syaratCadangan,
   referensiPoContoh,
   quotationTerbuka = [],
@@ -332,6 +335,8 @@ export function FormDokumen({
    * istilahnya berubah, dan kolomnya memang hanya ada di tabel invoices.
    */
   pakaiReferensiPo?: boolean;
+  /** Invoice: termin pelunasan H-n acara — pilihan cepat & peringatan jatuh tempo (audit I1). */
+  hariPelunasan?: number;
   /** Invoice dari quotation: S&K quotation dipakai; tombol ini kembali ke S&K invoice standar (D-252). */
   syaratCadangan?: { label: string; teks: string };
   referensiPoContoh?: string;
@@ -1580,6 +1585,20 @@ export function FormDokumen({
               bisaHapus={false}
               aria-invalid={Boolean(keadaan.galat?.tanggal_akhir)}
             />
+            {hariPelunasan !== undefined && f.tanggal ? (
+              <div className="mt-2 flex flex-col gap-1.5">
+                <PilihanChip
+                  pilihan={pilihanJatuhTempo(f.tanggal, tanggalAcaraIsi[0], hariPelunasan)}
+                  nilai={f.tanggal_akhir}
+                  onPilih={(t) => ubah("tanggal_akhir", t)}
+                  label="Pilihan cepat jatuh tempo"
+                  kecil
+                />
+                {tanggalAcaraIsi[0] && f.tanggal_akhir > tanggalAcaraIsi[0] ? (
+                  <p className="text-xs text-perhatian">Jatuh tempo sesudah tanggal acara — biasanya pelunasan H-{hariPelunasan} acara.</p>
+                ) : null}
+              </div>
+            ) : null}
           </Bidang>
         </div>
       </BagianForm>

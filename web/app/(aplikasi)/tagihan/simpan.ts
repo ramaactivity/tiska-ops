@@ -68,7 +68,7 @@ export async function simpanTagihan(
         // nomor dokumennya, dan nomor bisa diganti sendiri sebelum dikirim.
         const ada = await tx.invoices.findFirst({
           where: { id: BigInt(f.id), ...hanyaMiliknya(sesi) },
-          select: { status: true, paid_amount: true, due_date: true, revision: true },
+          select: { status: true, paid_amount: true, due_date: true, revision: true, sent_at: true },
         });
         if (!ada) throw new Error("Invoice tidak ditemukan.");
         if (ada.status === "cancelled") {
@@ -102,11 +102,12 @@ export async function simpanTagihan(
           );
         }
 
-        // Penanda revisi hanya naik ketika memang SUDAH ADA PAYMENT, yang
-        // berarti dokumennya sudah beredar dan uangnya sudah bergerak.
-        // Membetulkan invoice yang belum dibayar bukan revisi — tidak ada
-        // siapa pun di luar sana yang memegang versi lamanya.
-        const direvisi = sudahDibayar.gt(0);
+        // Penanda revisi naik ketika dokumennya SUDAH BEREDAR: sudah ditandai
+        // terkirim ke customer (D-255) atau sudah ada payment. Membetulkan
+        // invoice yang belum dikirim bukan revisi — tidak ada siapa pun di
+        // luar sana yang memegang versi lamanya. Nomor tetap (D-252); versi
+        // revisi harus dikirim ulang, jadi tanda terkirimnya dikosongkan.
+        const direvisi = sudahDibayar.gt(0) || Boolean(ada.sent_at);
 
         await tx.invoices.update({
           where: { id: BigInt(f.id) },
@@ -115,7 +116,7 @@ export async function simpanTagihan(
             po_reference: referensiPo,
             invoice_date: new Date(f.tanggal),
             due_date: new Date(f.tanggal_akhir),
-            ...(direvisi ? { revision: ada.revision + 1, revised_at: new Date() } : {}),
+            ...(direvisi ? { revision: ada.revision + 1, revised_at: new Date(), sent_at: null } : {}),
           },
         });
         await tx.invoice_items.deleteMany({ where: { invoice_id: BigInt(f.id) } });

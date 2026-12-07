@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bandingkanVersi, type SalinanPenawaran } from "./revisi";
+import { bandingkanVersi, ringkasanPerubahan, type SalinanPenawaran } from "./revisi";
 
 const dasar: SalinanPenawaran = {
   nomor: "QUO/TC/2610/001",
@@ -44,5 +44,12 @@ describe("perbandingan versi quotation", () => {
   it("tidak ada perubahan → kosong; baris dihapus terdeteksi", () => {
     expect(bandingkanVersi(dasar, dasar)).toEqual({ angka: [], baris: [] });
     expect(bandingkanVersi(dasar, { ...dasar, baris: [] }).baris).toEqual([{ jenis: "hapus", nama: "[BS-15] Ikan Dori" }]);
+  });
+});
+
+describe("ringkasan perubahan untuk WA", () => {
+  it("angka dulu, lalu baris", () => {
+    const h = bandingkanVersi(dasar, { ...dasar, total: "2200000", baris: [] });
+    expect(ringkasanPerubahan(h)).toEqual(["Total: Rp 2.134.000 → Rp 2.200.000", "- [BS-15] Ikan Dori (dihapus)"]);
   });
 });

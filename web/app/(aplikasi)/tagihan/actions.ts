@@ -136,3 +136,17 @@ export async function tautkanQuotation(idTagihan: string, idQuotation: string): 
   revalidatePath(`/penawaran/${idQuotation}`);
   revalidatePath("/penawaran");
 }
+
+/**
+ * Tandai invoice sudah dikirim ke customer (D-255) — dari panel cetak. Sesudahnya, mengubah invoice ini menjadi
+ * revisi (nomor tetap, pil "Revisi n") supaya customer tidak memegang dua PDF bernomor sama dengan isi berbeda.
+ */
+export async function tandaiInvoiceTerkirim(idTagihan: string): Promise<void> {
+  const sesi = await pastikanIzin("tagihan");
+  if (!/^\d+$/.test(idTagihan)) throw new Error("Nomor tidak valid.");
+  const r = await prisma.invoices.updateMany({
+    where: { id: BigInt(idTagihan), ...hanyaMiliknya(sesi), sent_at: null },
+    data: { sent_at: new Date() },
+  });
+  if (r.count) revalidatePath(`/tagihan/${idTagihan}`);
+}

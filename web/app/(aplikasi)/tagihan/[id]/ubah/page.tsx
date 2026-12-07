@@ -53,7 +53,12 @@ export default async function HalamanUbahTagihan({ params }: PageProps<"/tagihan
       <KepalaHalaman
         ikon={ReceiptText}
         judul={`Ubah ${tagihan.invoice_number}`}
-        keterangan="Nomor invoice tidak berubah setelah disimpan ulang."
+        keterangan={
+          // Sudah beredar (D-255): menyimpan = revisi, nomor tetap.
+          tagihan.sent_at || Number(tagihan.paid_amount) > 0
+            ? `Invoice ini sudah ${tagihan.sent_at ? "dikirim ke customer" : "dibayar sebagian"} — menyimpan perubahan menjadi Revisi ${tagihan.revision + 1} (nomor tetap). Kirim ulang sesudahnya.`
+            : "Nomor invoice tidak berubah setelah disimpan ulang."
+        }
         aksi={<SlotAksiDokumen />}
       />
 
@@ -64,6 +69,7 @@ export default async function HalamanUbahTagihan({ params }: PageProps<"/tagihan
         hargaJual={hargaJual}
         alat={alat}
         pakaiReferensiPo
+        hariPelunasan={bisnis.termin.pelunasan_hari_sebelum_acara}
         aksi={simpanTagihan}
         istilah={ISTILAH_TAGIHAN}
         pelanggan={pelanggan}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { BAWAAN } from "../pengaturan-bisnis";
-import { jadwalTermin } from "./termin";
+import { jadwalTermin, jatuhTempoBawaan, pilihanJatuhTempo } from "./termin";
 
 const acara = new Date("2026-12-20T00:00:00Z");
 const ringkas = (r: ReturnType<typeof jadwalTermin>) => r.map((x) => [x.label, x.nominal.toFixed(0), x.jatuhTempo?.toISOString().slice(0, 10) ?? null, x.status]);
@@ -24,5 +24,19 @@ describe("jadwal termin (D-016)", () => {
 
   it("pesanan kecil (box 2,9 jt) → booking fee = seluruh nilai, tanpa DP/pelunasan", () => {
     expect(ringkas(jadwalTermin({ total: 2_975_000, dibayar: 0, tanggalAcara: null, aturan: BAWAAN.termin }))).toEqual([["Booking fee", "2975000", null, "menunggu"]]);
+  });
+});
+
+describe("jatuh tempo invoice dari termin (audit I1)", () => {
+  it("acara jauh → H-14 acara; acara dekat → hari ini; tanpa/lewat acara → +14 hari", () => {
+    expect(jatuhTempoBawaan("2026-12-07", "2027-02-05", 14)).toBe("2027-01-22");
+    expect(jatuhTempoBawaan("2026-12-07", "2026-12-12", 14)).toBe("2026-12-07");
+    expect(jatuhTempoBawaan("2026-12-07", null, 14)).toBe("2026-12-21");
+    expect(jatuhTempoBawaan("2026-12-07", "2026-12-01", 14)).toBe("2026-12-21");
+  });
+  it("pilihan cepat tanpa tanggal kembar", () => {
+    expect(pilihanJatuhTempo("2026-12-07", "2027-02-05", 14).map((x) => x.label)).toEqual(["H-14 acara", "14 hari", "30 hari"]);
+    expect(pilihanJatuhTempo("2026-12-07", "2027-01-04", 14).map((x) => x.label)).toEqual(["H-14 acara", "30 hari"]);
+    expect(pilihanJatuhTempo("2026-12-07", null, 14).map((x) => x.label)).toEqual(["14 hari", "30 hari"]);
   });
 });

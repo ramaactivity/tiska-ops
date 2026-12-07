@@ -53,3 +53,31 @@ export function jadwalTermin(m: {
       return { label, nominal, jatuhTempo, status };
     });
 }
+
+/** "YYYY-MM-DD" digeser n hari (UTC, tanpa geser zona). */
+function geser(t: string, hari: number): string {
+  const x = new Date(`${t}T00:00:00Z`);
+  x.setUTCDate(x.getUTCDate() + hari);
+  return x.toISOString().slice(0, 10);
+}
+
+/**
+ * Jatuh tempo bawaan invoice (audit I1): tanggal pelunasan termin (acara − n hari), tidak sebelum tanggal invoice.
+ * Acara sudah lewat / tanpa tanggal acara → tanggal invoice + 14 hari seperti dulu.
+ */
+export function jatuhTempoBawaan(tanggalInvoice: string, acaraPertama: string | null | undefined, hariPelunasan: number): string {
+  if (!acaraPertama || acaraPertama < tanggalInvoice) return geser(tanggalInvoice, 14);
+  const pelunasan = geser(acaraPertama, -hariPelunasan);
+  return pelunasan < tanggalInvoice ? tanggalInvoice : pelunasan;
+}
+
+/** Pilihan cepat jatuh tempo di builder invoice: H-n acara (bila ada), +14 hari, +30 hari dari tanggal invoice. */
+export function pilihanJatuhTempo(tanggalInvoice: string, acaraPertama: string | null | undefined, hariPelunasan: number): { nilai: string; label: string }[] {
+  const daftar = [
+    ...(acaraPertama && acaraPertama >= tanggalInvoice ? [{ nilai: jatuhTempoBawaan(tanggalInvoice, acaraPertama, hariPelunasan), label: `H-${hariPelunasan} acara` }] : []),
+    { nilai: geser(tanggalInvoice, 14), label: "14 hari" },
+    { nilai: geser(tanggalInvoice, 30), label: "30 hari" },
+  ];
+  // Tanggal kembar (mis. H-14 acara jatuh sama dengan +14 hari) cukup sekali.
+  return daftar.filter((x, i) => daftar.findIndex((y) => y.nilai === x.nilai) === i);
+}

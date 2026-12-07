@@ -100,3 +100,14 @@ export function bandingkanVersi(lama: SalinanPenawaran, baru: SalinanPenawaran):
 
   return { angka, baris };
 }
+
+/**
+ * Baris ringkas perubahan (audit Q6) — dipakai kartu Status quotation dan teks "Salin ringkasan" untuk WA. Angka
+ * (Total, tamu, tanggal) lebih dulu: itu yang paling ditanyakan customer, dan kartu memotong daftar panjang.
+ */
+export function ringkasanPerubahan(h: HasilBanding): string[] {
+  return [
+    ...h.angka.map((a) => `${a.label}: ${a.lama} → ${a.baru}`),
+    ...h.baris.map((b) => (b.jenis === "tambah" ? `+ ${b.nama} (baris baru)` : b.jenis === "hapus" ? `- ${b.nama} (dihapus)` : `• ${b.nama}: ${b.rincian.join("; ")}`)),
+  ];
+}

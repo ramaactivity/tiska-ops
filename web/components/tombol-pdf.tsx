@@ -4,6 +4,7 @@ import { FileDown, LoaderCircle } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { EVENT_DIBAGIKAN } from "@/components/panel-cetak";
 import { Button } from "@/components/ui/button";
 
 /**
@@ -69,6 +70,7 @@ export function TombolPdf() {
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 30_000);
       toast.success(`${nama} tersimpan di folder Unduhan.`);
+      window.dispatchEvent(new Event(EVENT_DIBAGIKAN));
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "PDF gagal dibuat. Coba lagi, atau pakai Cetak → Save as PDF.");
     } finally {

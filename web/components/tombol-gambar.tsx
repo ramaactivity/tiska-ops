@@ -6,6 +6,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { KirimWa } from "@/components/kirim-wa";
+import { EVENT_DIBAGIKAN } from "@/components/panel-cetak";
 import { buatPdf } from "@/components/tombol-pdf";
 import { Button } from "@/components/ui/button";
 
@@ -45,6 +46,8 @@ export function TombolGambar() {
           siapkan={async () => {
             if (pdfKlien) {
               const { berkas, nama } = await buatPdf();
+              // Panel "Tandai terkirim" (components/tanda-terkirim) menawarkan satu ketukan.
+              window.dispatchEvent(new Event(EVENT_DIBAGIKAN));
               return new File([berkas], nama, { type: "application/pdf" });
             }
             const { data, nama } = await gambarLembar("jpg");

@@ -65,25 +65,25 @@ export default async function HalamanRiwayatPenawaran({ params }: PageProps<"/pe
         keterangan={p.revision > 0 ? `${p.revision} kali direvisi setelah dikirim ke customer.` : "Belum pernah direvisi."}
       />
 
+      {/* Terbaru di atas (audit Q6): tiap versi menyebut apa yang berubah dari versi sebelumnya. */}
       <ol className="flex flex-col gap-4">
-        {versi.map((v, i) => {
-          const sesudah = versi[i + 1];
-          const banding = sesudah ? bandingkanVersi(v.salinan, sesudah.salinan) : null;
+        {versi.map((v, i) => ({ v, sebelum: versi[i - 1], terbaru: i === versi.length - 1 })).reverse().map(({ v, sebelum, terbaru }) => {
+          const banding = sebelum ? bandingkanVersi(sebelum.salinan, v.salinan) : null;
           return (
             <li key={v.kunci} className="kartu p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="nomor-dokumen text-sm font-semibold">{v.nomor}</span>
-                  {sesudah ? null : <Pil nada="baik">Versi sekarang</Pil>}
+                  {terbaru ? <Pil nada="baik">Versi sekarang</Pil> : null}
                 </div>
                 <span className="text-sm font-medium tabular-nums">{rupiah(v.salinan.total)}</span>
               </div>
-              {v.diganti ? (
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Diganti {waktu.format(v.diganti)}
-                  {v.oleh ? ` oleh ${v.oleh}` : ""} → {sesudah?.nomor}
-                </p>
-              ) : null}
+              {/* Versi ini lahir saat salinan versi sebelumnya dibuat. */}
+              <p className="mt-1 text-xs text-muted-foreground">
+                {sebelum?.diganti
+                  ? `Berubah dari ${sebelum.nomor} · ${waktu.format(sebelum.diganti)}${sebelum.oleh ? ` oleh ${sebelum.oleh}` : ""}`
+                  : "Versi pertama"}
+              </p>
               {banding ? (
                 banding.angka.length + banding.baris.length === 0 ? (
                   <p className="mt-3 text-sm text-muted-foreground">Tidak ada perubahan isi atau angka.</p>

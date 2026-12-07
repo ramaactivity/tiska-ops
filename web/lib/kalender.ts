@@ -32,7 +32,12 @@ export function labelTanggal(t: string): string {
 }
 
 export function hariIniWib(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
+  return hariWib(new Date());
+}
+
+/** Tanggal "YYYY-MM-DD" menurut WIB dari sebuah waktu (mis. kolom timestamp yang disimpan UTC). */
+export function hariWib(waktu: Date): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(waktu);
 }
 
 /** Pilihan cepat periode laporan (Rama, 18 Nov 2026). Rentang penuh: minggu Senin–Minggu, bulan tanggal 1–akhir. */

@@ -200,7 +200,7 @@ export default async function HalamanTagihan({ searchParams }: PageProps<"/tagih
           nilai={jumlahSisa(terlambat)}
           keterangan={terlambat.length ? `${terlambat.length} invoice perlu ditagih` : "Tidak ada yang terlambat"}
           nada={terlambat.length ? "perhatian" : "netral"}
-          href={terlambat.length ? "/laporan/piutang" : undefined}
+          href={terlambat.length ? "/tagihan?status=overdue&urut=tempo" : undefined}
         />
         <KartuAngka label="Dibayar sebagian" nilai={jumlahSisa(per("partial"))} keterangan={`${per("partial").length} invoice · sisa`} />
         <KartuAngka label="Lunas" nilai={rupiah(per("paid").reduce((j, t) => j.plus(d(t.grand_total)), d(0)))} keterangan={`${per("paid").length} invoice`} nada="info" />

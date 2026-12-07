@@ -16,6 +16,9 @@ import { createPortal } from "react-dom";
 
 export const ID_SLOT = "panel-cetak-dokumen";
 
+/** Dipancarkan "Unduh PDF" & "Kirim PDF ke WA" — tanda dokumen klien kemungkinan besar sampai ke customer (D-255). */
+export const EVENT_DIBAGIKAN = "dokumen-klien-dibagikan";
+
 const diam = () => () => {};
 
 export function SlotPanelCetak({ children }: { children: React.ReactNode }) {

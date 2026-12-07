@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { FormDokumen, SlotAksiDokumen, type IsiAwal } from "@/components/form-dokumen";
 import { pakaiLagi, tanggalKosong } from "@/lib/bentuk-form";
 import { Halaman, KepalaHalaman } from "@/components/halaman";
+import { jatuhTempoBawaan } from "@/lib/hitung/termin";
 import { bacaPengaturanBisnis } from "@/lib/pengaturan";
 import { kopPratinjau } from "@/lib/isi-dokumen";
 import { pilihanAlat, pilihanMenu, pilihanPaket, riwayatHargaBaris } from "@/lib/pilihan-builder";
@@ -119,6 +120,7 @@ export default async function HalamanTagihanBaru({ searchParams }: PageProps<"/t
     if (p.invoices[0]) redirect(`/tagihan/${p.invoices[0].id}?sudah_ada=1`);
 
     asal = { nomor: p.quotation_number };
+    const acaraQuo = tanggalAcaraUntukFormulir(p.quotation_event_dates, p.event_date, p.event_days);
 
     isiAwal = {
       ...kosong,
@@ -127,11 +129,9 @@ export default async function HalamanTagihanBaru({ searchParams }: PageProps<"/t
       contact_phone: p.contact_phone ?? "",
       contact_cc_name: p.contact_cc_name ?? "",
       contact_cc_phone: p.contact_cc_phone ?? "",
-      event_dates: tanggalAcaraUntukFormulir(
-        p.quotation_event_dates,
-        p.event_date,
-        p.event_days,
-      ).map((s) => tanggalKosong(s)),
+      event_dates: acaraQuo.map((s) => tanggalKosong(s)),
+      // Jatuh tempo mengikuti termin pelunasan (H-n acara), bukan selalu +14 hari (audit I1).
+      tanggal_akhir: jatuhTempoBawaan(kosong.tanggal, [...acaraQuo].sort()[0], bisnis.termin.pelunasan_hari_sebelum_acara),
       event_type: p.event_type ?? "",
       event_category: p.event_category ?? "",
       event_time: p.event_time ?? "",
@@ -231,6 +231,7 @@ export default async function HalamanTagihanBaru({ searchParams }: PageProps<"/t
         hargaJual={hargaJual}
         alat={alat}
         pakaiReferensiPo
+        hariPelunasan={bisnis.termin.pelunasan_hari_sebelum_acara}
         referensiPoContoh={asal ? `Mis. nomor PO customer (quotation: ${asal.nomor})` : undefined}
         quotationTerbuka={asal || salinan ? [] : await quotationSiapInvoice(sesi)}
         syaratCadangan={asal && pengaturan?.payment_terms_default ? { label: "Pakai S&K invoice standar", teks: pengaturan.payment_terms_default } : undefined}
