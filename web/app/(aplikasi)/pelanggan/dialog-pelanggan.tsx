@@ -19,6 +19,7 @@ import { type OpsiCari, PilihCari } from "@/components/pilih-cari";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { angkaHp } from "@/lib/hitung/penagihan";
 import { customerMirip, JENIS_KLIEN, type JenisKlien, tebakJenisKlien } from "@/lib/hitung/rekanan";
 import { cn } from "@/lib/utils";
 
@@ -58,7 +59,7 @@ export function DialogPelanggan({
 }: {
   pelanggan?: Pelanggan;
   /** Customer aktif lain — peringatan nama kembar saat menambah customer baru (D-201). */
-  pembanding?: { id: string; nama: string; kode: string }[];
+  pembanding?: { id: string; nama: string; kode: string; hp?: string | null }[];
   /** Rekanan aktif untuk "Dibawa oleh rekanan" (D-132). */
   opsiRekanan: OpsiCari[];
   /** Diisi kalau dialog dibuka dari menu aksi baris, bukan dari tombolnya sendiri. */
@@ -74,6 +75,21 @@ export function DialogPelanggan({
   const [rekanan, setRekanan] = useState<OpsiCari | null>(pelanggan?.rekanan ?? null);
   const kembar = pelanggan ? [] : customerMirip(nama, pembanding);
   const [npwp, setNpwp] = useState(pelanggan?.npwp ?? "");
+  // Isian dikendalikan: React 19 mengosongkan isian tak terkendali setiap aksi
+  // form selesai — termasuk saat ditolak, sehingga ketikan hilang (audit C3).
+  const [pic, setPic] = useState(pelanggan?.pic_name ?? "");
+  const [telepon, setTelepon] = useState(pelanggan?.phone ?? "");
+  const [email, setEmail] = useState(pelanggan?.email ?? "");
+  const [alamat, setAlamat] = useState(pelanggan?.address ?? "");
+  const [uji, setUji] = useState(pelanggan?.is_test ?? false);
+  // Nomor yang sama sudah dipakai customer lain → kemungkinan customer kembar (audit C2).
+  const nomorKembar = (() => {
+    const milikku = telepon.split(/[/,;]|\batau\b/i).map(angkaHp).filter((a) => a.length >= 9);
+    if (!milikku.length) return [];
+    return pembanding.filter(
+      (p) => p.id !== pelanggan?.id && (p.hp ?? "").split(/[/,;]|\batau\b/i).some((x) => milikku.includes(angkaHp(x))),
+    );
+  })();
   const jenisTerpakai = (jenis || tebakJenisKlien(nama)) as JenisKlien;
 
   const dikendalikan = terbukaLuar !== undefined;
@@ -197,7 +213,7 @@ export function DialogPelanggan({
             <div className="border-t sm:col-span-2" />
 
             <Bidang label="Nama PIC" nama="pic_name" galat={keadaan.galat?.pic_name}>
-              <Input id="pic_name" name="pic_name" defaultValue={pelanggan?.pic_name ?? ""} placeholder="Ibu Sari" />
+              <Input id="pic_name" name="pic_name" value={pic} onChange={(e) => setPic(e.target.value)} placeholder="Ibu Sari" />
             </Bidang>
 
             <Bidang label="Telepon" nama="phone" galat={keadaan.galat?.phone}>
@@ -205,10 +221,17 @@ export function DialogPelanggan({
                 id="phone"
                 name="phone"
                 inputMode="tel"
-                defaultValue={pelanggan?.phone ?? ""}
-                placeholder="0812…"
+                value={telepon}
+                onChange={(e) => setTelepon(e.target.value)}
+                placeholder="0812-3456-7890"
                 aria-invalid={Boolean(keadaan.galat?.phone)}
               />
+              {nomorKembar.length ? (
+                <p className="text-xs text-amber-700">
+                  Nomor ini sudah dipakai {nomorKembar.map((p) => `${p.nama} (${p.kode})`).join(", ")}. Kalau orangnya sama,
+                  pakai customer itu atau gabungkan.
+                </p>
+              ) : null}
             </Bidang>
 
             <Bidang label="Email" nama="email" galat={keadaan.galat?.email}>
@@ -216,7 +239,8 @@ export function DialogPelanggan({
                 id="email"
                 name="email"
                 type="email"
-                defaultValue={pelanggan?.email ?? ""}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
                 placeholder="nama@perusahaan.com"
                 aria-invalid={Boolean(keadaan.galat?.email)}
               />
@@ -253,7 +277,8 @@ export function DialogPelanggan({
                   id="address"
                   name="address"
                   rows={2}
-                  defaultValue={pelanggan?.address ?? ""}
+                  value={alamat}
+                  onChange={(e) => setAlamat(e.target.value)}
                   placeholder="Alamat lengkap untuk dicetak di quotation dan invoice"
                 />
               </Bidang>
@@ -261,7 +286,7 @@ export function DialogPelanggan({
           </div>
 
           <label className="flex cursor-pointer items-center gap-2.5 rounded-[10px] border border-dashed px-3.5 py-2.5 text-sm has-[[data-checked]]:border-perhatian-garis has-[[data-checked]]:bg-perhatian-halus">
-            <Checkbox name="is_test" value="ya" defaultChecked={pelanggan?.is_test ?? false} />
+            <Checkbox name="is_test" value="ya" checked={uji} onCheckedChange={(c) => setUji(c === true)} />
             <span>
               <b className="font-medium">Ini data tes / percobaan</b>
               <span className="text-muted-foreground"> — ikut terhapus saat &quot;Hapus semua data tes&quot; (Pengaturan company).</span>

@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import type { Decimal } from "decimal.js";
 
-import { d, hitungStatusInvoice, type StatusInvoice } from "./uang";
+import { d, hitungStatusInvoice, rupiah, type StatusInvoice } from "./uang";
 
 /* ==========================================================================
    ALOKASI SETORAN KE INVOICE
@@ -157,8 +157,8 @@ export function cocokkanAlokasi(argumen: {
   if (argumen.totalAlokasi.equals(menutup)) return null;
 
   const rincian = argumen.pph23.gt(0)
-    ? `uang yang diterima (${argumen.diterima.toFixed(0)}) ditambah PPh 23 (${argumen.pph23.toFixed(0)}) = ${menutup.toFixed(0)}`
-    : `uang yang diterima (${argumen.diterima.toFixed(0)})`;
+    ? `uang yang diterima (${rupiah(argumen.diterima)}) ditambah PPh 23 (${rupiah(argumen.pph23)}) = ${rupiah(menutup)}`
+    : `uang yang diterima (${rupiah(argumen.diterima)})`;
 
-  return `Jumlah alokasi (${argumen.totalAlokasi.toFixed(0)}) harus sama persis dengan ${rincian}. Selisih ${menutup.minus(argumen.totalAlokasi).abs().toFixed(0)}.`;
+  return `Jumlah alokasi (${rupiah(argumen.totalAlokasi)}) harus sama persis dengan ${rincian}. Selisih ${rupiah(menutup.minus(argumen.totalAlokasi).abs())}.`;
 }

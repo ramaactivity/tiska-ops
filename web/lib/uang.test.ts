@@ -478,6 +478,14 @@ describe("Status invoice", () => {
     ).toBe("overdue");
   });
 
+  it("hari jatuh tempo itu sendiri belum terlambat; lewat tengah malam WIB baru terlambat", () => {
+    const tempo = new Date("2026-12-07"); // kolom tanggal = tengah malam UTC
+    const argumen = { statusSekarang: "unpaid", grandTotal: 1_000_000, totalDibayar: 0, dueDate: tempo };
+    expect(hitungStatusInvoice({ ...argumen, sekarang: new Date("2026-12-07T15:00:00Z") })).toBe("unpaid"); // 22.00 WIB
+    expect(hitungStatusInvoice({ ...argumen, sekarang: new Date("2026-12-07T17:30:00Z") })).toBe("overdue"); // 00.30 WIB tgl 8
+    expect(hitungStatusInvoice({ ...argumen, sekarang: new Date("2026-12-06T18:00:00Z") })).toBe("unpaid"); // 01.00 WIB tgl 7
+  });
+
   it("menjadi dibayar-sebagian bila belum lewat tempo", () => {
     expect(
       hitungStatusInvoice({

@@ -36,9 +36,20 @@ if (!connectionString) {
   );
 }
 
-const globalForPrisma = globalThis as unknown as {
-  prisma?: PrismaClient;
-};
+/** Akun uji Claude (scripts/akun-uji.mjs) — permanen, tetapi tidak pernah tampil di aplikasi (Rama 7 Des 2026). */
+export const AWALAN_AKUN_UJI = "ujitmp_";
+
+/**
+ * Daftar & hitungan pengguna menyaring akun uji di SATU tempat, supaya tidak
+ * muncul di Pengguna, Tim, pilihan driver/PIC, ulang tahun, honor, atau
+ * penerima notifikasi. Pencarian yang menyebut id/username langsung (login,
+ * nama di riwayat) tidak disaring.
+ */
+type SaringPengguna = { where?: Record<string, unknown> };
+function tanpaAkunUji<T extends SaringPengguna>(args: T): T {
+  if (args.where && ("id" in args.where || "username" in args.where)) return args;
+  return { ...args, where: { AND: [args.where ?? {}, { NOT: { username: { startsWith: AWALAN_AKUN_UJI } } }] } };
+}
 
 function buatKlien(): PrismaClient {
   const adapter = new PrismaPg({
@@ -58,8 +69,22 @@ function buatKlien(): PrismaClient {
     // Singapura, dan 5 detik terlalu mepet untuk itu. Transaksi yang mati di
     // tengah jalan menolak commit-nya, jadi seluruh pekerjaan hilang.
     transactionOptions: { timeout: 20_000, maxWait: 10_000 },
-  });
+  }).$extends({
+    query: {
+      users: {
+        findMany: ({ args, query }) => query(tanpaAkunUji(args)),
+        count: ({ args, query }) => query(tanpaAkunUji(args)),
+      },
+    },
+    // Perluasan kueri hanya menyaring baris, tidak mengubah bentuk hasil;
+    // tipe klien biasa dipertahankan supaya `tx` tetap cocok dengan
+    // Prisma.TransactionClient di seluruh aplikasi.
+  }) as unknown as PrismaClient;
 }
+
+const globalForPrisma = globalThis as unknown as {
+  prisma?: PrismaClient;
+};
 
 // Di pengembangan, Next.js memuat ulang modul setiap kali berkas berubah.
 // Tanpa penyimpanan di globalThis, setiap muat ulang membuka kolam koneksi

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { kelompokTagih, nomorWa, pesanPengingat } from "./penagihan";
+import { angkaHp, kelompokTagih, nomorWa, pesanPengingat, rapikanNomorHp } from "./penagihan";
 
 const H = "2026-10-16";
 
@@ -25,5 +25,25 @@ describe("kelompok penagihan", () => {
     expect(nomorWa("0812-0000-1111")).toBe("6281200001111");
     expect(nomorWa("+62 812 0000 1111")).toBe("6281200001111");
     expect(nomorWa("-")).toBeNull();
+  });
+});
+
+describe("rapikan nomor HP customer", () => {
+  it("menyeragamkan format apa pun jadi 0812-3456-7890", () => {
+    expect(rapikanNomorHp("0812 3456 7890")).toBe("0812-3456-7890");
+    expect(rapikanNomorHp("+62 812-3456-7890")).toBe("0812-3456-7890");
+    expect(rapikanNomorHp("6281234567890")).toBe("0812-3456-7890");
+    expect(rapikanNomorHp("81234567890")).toBe("0812-3456-7890");
+    expect(rapikanNomorHp("0251.8312345")).toBe("0251-8312-345");
+  });
+  it("menerima dua nomor sekaligus dan membiarkan yang bukan nomor", () => {
+    expect(rapikanNomorHp("0812 3456 7890 / 0813-1111-2222")).toBe("0812-3456-7890 / 0813-1111-2222");
+    expect(rapikanNomorHp("081234567890 atau 0251 8312345")).toBe("0812-3456-7890 / 0251-8312-345");
+    expect(rapikanNomorHp("ext 12")).toBe("ext 12");
+    expect(rapikanNomorHp("  ")).toBeNull();
+  });
+  it("angkaHp menyamakan nomor untuk dicari & dicek kembar", () => {
+    expect(angkaHp("+62 812-3456")).toBe("08123456");
+    expect(angkaHp("0812-3456-7890")).toBe(angkaHp("62 812 3456 7890"));
   });
 });

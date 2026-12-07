@@ -4,17 +4,20 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { BATAS_KETERANGAN } from "@/lib/batas";
+import { rapikanNomorHp } from "@/lib/hitung/penagihan";
 import { kodePelangganBerikutnya, simpanDenganKodeUnik } from "@/lib/nomor";
 import { prisma } from "@/lib/prisma";
 import { pastikanIzin } from "@/lib/rbac";
 
-const kosongJadiNull = (v: unknown) => (typeof v === "string" && v.trim() === "" ? null : v);
+// "-" / "." (kebiasaan Excel untuk "tidak ada") juga dianggap kosong (audit C3).
+const kosongJadiNull = (v: unknown) => (typeof v === "string" && /^[\s\-–—.]*$/.test(v) ? null : v);
 
 const skema = z.object({
   id: z.string().trim().optional(),
   name: z.string().trim().min(3, "Nama minimal 3 huruf.").max(255),
   address: z.preprocess(kosongJadiNull, z.string().trim().max(BATAS_KETERANGAN).nullable()),
-  phone: z.preprocess(kosongJadiNull, z.string().trim().max(20, "Maksimal 20 karakter.").nullable()),
+  // Satu format tercetak 0812-3456-7890; dua nomor boleh dipisah "/" (audit C2).
+  phone: z.preprocess((v) => rapikanNomorHp(kosongJadiNull(v) as string | null), z.string().max(100, "Maksimal 100 karakter.").nullable()),
   email: z.preprocess(kosongJadiNull, z.email("Format email belum benar.").nullable()),
   // NPWP disimpan polos (angka saja) supaya bisa langsung disalin ke Coretax DJP, yang memakai 16 digit tanpa titik
   // (perorangan = NIK, badan = 0 + NPWP lama). Tempelan bertitik/strip dibersihkan; format lama 15 digit masih diterima.

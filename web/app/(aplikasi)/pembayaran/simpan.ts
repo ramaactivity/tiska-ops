@@ -11,7 +11,7 @@ import { pesanGagal } from "@/lib/dokumen";
 import { nomorDokumenBerikutnya, simpanDenganKodeUnik } from "@/lib/nomor";
 import { prisma } from "@/lib/prisma";
 import { pastikanIzin } from "@/lib/rbac";
-import { d, uraikanRupiah } from "@/lib/uang";
+import { d, rupiah, uraikanRupiah } from "@/lib/uang";
 
 /* ==========================================================================
    MENCATAT PEMBAYARAN
@@ -162,7 +162,7 @@ export async function simpanPembayaran(
         const sisa = d(t.grand_total).minus(d(t.paid_amount));
         if (a.jumlah.gt(sisa)) {
           throw new Error(
-            `Alokasi ke ${t.invoice_number} melebihi sisanya. Sisa sekarang ${sisa.toFixed(0)}.`,
+            `Alokasi ke ${t.invoice_number} melebihi sisanya. Sisa sekarang ${rupiah(sisa)}.`,
           );
         }
       }

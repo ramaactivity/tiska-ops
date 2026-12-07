@@ -2,9 +2,10 @@
 
 import { FileText, MoreHorizontal, PencilLine, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 
+import { DialogHapus } from "@/components/dialog-hapus";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -16,11 +17,12 @@ import {
 
 import { hapusPembayaran } from "./actions";
 
-export function AksiBaris({ id, nomor }: { id: string; nomor: string }) {
+export function AksiBaris({ id, nomor, nominal, invoice }: { id: string; nomor: string; nominal: string; invoice: string[] }) {
   const router = useRouter();
-  const [menunggu, mulai] = useTransition();
+  const [bukaHapus, setBukaHapus] = useState(false);
 
   return (
+    <>
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
@@ -28,7 +30,6 @@ export function AksiBaris({ id, nomor }: { id: string; nomor: string }) {
             variant="ghost"
             size="icon"
             className="size-8"
-            disabled={menunggu}
             aria-label={`Tindakan untuk ${nomor}`}
           />
         }
@@ -46,23 +47,32 @@ export function AksiBaris({ id, nomor }: { id: string; nomor: string }) {
           Ubah pembayaran
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem
-          variant="destructive"
-          onClick={() =>
-            mulai(async () => {
-              try {
-                await hapusPembayaran(id);
-                toast.success(`${nomor} dihapus. Status tagihan terkait sudah diperbarui.`);
-              } catch (galat) {
-                toast.error(galat instanceof Error ? galat.message : "Gagal menghapus.");
-              }
-            })
-          }
-        >
+        <DropdownMenuItem variant="destructive" onClick={() => setBukaHapus(true)}>
           <Trash2 className="size-4" />
           Hapus pembayaran
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+
+    <DialogHapus
+      terbuka={bukaHapus}
+      onTerbukaChange={setBukaHapus}
+      judul={`Hapus ${nomor}?`}
+      labelTombol="Hapus pembayaran"
+      onHapus={async () => {
+        await hapusPembayaran(id);
+        toast.success(`${nomor} dihapus. Status invoice terkait sudah diperbarui.`);
+      }}
+    >
+      Uang masuk <strong className="uang text-foreground">{nominal}</strong> dihapus dari catatan
+      {invoice.length ? (
+        <>
+          , dan <strong className="text-foreground">{invoice.join(", ")}</strong> kembali dihitung belum lunas
+          sebesar nominal itu
+        </>
+      ) : null}
+      . Kalau hanya salah isi, pilih <strong className="text-foreground">Ubah pembayaran</strong>.
+    </DialogHapus>
+    </>
   );
 }

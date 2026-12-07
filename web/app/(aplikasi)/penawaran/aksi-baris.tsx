@@ -22,6 +22,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
+import { DialogHapus } from "@/components/dialog-hapus";
 import { DialogPembatalan } from "@/components/dialog-pembatalan";
 
 import { hapusPenawaran, ubahStatusPenawaran } from "./actions";
@@ -38,6 +39,7 @@ export function AksiBaris({
   const router = useRouter();
   const [menunggu, mulai] = useTransition();
   const [bukaTolak, setBukaTolak] = useState(false);
+  const [bukaHapus, setBukaHapus] = useState(false);
 
   function jalankan(kerja: () => Promise<void>, pesanSukses: string) {
     mulai(async () => {
@@ -122,7 +124,7 @@ export function AksiBaris({
         {status === "expired" || status === "rejected" ? (
           <DropdownMenuItem
             onClick={() =>
-              jalankan(() => ubahStatusPenawaran(id, "sent"), `${nomor} dikirim ulang.`)
+              jalankan(() => ubahStatusPenawaran(id, "sent"), status === "expired" ? `${nomor} dikirim ulang. Masa berlakunya dihitung ulang mulai hari ini.` : `${nomor} dikirim ulang.`)
             }
           >
             <Send className="size-4" />
@@ -135,7 +137,7 @@ export function AksiBaris({
             <DropdownMenuSeparator />
             <DropdownMenuItem
               variant="destructive"
-              onClick={() => jalankan(() => hapusPenawaran(id), `${nomor} dihapus.`)}
+              onClick={() => setBukaHapus(true)}
             >
               <Trash2 className="size-4" />
               Hapus
@@ -144,6 +146,20 @@ export function AksiBaris({
         ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
+
+    <DialogHapus
+      terbuka={bukaHapus}
+      onTerbukaChange={setBukaHapus}
+      judul={`Hapus ${nomor}?`}
+      labelTombol="Hapus quotation"
+      onHapus={async () => {
+        await hapusPenawaran(id);
+        toast.success(`${nomor} dihapus.`);
+      }}
+    >
+      Draft ini beserta semua barisnya dihapus. Kalau customer hanya belum jadi pesan, biarkan saja — draft tidak
+      dihitung di laporan.
+    </DialogHapus>
 
     <DialogPembatalan
       terbuka={bukaTolak}

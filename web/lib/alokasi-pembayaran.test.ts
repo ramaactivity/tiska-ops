@@ -36,7 +36,7 @@ describe("cocokkanAlokasi", () => {
     // invoicenya tercatat kurang bayar 180.000 selamanya.
     const pesan = cocok("9820000", "180000", "9820000");
     expect(pesan).not.toBeNull();
-    expect(pesan).toContain("180000");
+    expect(pesan).toContain("180.000");
   });
 
   it("menyebutkan rinciannya hanya ketika ada potongan", () => {
@@ -45,8 +45,8 @@ describe("cocokkanAlokasi", () => {
   });
 
   it("menyebutkan SELISIHNYA, ke arah mana pun", () => {
-    expect(cocok("5000000", "0", "4000000")).toContain("Selisih 1000000");
-    expect(cocok("5000000", "0", "6000000")).toContain("Selisih 1000000");
+    expect(cocok("5000000", "0", "4000000")).toContain("Selisih Rp 1.000.000");
+    expect(cocok("5000000", "0", "6000000")).toContain("Selisih Rp 1.000.000");
   });
 
   it("tidak menerima selisih satu rupiah pun", () => {

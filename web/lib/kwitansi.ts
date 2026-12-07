@@ -17,6 +17,8 @@ export type IsiKwitansi = {
   terbilang: string;
   untuk: string;
   pph23: string;
+  /** Nomor bukti potong PPh 23; null = belum ada. */
+  buktiPph23: string | null;
   metode: string;
   perlu_materai: boolean;
   nilai_materai: number;
@@ -76,6 +78,7 @@ export const isiKwitansi = cache(async (idTeks: string): Promise<IsiKwitansi | n
     // notes = catatan internal, TIDAK tercetak (audit 7 Des 2026); teks kwitansi punya kolomnya sendiri.
     untuk: p.receipt_for?.trim() || (invoice.length ? `Pembayaran invoice ${invoice.join(", ")}` : "Pembayaran"),
     pph23: d(p.pph23_amount).toFixed(0),
+    buktiPph23: p.pph23_bukti?.trim() || null,
     metode: [LABEL_METODE[p.payment_method] ?? p.payment_method, p.bank_cash].filter(Boolean).join(" · "),
     perlu_materai: jumlah.gt(bisnis.materai.batas),
     nilai_materai: bisnis.materai.nilai,

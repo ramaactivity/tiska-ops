@@ -2,7 +2,7 @@
 
 import { FileCheck2, ImageUp, LoaderCircle, X } from "lucide-react";
 import Link from "next/link";
-import { useActionState, useMemo, useRef, useState, useTransition } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { Th } from "@/components/halaman";
@@ -89,6 +89,12 @@ export function FormPembayaran({
   };
 }) {
   const [keadaan, kirim, sedangKirim] = useActionState(simpanPembayaran, keadaanAwal);
+  // Pesan gagal tampil di puncak form, jauh dari tombol Simpan di bilah bawah:
+  // ikut dimunculkan sebagai toast supaya terlihat (audit P7).
+  useEffect(() => {
+    const pesan = keadaan.pesan ?? keadaan.galat?.alokasi;
+    if (pesan) toast.error(pesan);
+  }, [keadaan]);
   const [memuat, mulaiMuat] = useTransition();
 
   const [idPelanggan, setIdPelanggan] = useState(pelangganAwal);

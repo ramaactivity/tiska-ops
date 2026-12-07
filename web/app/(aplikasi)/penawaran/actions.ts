@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import { bacaAlasanPembatalan } from "@/lib/pembatalan";
 import { aksesPenuh } from "@/lib/peran";
+import { hariIniWib } from "@/lib/kalender";
 import { prisma } from "@/lib/prisma";
 import { hanyaMiliknya, pastikanIzin } from "@/lib/rbac";
 import { setujuiHargaOwner } from "@/lib/untung-penawaran";
@@ -48,9 +49,22 @@ export async function ubahStatusPenawaran(id: string, tujuan: string, alasan?: s
   // dipanggil dengan nomor — dan nomor bisa diketik sendiri.
   const penawaran = await prisma.quotations.findFirst({
     where: { id: BigInt(id), ...hanyaMiliknya(sesi) },
-    select: { status: true },
+    select: { status: true, quotation_date: true, valid_until: true },
   });
   if (!penawaran) throw new Error("Quotation tidak ditemukan.");
+
+  // Dikirim ulang sesudah masa berlakunya lewat: masa berlaku dihitung ulang
+  // dari hari ini dengan panjang yang sama seperti aslinya. Tanpa ini status
+  // "terkirim" langsung dikembalikan ke kadaluarsa oleh tandaiKadaluarsa
+  // begitu daftar dibuka — toast "dikirim ulang" jadi bohong (audit Transaksi Q3).
+  const hariIni = new Date(hariIniWib());
+  const perpanjang =
+    tujuan === "sent" && penawaran.valid_until < hariIni
+      ? new Date(
+          hariIni.getTime() +
+            Math.max(1, Math.round((penawaran.valid_until.getTime() - penawaran.quotation_date.getTime()) / 86_400_000) || 14) * 86_400_000,
+        )
+      : null;
 
   if (!BOLEH_DIUBAH[penawaran.status]?.includes(tujuan)) {
     throw new Error("Perubahan status itu tidak diizinkan dari keadaan sekarang.");
@@ -61,6 +75,7 @@ export async function ubahStatusPenawaran(id: string, tujuan: string, alasan?: s
     data: {
       status: tujuan,
       updated_at: new Date(),
+      ...(perpanjang ? { valid_until: perpanjang } : {}),
       ...(baca?.ok ? { cancel_reason: baca.alasan, cancelled_at: new Date(), cancelled_by: BigInt(sesi.id) } : {}),
     },
   });
@@ -99,11 +114,9 @@ export async function hapusPenawaran(id: string): Promise<void> {
  * murah daripada membiarkan status salah dan tersaring keliru di laporan.
  */
 export async function tandaiKadaluarsa(): Promise<void> {
-  const kemarin = new Date();
-  kemarin.setHours(0, 0, 0, 0);
-
+  // Batas hari WIB, bukan jam server (UTC): valid_until bertipe tanggal.
   await prisma.quotations.updateMany({
-    where: { status: "sent", valid_until: { lt: kemarin } },
+    where: { status: "sent", valid_until: { lt: new Date(hariIniWib()) } },
     data: { status: "expired" },
   });
 }

@@ -55,3 +55,29 @@ export function nomorWa(hp: string | null): string | null {
   if (angka.length < 9) return null;
   return angka.startsWith("62") ? angka : angka.startsWith("0") ? `62${angka.slice(1)}` : `62${angka}`;
 }
+
+/** Satu nomor → angka lokal berawalan 0 ("081234567890"); "+62 812…" dan "812…" ikut dikenali. */
+export function angkaHp(hp: string): string {
+  const a = hp.replace(/\D/g, "");
+  return a.startsWith("62") ? `0${a.slice(2)}` : a.startsWith("8") ? `0${a}` : a;
+}
+
+/**
+ * Isian telepon customer → satu format tercetak "0812-3456-7890" (Miller: angka
+ * berkelompok 4). Beberapa nomor dipisah "/", ",", ";" atau "atau" → digabung
+ * " / ". Bagian yang bukan nomor HP (< 9 angka, mis. "ext 12") dibiarkan.
+ */
+export function rapikanNomorHp(teks: string | null): string | null {
+  const bagian = (teks ?? "")
+    .split(/\s*(?:[/,;]|\batau\b)\s*/i)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (!bagian.length) return null;
+  return bagian
+    .map((s) => {
+      const a = angkaHp(s);
+      if (a.length < 9 || a.length > 14 || /[a-z]/i.test(s.replace(/^\+/, ""))) return s;
+      return [a.slice(0, 4), ...(a.slice(4).match(/.{1,4}/g) ?? [])].join("-");
+    })
+    .join(" / ");
+}

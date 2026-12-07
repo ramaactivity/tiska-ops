@@ -96,7 +96,7 @@ export function AksiStatusPenawaran({
         variant="outline"
         size="sm"
         disabled={menunggu}
-        onClick={() => jalankan("sent", `${nomor} dikirim ulang.`)}
+        onClick={() => jalankan("sent", status === "expired" ? `${nomor} dikirim ulang. Masa berlakunya dihitung ulang mulai hari ini.` : `${nomor} dikirim ulang.`)}
       >
         {menunggu ? berputar : <Send className="size-4" />}
         Kirim ulang

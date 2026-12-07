@@ -42,6 +42,7 @@ import { format } from "date-fns";
 import { id as localeId } from "date-fns/locale";
 
 import { BagianForm } from "@/components/halaman";
+import { JagaTinggalkan } from "@/components/jaga-tinggalkan";
 import { KartuDaftarMenu, type DataMenuBaru } from "@/components/kartu-daftar-menu";
 import { PaletMenu } from "@/components/palet-menu";
 import { PilihCari } from "@/components/pilih-cari";
@@ -1325,6 +1326,16 @@ export function FormDokumen({
     })),
   });
 
+  // Patokan "belum berubah" diambil sesudah efek awal selesai menata isian,
+  // supaya membuka builder lalu langsung keluar tidak dianggap mengubah.
+  const [muatanAwal, setMuatanAwal] = useState<string | null>(null);
+  useEffect(() => {
+    if (muatanAwal !== null) return;
+    const t = setTimeout(() => setMuatanAwal(muatan), 0);
+    return () => clearTimeout(t);
+  }, [muatan, muatanAwal]);
+  const berubah = !sedangKirim && muatanAwal !== null && muatan !== muatanAwal;
+
   return (
     // Form seksi (D-063): bagian-bagian di kiri, ringkasan total menempel di kanan (lg+);
     // di layar sempit ringkasan menjadi bilah di bawah.
@@ -1384,6 +1395,7 @@ export function FormDokumen({
           )
         : null}
       <input type="hidden" name="muatan" value={muatan} />
+      <JagaTinggalkan berubah={berubah} />
       {Object.entries(medanTambahan ?? {}).map(([nama, nilai]) => (
         <input key={nama} type="hidden" name={nama} value={nilai} />
       ))}

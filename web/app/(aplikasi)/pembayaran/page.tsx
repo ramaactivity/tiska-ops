@@ -69,7 +69,7 @@ export default async function HalamanPembayaran({ searchParams }: PageProps<"/pe
       customers: { select: { name: true } },
       _count: { select: { payment_details: true } },
       // Tanggal acara ada di invoice yang dibayar (satu payment bisa menutup beberapa). Kolom lama ikut — lihat tanggalAcaraDokumen().
-      payment_details: { select: { invoices: { select: { event_date: true, event_days: true, invoice_event_dates: { select: { event_date: true } } } } } },
+      payment_details: { select: { invoices: { select: { invoice_number: true, event_date: true, event_days: true, invoice_event_dates: { select: { event_date: true } } } } } },
     },
   });
 
@@ -228,7 +228,12 @@ export default async function HalamanPembayaran({ searchParams }: PageProps<"/pe
                       {rupiah(p.total_amount)}
                     </Td>
                     <Td className="text-right">
-                      <AksiBaris id={p.id.toString()} nomor={p.payment_number} />
+                      <AksiBaris
+                        id={p.id.toString()}
+                        nomor={p.payment_number}
+                        nominal={rupiah(p.total_amount)}
+                        invoice={[...new Set(p.payment_details.map((d) => d.invoices.invoice_number))]}
+                      />
                     </Td>
                   </tr>
                 ))}

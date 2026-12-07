@@ -2,7 +2,7 @@
 
 import { Ban, FileText, MoreHorizontal, PencilLine, Trash2, Wallet } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
+import { DialogHapus } from "@/components/dialog-hapus";
 import { DialogPembatalan } from "@/components/dialog-pembatalan";
 
 import { batalkanTagihan, hapusTagihan } from "./actions";
@@ -32,19 +33,8 @@ export function AksiBaris({
   bolehKelolaUang: boolean;
 }) {
   const router = useRouter();
-  const [menunggu, mulai] = useTransition();
   const [bukaBatal, setBukaBatal] = useState(false);
-
-  function jalankan(kerja: () => Promise<void>, pesanSukses: string) {
-    mulai(async () => {
-      try {
-        await kerja();
-        toast.success(pesanSukses);
-      } catch (galat) {
-        toast.error(galat instanceof Error ? galat.message : "Tindakan gagal.");
-      }
-    });
-  }
+  const [bukaHapus, setBukaHapus] = useState(false);
 
   // Invoice yang sudah menerima payment TETAP boleh diubah: tambahan menu
   // saat acara berlangsung adalah kejadian biasa. Yang menjaga adalah aturan
@@ -62,7 +52,6 @@ export function AksiBaris({
             variant="ghost"
             size="icon"
             className="size-8"
-            disabled={menunggu}
             aria-label={`Tindakan untuk ${nomor}`}
           />
         }
@@ -104,7 +93,7 @@ export function AksiBaris({
             </DropdownMenuItem>
             <DropdownMenuItem
               variant="destructive"
-              onClick={() => jalankan(() => hapusTagihan(id), `${nomor} dihapus.`)}
+              onClick={() => setBukaHapus(true)}
             >
               <Trash2 className="size-4" />
               Hapus
@@ -113,6 +102,20 @@ export function AksiBaris({
         ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
+
+    <DialogHapus
+      terbuka={bukaHapus}
+      onTerbukaChange={setBukaHapus}
+      judul={`Hapus ${nomor}?`}
+      labelTombol="Hapus invoice"
+      onHapus={async () => {
+        await hapusTagihan(id);
+        toast.success(`${nomor} dihapus.`);
+      }}
+    >
+      Semua baris menu, biaya, dan perkiraan untungnya ikut terhapus. Kalau ordernya batal tapi jejaknya perlu
+      disimpan, pilih <strong className="text-foreground">Batalkan invoice</strong>.
+    </DialogHapus>
 
     <DialogPembatalan
       terbuka={bukaBatal}

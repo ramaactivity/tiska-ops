@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 
 import { bacaAlasanPembatalan } from "@/lib/pembatalan";
+import { hariIniWib } from "@/lib/kalender";
+import { bolehKelolaUang } from "@/lib/peran";
 import { prisma } from "@/lib/prisma";
 import { pastikanIzin } from "@/lib/rbac";
 
@@ -52,7 +54,10 @@ export async function batalkanTagihan(id: string, alasan: string): Promise<void>
 }
 
 export async function hapusTagihan(id: string): Promise<void> {
-  await pastikanIzin("tagihan");
+  const sesi = await pastikanIzin("tagihan");
+  // Tombolnya hanya tampil untuk pengelola uang; server ikut menjaga, karena
+  // tindakan ini bisa dipanggil langsung dengan nomor.
+  if (!bolehKelolaUang(sesi.peran)) throw new Error("Hanya Finance/owner yang bisa menghapus invoice.");
 
   const tagihan = await prisma.invoices.findUnique({
     where: { id: BigInt(id) },
@@ -85,11 +90,9 @@ export async function hapusTagihan(id: string): Promise<void> {
  * tanggalnya.
  */
 export async function tandaiJatuhTempo(): Promise<void> {
-  const hariIni = new Date();
-  hariIni.setHours(0, 0, 0, 0);
-
+  // Batas hari WIB (kolom tanggal), sama dengan hitungStatusInvoice.
   await prisma.invoices.updateMany({
-    where: { status: { in: ["unpaid", "partial"] }, due_date: { lt: hariIni } },
+    where: { status: { in: ["unpaid", "partial"] }, due_date: { lt: new Date(hariIniWib()) } },
     data: { status: "overdue" },
   });
 }

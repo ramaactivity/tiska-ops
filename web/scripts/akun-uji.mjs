@@ -1,5 +1,6 @@
 /**
- * Akun uji SEMENTARA untuk tes browser oleh Claude (izin Rama 29 Okt 2026).
+ * Akun uji untuk tes browser oleh Claude (izin Rama 29 Okt 2026; 7 Des 2026: boleh
+ * permanen, asal tidak tampil di aplikasi — disaring di lib/prisma.ts lewat awalan "ujitmp_").
  *
  *   node scripts/akun-uji.mjs buat <berkas-sandi.json>   membuat/mengaktifkan ujitmp_admin, ujitmp_finance, ujitmp_gudang, ujitmp_driver
  *   node scripts/akun-uji.mjs hapus                      menghapus keempatnya (dinonaktifkan bila sudah dipakai dokumen)

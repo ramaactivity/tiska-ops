@@ -437,7 +437,10 @@ export function hitungStatusInvoice(argumen: {
   const sekarang = argumen.sekarang ?? new Date();
 
   if (dibayar.gte(total) && total.gt(0)) return "paid";
-  if (argumen.dueDate.getTime() < sekarang.getTime()) return "overdue";
+  // Terlambat = jatuh tempo SEBELUM hari ini (WIB). Hari jatuh tempo itu
+  // sendiri belum terlambat; dulu sudah merah sejak 07.00 WIB (audit I6).
+  const hariIniWib = Date.parse(`${new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(sekarang)}T00:00:00Z`);
+  if (argumen.dueDate.getTime() < hariIniWib) return "overdue";
   if (dibayar.gt(0)) return "partial";
   return "unpaid";
 }

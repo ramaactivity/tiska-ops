@@ -2,6 +2,7 @@ import "server-only";
 
 import type { PilihanPelanggan } from "@/components/form-dokumen";
 
+import { hariIniWib } from "./kalender";
 import { prisma } from "./prisma";
 import { BIAYA_UMUM, gabungSaran, JENIS_ACARA_UMUM, rapikanSatuan, SATUAN_UMUM, satuanBerupaAngka, type SaranDokumen } from "./saran-dokumen";
 
@@ -43,10 +44,14 @@ export async function pilihanForm(): Promise<{
   };
 }
 
-/** Tanggal dalam bentuk yang dipahami input type="date". */
+/**
+ * Tanggal "YYYY-MM-DD" untuk isian tanggal, menurut hari WIB. Server Vercel
+ * berjalan di UTC: dulu jam 00.00–06.59 WIB tanggal bawaan payment, quotation,
+ * dan invoice jatuh ke kemarin — dan ikut tercetak (audit Transaksi P2).
+ */
 export function hariIni(tambahHari = 0): string {
-  const t = new Date();
-  t.setDate(t.getDate() + tambahHari);
+  const t = new Date(`${hariIniWib()}T00:00:00Z`);
+  t.setUTCDate(t.getUTCDate() + tambahHari);
   return t.toISOString().slice(0, 10);
 }
 

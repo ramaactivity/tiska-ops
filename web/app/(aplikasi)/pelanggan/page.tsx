@@ -16,6 +16,7 @@ import { SaringStatus } from "@/components/saring-status";
 import { TombolImpor } from "@/components/tombol-impor";
 import { ThUrut } from "@/components/th-urut";
 import { JENIS_KLIEN, type JenisKlien, tebakJenisKlien } from "@/lib/hitung/rekanan";
+import { angkaHp } from "@/lib/hitung/penagihan";
 import { prisma } from "@/lib/prisma";
 import { opsiRekanan as bacaOpsiRekanan } from "@/lib/rekanan";
 import { wajibIzin } from "@/lib/rbac";
@@ -48,10 +49,20 @@ export default async function HalamanPelanggan({
   // Penyaringan dikerjakan database, bukan di browser. Aplikasi Laravel-nya
   // menarik seluruh tabel lalu menyaring di PHP — itu yang membuatnya berat
   // begitu datanya bertambah.
+  // Nomor HP dicari per angka: "0812-3456", "+62 812 3456", dan "08123456" sama (audit C2).
+  const angkaKunci = /\d{4}/.test(kunci.replace(/\D/g, "")) && !/[a-z]{2}/i.test(kunci) ? angkaHp(kunci) : "";
+  const idNomor = angkaKunci
+    ? (
+        await prisma.$queryRaw<{ id: bigint }[]>`
+          SELECT id FROM customers
+          WHERE regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g') LIKE ${`%${angkaKunci.replace(/^0/, "")}%`}`
+      ).map((r) => r.id)
+    : [];
   const semua = await prisma.customers.findMany({
     where: kunci
       ? {
           OR: [
+            ...(idNomor.length ? [{ id: { in: idNomor } }] : []),
             { name: { contains: kunci, mode: "insensitive" } },
             { customer_code: { contains: kunci, mode: "insensitive" } },
             { phone: { contains: kunci, mode: "insensitive" } },
@@ -80,9 +91,9 @@ export default async function HalamanPelanggan({
   const [opsiRekanan, aktifSemua] = await Promise.all([
     bacaOpsiRekanan(),
     // Semua customer aktif (tidak ikut kotak cari) — peringatan nama kembar & tujuan gabung (D-201).
-    prisma.customers.findMany({ where: { status: "active" }, orderBy: { name: "asc" }, select: { id: true, name: true, customer_code: true } }),
+    prisma.customers.findMany({ where: { status: "active" }, orderBy: { name: "asc" }, select: { id: true, name: true, customer_code: true, phone: true } }),
   ]);
-  const pembanding = aktifSemua.map((c) => ({ id: c.id.toString(), nama: c.name, kode: c.customer_code }));
+  const pembanding = aktifSemua.map((c) => ({ id: c.id.toString(), nama: c.name, kode: c.customer_code, hp: c.phone }));
   const lengkap = semua.map((p) => ({
     ...p,
     jenis: (p.client_type ?? tebakJenisKlien(p.name)) as JenisKlien,

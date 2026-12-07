@@ -78,7 +78,11 @@ export function KwitansiCetak({
         )}
         {baris("Untuk pembayaran", isi.untuk)}
         {baris("Cara bayar", isi.metode)}
-        {Number(isi.pph23) > 0 ? baris("Termasuk PPh 23", `${rupiah(isi.pph23)} (dipotong customer, bukti potong terlampir)`) : null}
+        {Number(isi.pph23) > 0 ? baris(
+              "Termasuk PPh 23",
+              // Tanpa nomor bukti potong, jangan menjanjikan lampiran yang tidak ada (audit P8).
+              `${rupiah(isi.pph23)} (dipotong customer${isi.buktiPph23 ? `, bukti potong no. ${isi.buktiPph23}` : ""})`,
+            ) : null}
       </div>
 
       <div className="mt-auto flex items-center justify-between gap-6 pt-[3mm]">
