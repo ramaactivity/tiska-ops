@@ -621,16 +621,16 @@ export default async function HalamanDetailPenawaran({
 
             <dl className="flex flex-col gap-1.5 border-t bg-muted/20 px-4 py-4 text-sm">
               <BarisTotal label="Subtotal" nilai={rupiah(p.subtotal)} />
-              {Number(p.service_charge_amount) > 0 ? (
-                <BarisTotal
-                  label={p.service_charge_label?.trim() || labelLayanan(p.service_charge_percent?.toString(), p.service_charge_minimum?.toString())}
-                  nilai={rupiah(p.service_charge_amount)}
-                />
-              ) : null}
               {p.pb1_enabled && Number(p.pb1_amount) > 0 ? (
                 <BarisTotal
                   label={labelPajak(p.pb1_percent?.toString())}
                   nilai={rupiah(p.pb1_amount)}
+                />
+              ) : null}
+              {Number(p.service_charge_amount) > 0 ? (
+                <BarisTotal
+                  label={p.service_charge_label?.trim() || labelLayanan(p.service_charge_percent?.toString(), p.service_charge_minimum?.toString())}
+                  nilai={rupiah(p.service_charge_amount)}
                 />
               ) : null}
               {/* Delivery dan biaya tambahan ditaruh SESUDAH kedua pungutan,

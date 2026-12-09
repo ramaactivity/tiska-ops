@@ -217,12 +217,12 @@ describe("blok total", () => {
     grand_total: "9522975",
   };
 
-  it("menyebut persentasenya tanpa nol di belakang koma", () => {
+  it("menyebut persentasenya tanpa nol di belakang koma, PBJT tepat di bawah Sub Total", () => {
     const hasil = barisTotalDokumen(dasar);
     expect(hasil.map((b) => b.label)).toEqual([
       "Sub Total",
-      "Layanan Penyediaan Perlengkapan Buffet & Stall (5%)",
       "PBJT (10%)",
+      "Layanan Penyediaan Perlengkapan Buffet & Stall (5%)",
       "TOTAL",
     ]);
   });
@@ -238,8 +238,8 @@ describe("blok total", () => {
 
     expect(hasil.map((b) => b.label)).toEqual([
       "Sub Total",
-      "Layanan Penyediaan Perlengkapan Buffet & Stall (5%)",
       "PBJT (10%)",
+      "Layanan Penyediaan Perlengkapan Buffet & Stall (5%)",
       "Delivery Fee",
       "Pembulatan",
       "TOTAL",

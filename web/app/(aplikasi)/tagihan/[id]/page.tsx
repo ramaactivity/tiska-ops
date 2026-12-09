@@ -674,14 +674,14 @@ export default async function HalamanDetailTagihan({ params, searchParams }: Pag
 
             <dl className="flex flex-col gap-1.5 border-t bg-muted/20 px-4 py-4 text-sm">
               <BarisTotal label="Subtotal" nilai={rupiah(t.subtotal)} />
+              {t.pb1_enabled && Number(t.pb1_amount) > 0 ? (
+                <BarisTotal label={labelPajak(t.pb1_percent?.toString())} nilai={rupiah(t.pb1_amount)} />
+              ) : null}
               {Number(t.service_charge_amount) > 0 ? (
                 <BarisTotal
                   label={t.service_charge_label?.trim() || labelLayanan(t.service_charge_percent?.toString(), t.service_charge_minimum?.toString())}
                   nilai={rupiah(t.service_charge_amount)}
                 />
-              ) : null}
-              {t.pb1_enabled && Number(t.pb1_amount) > 0 ? (
-                <BarisTotal label={labelPajak(t.pb1_percent?.toString())} nilai={rupiah(t.pb1_amount)} />
               ) : null}
               {/* Delivery dan biaya tambahan ditaruh SESUDAH kedua pungutan,
                   urutan yang sama dengan dokumen cetaknya — supaya angka di

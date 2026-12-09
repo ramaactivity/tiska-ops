@@ -289,7 +289,9 @@ export function barisTabelDokumen(daftar: ItemCetak[]): BarisTabel[] {
 }
 
 /**
- * Blok total di bawah tabel, berurutan.
+ * Blok total di bawah tabel, berurutan: Sub Total, PBJT, lalu Layanan
+ * (permintaan atasan 9 Des 2026). Urutan tampil saja — PBJT tetap dihitung
+ * dari nilai item, layanan tidak ikut dipajaki.
  *
  * Delivery dan biaya tambahan sengaja ditaruh SESUDAH kedua pungutan,
  * supaya pembaca dokumen bisa menelusuri perhitungannya dari atas ke bawah
@@ -322,22 +324,22 @@ export function barisTotalDokumen(isi: {
     },
   ];
 
-  if (Number(isi.service_charge_amount) > 0) {
-    hasil.push({
-      kunci: "sc",
-      label: isi.service_charge_label?.trim() || labelLayanan(isi.service_charge_percent, isi.service_charge_minimum),
-      nilai: rupiah(isi.service_charge_amount),
-      nilaiAngka: Number(isi.service_charge_amount),
-      akhir: false,
-    });
-  }
-
   if (isi.pb1_enabled && Number(isi.pb1_amount) > 0) {
     hasil.push({
       kunci: "pb1",
       label: labelPajak(isi.pb1_percent),
       nilai: rupiah(isi.pb1_amount),
       nilaiAngka: Number(isi.pb1_amount),
+      akhir: false,
+    });
+  }
+
+  if (Number(isi.service_charge_amount) > 0) {
+    hasil.push({
+      kunci: "sc",
+      label: isi.service_charge_label?.trim() || labelLayanan(isi.service_charge_percent, isi.service_charge_minimum),
+      nilai: rupiah(isi.service_charge_amount),
+      nilaiAngka: Number(isi.service_charge_amount),
       akhir: false,
     });
   }
