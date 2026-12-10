@@ -2,11 +2,12 @@ import "server-only";
 
 import { format } from "date-fns";
 import { id as localeId } from "date-fns/locale";
+import { Decimal } from "decimal.js";
 import ExcelJS from "exceljs";
 
 import { LABEL_CARA_BAYAR, LABEL_JENIS_BAYAR, LABEL_SAAT_BAYAR, type JenisBayar, type SaatBayar } from "./hitung/riwayat-bayar";
-import { type KeadaanPengakuan, LABEL_PENGAKUAN } from "./pengakuan";
-import { acaraDalamRentang, type BarisRincian, type InvoiceRincian, JENIS, labelBulan, type Ringkasan, rincianInvoice, ringkasPer, selisihRincian } from "./rincian-penjualan";
+import { type KeadaanPengakuan, LABEL_PENGAKUAN, pengakuanDokumen } from "./pengakuan";
+import { acaraDalamRentang, type BarisRincian, dokumenPerBulan, type InvoiceRincian, type Jenis, JENIS, labelBulan, nilaiPerBulan, type Ringkasan, rincianInvoice, ringkasPer, selisihRincian } from "./rincian-penjualan";
 import { ringkasTanggalAcara } from "./tanggal";
 import { d } from "./uang";
 
@@ -564,6 +565,68 @@ function lembarRiwayat(buku: ExcelJS.Workbook, a: ArgumenBuku) {
   siapkanTabel(lembar, KOLOM_RIWAYAT, kepala, jumlah, { kolom: 4, teks: "Total (mengikuti saringan)" });
 }
 
+/**
+ * Lembar keadaan dengan invoice lintas bulan dipecah satu baris per bulan acara (Rama, 10 Des 2026) — rumus
+ * sama dengan kartu Laporan penjualan (D-264): nilai tiap kolom dari lembar Rincian bulan itu, keadaan dari
+ * hari acara bulan itu, dan pembayaran menutup bulan paling awal dulu (Bayar n ikut terpecah). Dengan
+ * `rentang` (laporan menurut tanggal acara) hanya bulan yang masuk rentang yang ditulis.
+ */
+export function pecahPerBulanAcara(baris: BarisLaporan[], rincian: InvoiceRincian[], rentang?: { dari: string; sampai: string }): BarisLaporan[] {
+  const perNomor = new Map(rincian.map((inv) => [inv.nomor, inv]));
+  return baris.flatMap((b) => {
+    const inv = perNomor.get(b.nomor);
+    const semua = inv ? rincianInvoice(inv) : [];
+    const perBulan = nilaiPerBulan(semua);
+    if (perBulan.size <= 1) return [b];
+
+    const bulan = dokumenPerBulan(perBulan, b.tanggalAcara, b.dibayar);
+    const antre = (b.pembayaran ?? []).map((p) => ({ p, sisa: d(p.nominal) }));
+    const dibayar = d(b.dibayar);
+    let pphLain = new Decimal(0);
+    return bulan.flatMap((m, i) => {
+      // Pembayaran dialokasikan untuk SEMUA bulan, juga yang di luar rentang, supaya bulan berikutnya menerima sisanya.
+      let butuh = m.paid_amount;
+      const bayar: PembayaranLaporan[] = [];
+      for (const a of antre) {
+        if (butuh.lte(0)) break;
+        const ambil = Decimal.min(a.sisa, butuh);
+        if (ambil.lte(0)) continue;
+        a.sisa = a.sisa.minus(ambil);
+        butuh = butuh.minus(ambil);
+        bayar.push({ ...a.p, nominal: ambil.toString() });
+      }
+      const pph = i === bulan.length - 1 ? d(b.pph23).minus(pphLain) : dibayar.gt(0) ? d(b.pph23).times(m.paid_amount).dividedBy(dibayar).toDecimalPlaces(2) : d(0);
+      pphLain = pphLain.plus(pph);
+      if (rentang && !acaraDalamRentang(b.tanggalAcara, b.tanggal, rentang.dari, rentang.sampai, m.bulan)) return [];
+
+      const isi = semua.filter((r) => r.bulan === m.bulan);
+      const dpp = (...jenis: Jenis[]) => isi.filter((r) => jenis.includes(r.jenis)).reduce((j, r) => j.plus(r.dpp), new Decimal(0));
+      const jumlah = (ambil: (r: BarisRincian) => Decimal) => isi.reduce((j, r) => j.plus(ambil(r)), new Decimal(0));
+      return [
+        {
+          ...b,
+          tanggalAcara: m.tanggalAcara,
+          tanggalBayar: bayar.length ? bayar[bayar.length - 1].tanggal : null,
+          pembayaran: bayar,
+          // Kolom yang sama dengan baris utuh: diskon ikut Biaya tambahan (minus), persis seperti invoice_charges.
+          penjualan: dpp("Makanan & minuman", "Sewa alat").toString(),
+          serviceCharge: dpp("Layanan").toString(),
+          pb1: jumlah((r) => r.pbjt).toString(),
+          ppn: jumlah((r) => r.ppn).toString(),
+          delivery: dpp("Delivery Fee").toString(),
+          biayaTambahan: dpp("Biaya tambahan").minus(jumlah((r) => r.diskon)).toString(),
+          pph23: pph.toFixed(2),
+          total: m.grand_total.toString(),
+          dibayar: m.paid_amount.toString(),
+          sisa: m.grand_total.minus(m.paid_amount).toString(),
+          statusLabel: `${b.statusLabel} · bagian ${labelBulan(m.bulan)}`,
+          pengakuan: pengakuanDokumen(m).keadaan,
+        },
+      ];
+    });
+  });
+}
+
 type ArgumenBuku = {
   baris: BarisLaporan[];
   /** Invoice beserta menunya; bila diisi, tiga lembar rincian ditaruh paling depan. */
@@ -573,6 +636,8 @@ type ArgumenBuku = {
   dicetakOleh: string;
   /** Laporan disaring menurut tanggal acara ("YYYY-MM-DD", kosong = tak terbatas): Rincian hanya memuat bagian bulan di periode itu. */
   rentangAcara?: { dari: string; sampai: string };
+  /** Lembar keadaan memecah invoice lintas bulan per bulan acara (bawaan di pengaturan unduhan); butuh `rincian`. */
+  bagiLintasBulan?: boolean;
 };
 
 const URUTAN: KeadaanPengakuan[] = ["diakui", "uang_muka", "diterima_di_muka", "proyeksi"];
@@ -611,12 +676,17 @@ export async function buatBukuPenjualan(argumen: ArgumenBuku): Promise<ExcelJS.W
       "Bulan invoice = bulan tanggal invoice terbit. Untuk penagihan & laporan sales; jumlahnya sama dengan lembar Per bulan (acara).");
   }
 
+  // Invoice batal bukan penjualan: tidak masuk lembar keadaan, sama dengan kartu laporan & lembar Rincian.
+  const hidup = argumen.baris.filter((b) => b.status !== "cancelled");
+  const keadaanBaris = argumen.bagiLintasBulan && argumen.rincian ? pecahPerBulanAcara(hidup, argumen.rincian, argumen.rentangAcara) : hidup;
+  const adaPecahan = keadaanBaris.some((b) => !hidup.includes(b));
+
   // Kolom Bayar n sebanyak pembayaran terbanyak di berkas ini, sama di keempat lembar keadaan.
-  const maksBayar = Math.max(0, ...argumen.baris.map((b) => b.pembayaran?.length ?? 0));
+  const maksBayar = Math.max(0, ...keadaanBaris.map((b) => b.pembayaran?.length ?? 0));
   const kolomAkhir = hurufKolom(KOLOM.length + kolomBayar(maksBayar).length);
 
   for (const keadaan of URUTAN) {
-    const isi = argumen.baris.filter((b) => b.pengakuan === keadaan);
+    const isi = keadaanBaris.filter((b) => b.pengakuan === keadaan);
 
     // Lembar kosong TETAP DIBUAT. Lembar yang hilang terbaca sebagai
     // "laporannya tidak lengkap"; lembar kosong yang menyebutkan sendiri
@@ -636,7 +706,8 @@ export async function buatBukuPenjualan(argumen: ArgumenBuku): Promise<ExcelJS.W
     );
 
     lembar.mergeCells(`A${barisKepala - 1}:${kolomAkhir}${barisKepala - 1}`);
-    lembar.getCell(`A${barisKepala - 1}`).value = PENJELASAN[keadaan];
+    lembar.getCell(`A${barisKepala - 1}`).value =
+      PENJELASAN[keadaan] + (adaPecahan ? " Invoice yang acaranya lintas bulan ditulis per bulan acara (Status: \"bagian <bulan>\")." : "");
     lembar.getCell(`A${barisKepala - 1}`).font = { italic: true, size: 9, color: { argb: ABU } };
 
     gambarTabel(lembar, barisKepala, isi, maksBayar);

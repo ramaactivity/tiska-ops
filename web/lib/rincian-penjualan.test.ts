@@ -1,7 +1,8 @@
+import type { Decimal } from "decimal.js";
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
 
-import { buatBukuPenjualan } from "./excel-penjualan";
+import { type BarisLaporan, buatBukuPenjualan, type PembayaranLaporan, pecahPerBulanAcara } from "./excel-penjualan";
 import { acaraDalamRentang, dokumenPerBulan, type InvoiceRincian, nilaiPerBulan, rincianInvoice, ringkasPer, selisihRincian } from "./rincian-penjualan";
 import { d, hitungTotalDokumen } from "./uang";
 
@@ -211,6 +212,40 @@ describe("rincian penjualan per menu (format Mas Reza)", () => {
     const nov = b.filter((x) => x.bulan === "2026-11");
     expect(nov[0].pbjt.toNumber()).toBe(2_583_000);
     expect(ringkasPer(b, (x) => x.bulan).map((r) => r.total.toNumber())).toEqual([32_573_886, 88_276_114]);
+  });
+
+  it("pecahPerBulanAcara: kolom & pembayaran pecahan menjumlah ke baris utuh, bayar menutup bulan awal dulu", () => {
+    const inv = { ...invoiceLengkap(), tanggalAcara: [tgl("2026-11-30"), tgl("2026-12-01")] };
+    inv.items = inv.items.map((it) => (it.nama === "Lunch Box" ? { ...it, sessionDate: tgl("2026-12-01") } : it));
+    const biaya = inv.biaya.reduce((j, b) => j.plus(d(b.amount)), d(0));
+    const lain = d(inv.serviceCharge).plus(d(inv.pb1)).plus(d(inv.ppn)).plus(d(inv.delivery)).plus(biaya);
+    const dibayar = d(inv.total).minus(1_000_000);
+    const bayar = (tanggal: Date, nominal: Decimal | number, ke: number): PembayaranLaporan => ({
+      tanggal, nominal: d(nominal).toString(), nomor: `PAY-${ke}`, kwitansi: null, cara: "transfer", rekening: null, pph23: "0",
+      totalTransfer: null, ke, dari: 2, jenis: ke === 1 ? "dp" : "cicilan", saat: "sebelum", kumulatif: "0", sisa: "0",
+    });
+    const utuh: BarisLaporan = {
+      nomor: inv.nomor, tanggal: inv.tanggal, jatuhTempo: inv.tanggal, tanggalAcara: inv.tanggalAcara, tanggalBayar: tgl("2026-11-20"),
+      pelanggan: inv.pelanggan, acara: "", penjualan: d(inv.total).minus(lain).toString(), serviceCharge: d(inv.serviceCharge).toString(), pb1: d(inv.pb1).toString(),
+      ppn: d(inv.ppn).toString(), delivery: d(inv.delivery).toString(), biayaTambahan: biaya.toString(), pph23: "1000.00", total: d(inv.total).toString(), dibayar: dibayar.toString(),
+      sisa: "1000000", statusLabel: "Belum lunas", pengakuan: "diakui",
+      pembayaran: [bayar(tgl("2026-11-15"), 5_000_000, 1), bayar(tgl("2026-11-20"), dibayar.minus(5_000_000), 2)],
+    };
+    const pecah = pecahPerBulanAcara([utuh], [inv]);
+    expect(pecah.map((x) => x.statusLabel)).toEqual(["Belum lunas · bagian November 2026", "Belum lunas · bagian Desember 2026"]);
+    const kolom = ["penjualan", "serviceCharge", "pb1", "ppn", "delivery", "biayaTambahan", "pph23", "total", "dibayar", "sisa"] as const;
+    for (const k of kolom) expect(pecah.reduce((j, x) => j.plus(d(x[k])), d(0)).toString(), k).toBe(d(utuh[k]).toString());
+    for (const x of pecah) {
+      const pecahan = kolom.slice(0, 6).reduce((j, k) => j.plus(d(x[k])), d(0));
+      expect(pecahan.toString(), "kolom = total").toBe(d(x.total).toString());
+      expect(x.pembayaran!.reduce((j, p) => j.plus(d(p.nominal)), d(0)).toString(), "Bayar n = Terbayar").toBe(d(x.dibayar).toString());
+    }
+    expect([d(pecah[0].sisa).toNumber(), d(pecah[1].sisa).toNumber()]).toEqual([0, 1_000_000]);
+    expect(pecahPerBulanAcara([utuh], [inv], { dari: "2026-12-01", sampai: "2026-12-31" }).map((x) => x.statusLabel)).toEqual([
+      "Belum lunas · bagian Desember 2026",
+    ]);
+    // Invoice satu bulan tidak disentuh.
+    expect(pecahPerBulanAcara([utuh], [invoiceLengkap()])[0]).toBe(utuh);
   });
 
   it("dokumenPerBulan: bayar menutup bulan paling awal dulu, tanggal acara ikut bulannya", () => {

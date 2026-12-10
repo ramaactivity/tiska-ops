@@ -55,6 +55,8 @@ export async function GET(request: NextRequest) {
     },
     dicetakOleh: sesi.nama,
     rentangAcara: saring.dasar === "acara" ? { dari: saring.dari, sampai: saring.sampai } : undefined,
+    // Pengaturan unduhan (popup Excel): bawaannya dibagi per bulan acara.
+    bagiLintasBulan: params.lintas !== "utuh",
   });
 
   const isi = await buku.xlsx.writeBuffer();

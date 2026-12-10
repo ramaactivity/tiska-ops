@@ -1,6 +1,6 @@
 import { format } from "date-fns";
 import { id as localeId } from "date-fns/locale";
-import { ChartColumn, FileSpreadsheet, FileText, Printer } from "lucide-react";
+import { ChartColumn, FileText, Printer } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -24,6 +24,7 @@ import { rupiah } from "@/lib/uang";
 import { bacaUrut, urutkan } from "@/lib/urut";
 
 import { ambilLaporan, bacaSaring } from "@/lib/laporan-penjualan";
+import { UnduhExcel } from "./unduh-excel";
 import { SaringLaporan } from "./saring";
 
 export const metadata: Metadata = { title: "Laporan penjualan" };
@@ -45,9 +46,9 @@ export default async function HalamanLaporanPenjualan({
     arah,
   );
 
-  const kueri = new URLSearchParams(
-    Object.entries(saring).filter(([, v]) => v) as [string, string][],
-  ).toString();
+  // Nama parameter URL sama dengan yang dibaca bacaSaring(): pelanggan dikirim sebagai "customer".
+  const parameter = { dari: saring.dari, sampai: saring.sampai, customer: saring.pelanggan, dasar: saring.dasar ?? "" };
+  const kueri = new URLSearchParams(Object.entries(parameter).filter(([, v]) => v)).toString();
 
   return (
     <Halaman>
@@ -57,13 +58,7 @@ export default async function HalamanLaporanPenjualan({
         keterangan="Rekap quotation dan invoice pada rentang tanggal yang dipilih."
         aksi={
           <>
-            <Button
-              variant="outline"
-              render={<a href={`/laporan/penjualan/excel?${kueri}`} />}
-            >
-              <FileSpreadsheet className="size-4" />
-              Excel
-            </Button>
+            <UnduhExcel saring={parameter} />
             <Button
               variant="outline"
               render={

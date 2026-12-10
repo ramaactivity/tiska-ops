@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 
+import { buatBukuPenjualan } from "../lib/excel-penjualan";
 import { ambilLaporan, ambilRincian } from "../lib/laporan-penjualan";
 import { prisma } from "../lib/prisma";
 import { nilaiPerBulan, rincianInvoice, selisihRincian } from "../lib/rincian-penjualan";
@@ -44,6 +45,27 @@ describe("penjualan per bulan acara (data asli)", () => {
       expect(nov[k].plus(des[k]).toString(), k).toBe(dua[k].toString());
     for (const r of [nov, des, dua])
       expect(r.penjualanDiakui.plus(r.diterimaDiMuka).plus(r.proyeksiPenjualan).toString()).toBe(r.nilaiTagihan.toString());
+  });
+
+  it("lembar keadaan Excel (dibagi per bulan acara) menjumlah sama dengan kartu laporan", async () => {
+    for (const [dari, sampai] of [["2026-11-01", "2026-11-30"], ["2026-12-01", "2026-12-31"]]) {
+      const saring = { dari, sampai, pelanggan: "", dasar: "acara" as const };
+      const [{ baris, ringkasan }, rincian] = await Promise.all([ambilLaporan(saring, {}), ambilRincian(saring, {})]);
+      const buku = await buatBukuPenjualan({
+        baris, rincian, periode: "", dicetakOleh: "", perusahaan: { nama: "Uji", logo: null },
+        rentangAcara: { dari, sampai }, bagiLintasBulan: true,
+      });
+      // Kolom N = Total invoice; baris data diawali nomor invoice di kolom A.
+      const total = (...lembar: string[]) =>
+        lembar
+          .flatMap((n) => buku.getWorksheet(n)!.getSheetValues())
+          .filter((v) => Array.isArray(v) && typeof v[1] === "string" && v[1].startsWith("INV"))
+          .reduce((j, v) => j.plus(d((v as unknown[])[14] as string)), d(0))
+          .toString();
+      expect(total("Penjualan"), `diakui ${dari}`).toBe(ringkasan.penjualanDiakui.toString());
+      expect(total("Diterima di muka"), `diterima di muka ${dari}`).toBe(ringkasan.diterimaDiMuka.toString());
+      expect(total("Uang muka", "Proyeksi"), `proyeksi ${dari}`).toBe(ringkasan.proyeksiPenjualan.toString());
+    }
   });
 
   it("periode menurut tanggal acara hanya memuat invoice yang punya hari acara di periode", async () => {
