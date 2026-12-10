@@ -37,6 +37,15 @@ describe("penjualan per bulan acara (data asli)", () => {
     }
   });
 
+  it("kartu laporan menurut tanggal acara: November + Desember = rentang Nov–Des, tanpa angka ganda", async () => {
+    const acara = (dari: string, sampai: string) => ambilLaporan({ dari, sampai, pelanggan: "", dasar: "acara" }, {}).then((x) => x.ringkasan);
+    const [nov, des, dua] = await Promise.all([acara("2026-11-01", "2026-11-30"), acara("2026-12-01", "2026-12-31"), acara("2026-11-01", "2026-12-31")]);
+    for (const k of ["nilaiTagihan", "totalTerbayar", "penjualanDiakui", "diterimaDiMuka", "proyeksiPenjualan", "uangMuka", "totalPiutang"] as const)
+      expect(nov[k].plus(des[k]).toString(), k).toBe(dua[k].toString());
+    for (const r of [nov, des, dua])
+      expect(r.penjualanDiakui.plus(r.diterimaDiMuka).plus(r.proyeksiPenjualan).toString()).toBe(r.nilaiTagihan.toString());
+  });
+
   it("periode menurut tanggal acara hanya memuat invoice yang punya hari acara di periode", async () => {
     const saring = { dari: "2026-12-01", sampai: "2026-12-31", pelanggan: "", dasar: "acara" as const };
     const rincian = await ambilRincian(saring, {});

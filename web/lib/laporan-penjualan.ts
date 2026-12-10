@@ -4,7 +4,7 @@ import type { Prisma } from "@prisma/client";
 
 import { riwayatBayar } from "@/lib/hitung/riwayat-bayar";
 import { pengakuanDokumen, ringkasPengakuan } from "@/lib/pengakuan";
-import { acaraDalamRentang, type InvoiceRincian } from "@/lib/rincian-penjualan";
+import { acaraDalamRentang, dokumenPerBulan, type InvoiceRincian, nilaiPerBulan, rincianInvoice } from "@/lib/rincian-penjualan";
 import { tanggalAcaraDokumen } from "@/lib/tanggal";
 import { prisma } from "@/lib/prisma";
 import type { SaringMilik } from "@/lib/rbac";
@@ -145,15 +145,27 @@ export async function ambilLaporan(saring: SaringLaporan, milik: SaringMilik) {
   );
   const aktif = tagihan.filter((t) => t.status !== "cancelled");
 
+  // Menurut tanggal acara, invoice lintas bulan hanya menyumbang bagian bulan
+  // acaranya yang jatuh di rentang ini (Rama, 10 Des 2026) — rumus pembagian
+  // yang sama dengan Excel "Per bulan (acara)" dan Dashboard.
+  const bulanAcara = (t: (typeof aktif)[number]) =>
+    new Set(tanggalAcaraDokumen(t.invoice_event_dates, t.event_date, t.event_days).map((x) => x.toISOString().slice(0, 7)));
+  const lintas = saring.dasar === "acara" ? aktif.filter((t) => bulanAcara(t).size > 1) : [];
+  const bagianBulan = new Map(
+    (lintas.length ? await ambilRincian(saring, milik, lintas.map((t) => t.id)) : []).map((inv) => [inv.nomor, nilaiPerBulan(rincianInvoice(inv))]),
+  );
+  const dokumen = aktif.flatMap((t) => {
+    const tanggalAcara = tanggalAcaraDokumen(t.invoice_event_dates, t.event_date, t.event_days);
+    const perBulan = bagianBulan.get(t.invoice_number);
+    if (!perBulan) return [{ grand_total: d(t.grand_total), paid_amount: d(t.paid_amount), tanggalAcara }];
+    return dokumenPerBulan(perBulan, tanggalAcara, t.paid_amount).filter((b) =>
+      acaraDalamRentang(tanggalAcara, t.invoice_date, saring.dari, saring.sampai, b.bulan),
+    );
+  });
+
   // Penjualan diakui ketika ACARANYA sudah terjadi, bukan ketika invoicenya
   // terbit. Lihat catatan panjang di lib/pengakuan.ts.
-  const pengakuan = ringkasPengakuan(
-    aktif.map((t) => ({
-      grand_total: t.grand_total,
-      paid_amount: t.paid_amount,
-      tanggalAcara: tanggalAcaraDokumen(t.invoice_event_dates, t.event_date, t.event_days),
-    })),
-  );
+  const pengakuan = ringkasPengakuan(dokumen);
 
   const baris = tagihan.map((t) => {
     const tanggalAcara = tanggalAcaraDokumen(
@@ -248,8 +260,9 @@ export async function ambilLaporan(saring: SaringLaporan, milik: SaringMilik) {
       penawaranDisetujui: penawaran.filter((q) => q.status === "approved").length,
 
       jumlahTagihan: aktif.length,
-      nilaiTagihan: aktif.reduce((j, t) => j.plus(d(t.grand_total)), d(0)),
-      totalTerbayar: aktif.reduce((j, t) => j.plus(d(t.paid_amount)), d(0)),
+      nilaiTagihan: dokumen.reduce((j, t) => j.plus(t.grand_total), d(0)),
+      totalTerbayar: dokumen.reduce((j, t) => j.plus(t.paid_amount), d(0)),
+      jumlahLintasBulan: lintas.length,
 
       // Ketiganya selalu berjumlah sama dengan nilaiTagihan.
       penjualanDiakui: pengakuan.diakui,

@@ -304,6 +304,22 @@ export function nilaiPerBulan(baris: BarisRincian[]): Map<string, Decimal> {
 }
 
 /**
+ * Invoice lintas bulan sebagai satu dokumen pengakuan per bulan acara (kartu Laporan penjualan menurut tanggal
+ * acara): nilai = bagian bulan itu, tanggal acara = hari acara di bulan itu, dan uang yang sudah masuk
+ * dialokasikan ke bulan paling awal dulu (DP menutup bagian yang lebih dulu dilayani).
+ */
+export function dokumenPerBulan(perBulan: Map<string, Decimal>, tanggalAcara: Date[], dibayar: NilaiUang) {
+  let sisa = d(dibayar);
+  return [...perBulan]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([bulan, nilai]) => {
+      const bayar = Decimal.max(0, Decimal.min(sisa, nilai));
+      sisa = sisa.minus(bayar);
+      return { bulan, grand_total: nilai, paid_amount: bayar, tanggalAcara: tanggalAcara.filter((t) => kunciBulan(t) === bulan) };
+    });
+}
+
+/**
  * Apakah bagian bulan `bulan` invoice ini (atau seluruh invoice bila bulan kosong) punya hari acara di rentang
  * [dari, sampai] ("YYYY-MM-DD", kosong = tak terbatas). Invoice tanpa tanggal acara memakai tanggal invoice.
  */

@@ -2,8 +2,8 @@ import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
 
 import { buatBukuPenjualan } from "./excel-penjualan";
-import { acaraDalamRentang, type InvoiceRincian, nilaiPerBulan, rincianInvoice, ringkasPer, selisihRincian } from "./rincian-penjualan";
-import { hitungTotalDokumen } from "./uang";
+import { acaraDalamRentang, dokumenPerBulan, type InvoiceRincian, nilaiPerBulan, rincianInvoice, ringkasPer, selisihRincian } from "./rincian-penjualan";
+import { d, hitungTotalDokumen } from "./uang";
 
 const tgl = (s: string) => new Date(`${s}T00:00:00Z`);
 
@@ -211,6 +211,15 @@ describe("rincian penjualan per menu (format Mas Reza)", () => {
     const nov = b.filter((x) => x.bulan === "2026-11");
     expect(nov[0].pbjt.toNumber()).toBe(2_583_000);
     expect(ringkasPer(b, (x) => x.bulan).map((r) => r.total.toNumber())).toEqual([32_573_886, 88_276_114]);
+  });
+
+  it("dokumenPerBulan: bayar menutup bulan paling awal dulu, tanggal acara ikut bulannya", () => {
+    const perBulan = new Map([["2026-12", d(88_276_114)], ["2026-11", d(32_573_886)]]);
+    const acara = ["2026-11-29", "2026-11-30", "2026-12-01"].map(tgl);
+    const [nov, des] = dokumenPerBulan(perBulan, acara, 50_000_000);
+    expect([nov.bulan, nov.paid_amount.toNumber(), nov.tanggalAcara.length]).toEqual(["2026-11", 32_573_886, 2]);
+    expect([des.bulan, des.paid_amount.toNumber(), des.tanggalAcara.length]).toEqual(["2026-12", 17_426_114, 1]);
+    expect(dokumenPerBulan(perBulan, acara, 0).map((x) => x.paid_amount.toNumber())).toEqual([0, 0]);
   });
 
   it("acaraDalamRentang: per bagian bulan; tanpa tanggal acara memakai tanggal invoice", () => {
