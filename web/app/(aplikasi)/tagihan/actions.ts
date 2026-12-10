@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { bacaAlasanPembatalan } from "@/lib/pembatalan";
+import { batalkanEventInvoice } from "@/lib/pembatalan-event";
 import { hariIniWib } from "@/lib/kalender";
 import { bolehKelolaUang } from "@/lib/peran";
 import { prisma } from "@/lib/prisma";
@@ -28,7 +29,7 @@ export async function batalkanTagihan(id: string, alasan: string): Promise<void>
 
   const tagihan = await prisma.invoices.findUnique({
     where: { id: BigInt(id) },
-    select: { paid_amount: true, status: true },
+    select: { paid_amount: true, status: true, invoice_number: true },
   });
   if (!tagihan) throw new Error("Invoice tidak ditemukan.");
 
@@ -48,9 +49,12 @@ export async function batalkanTagihan(id: string, alasan: string): Promise<void>
       updated_at: new Date(),
     },
   });
+  // D-262: event order ini ikut batal (bila tak ada invoice lain yang masih hidup).
+  await batalkanEventInvoice(BigInt(id), tagihan.invoice_number, baca.alasan, BigInt(sesi.id));
 
   revalidatePath("/tagihan");
   revalidatePath(`/tagihan/${id}`);
+  revalidatePath("/event");
 }
 
 export async function hapusTagihan(id: string): Promise<void> {

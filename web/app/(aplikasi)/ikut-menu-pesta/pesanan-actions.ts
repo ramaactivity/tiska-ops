@@ -8,6 +8,7 @@ import type { PesanPush } from "@/lib/hitung/notifikasi";
 import { catatPesanan } from "@/lib/ikut-menu-pesta";
 import { bacaAlasanPembatalan } from "@/lib/pembatalan";
 import { aksesPenuh } from "@/lib/peran";
+import { batalkanEventInvoice } from "@/lib/pembatalan-event";
 import { prisma } from "@/lib/prisma";
 import { kirimNanti } from "@/lib/push";
 import { pastikanIzin } from "@/lib/rbac";
@@ -76,7 +77,7 @@ export async function batalkanPesanan(idPesanan: string, alasan: string): Promis
   if (!/^\d+$/.test(idPesanan)) return { ok: false, pesan: "Permintaan tidak sah." };
   const o = await prisma.retail_orders.findUnique({
     where: { id: BigInt(idPesanan) },
-    select: { program_id: true, status: true, invoice_id: true, invoices: { select: { paid_amount: true } } },
+    select: { program_id: true, status: true, invoice_id: true, invoices: { select: { paid_amount: true, invoice_number: true } } },
   });
   if (!o || o.status !== "aktif") return { ok: false, pesan: "Pesanan tidak ditemukan atau sudah batal." };
   if (o.invoices && Number(o.invoices.paid_amount) > 0) return { ok: false, pesan: "Pesanan ini sudah dibayar. Hapus payment-nya dulu di menu Payment." };
@@ -91,6 +92,8 @@ export async function batalkanPesanan(idPesanan: string, alasan: string): Promis
         ]
       : []),
   ]);
+  // D-262: event pesanan ini (bila sudah dibuat) ikut batal.
+  if (o.invoice_id && o.invoices) await batalkanEventInvoice(o.invoice_id, o.invoices.invoice_number, baca.alasan, BigInt(sesi.id));
   revalidatePath(`/ikut-menu-pesta/${o.program_id}`);
   return { ok: true };
 }
