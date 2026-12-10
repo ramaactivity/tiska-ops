@@ -1,4 +1,4 @@
-import { CircleCheck, CircleDashed, CircleX, ExternalLink, Globe, Search, Sparkles, TrendingUp } from "lucide-react";
+import { CircleCheck, CircleDashed, CircleX, ExternalLink, Globe, MessageCircle, Search, Sparkles, TrendingUp } from "lucide-react";
 import type { Metadata } from "next";
 
 import { BingkaiTabel, Halaman, KepalaHalaman, Pil, Td, Th } from "@/components/halaman";
@@ -8,6 +8,7 @@ import { awalHariWib, JATAH_HARIAN, statusGoogle, susunIndeks } from "@/lib/mint
 import { prisma } from "@/lib/prisma";
 import { wajibIzin } from "@/lib/rbac";
 import {
+  ambilKlikWa,
   gerak,
   jenisDomain,
   kinerjaPencarian,
@@ -20,8 +21,10 @@ import {
   tokenGsc,
   totalPencarian,
   type BarisPencarian,
+  type KlikWa,
 } from "@/lib/seo";
 
+import { KlikWhatsApp } from "./klik-whatsapp";
 import { MintaIndeks } from "./minta-indeks";
 
 export const metadata: Metadata = { title: "SEO & GEO" };
@@ -49,6 +52,15 @@ async function daftarHalaman(): Promise<{ paths: string[]; galat: null } | { pat
   }
 }
 
+/** Klik tombol WhatsApp di website. Galat ditampilkan, tidak ditelan jadi angka nol. */
+async function dataKlikWa(): Promise<{ status: "ok"; data: KlikWa } | { status: "galat"; pesan: string }> {
+  try {
+    return { status: "ok", data: await ambilKlikWa(28) };
+  } catch (e) {
+    return { status: "galat", pesan: (e as Error).message };
+  }
+}
+
 /** Data Search Console langsung (bukan dari tabel) — selalu segar, tanpa jatah harian yang berarti. */
 async function dataPencarian() {
   const kunci = kunciGsc();
@@ -73,13 +85,14 @@ export default async function HalamanSeoGeo() {
 
   const seminggu = hariLalu(8);
   const hari = hariIniWib();
-  const [teknisMentah, putaranPeringkat, putaranIndeks, cari, sitemap, permintaan] = await Promise.all([
+  const [teknisMentah, putaranPeringkat, putaranIndeks, cari, sitemap, permintaan, wa] = await Promise.all([
     prisma.seo_checks.findMany({ where: { kind: "teknis", checked_at: { gte: seminggu } }, orderBy: { checked_at: "desc" } }),
     prisma.seo_checks.findMany({ where: { kind: "peringkat" }, distinct: ["checked_at"], orderBy: { checked_at: "desc" }, take: 2, select: { checked_at: true } }),
     prisma.seo_checks.findFirst({ where: { kind: "indeks" }, orderBy: { checked_at: "desc" }, select: { checked_at: true } }),
     dataPencarian(),
     daftarHalaman(),
     prisma.website_index_requests.findMany({ orderBy: { requested_at: "desc" }, select: { path: true, requested_at: true } }),
+    dataKlikWa(),
   ]);
   // Tiap butir teknis: hasil terbarunya (butir "Pantau peringkat" hanya ditulis pada hari cek peringkat).
   const teknisMap = new Map(teknisMentah.toReversed().map((t) => [t.query, t]));
@@ -171,6 +184,16 @@ export default async function HalamanSeoGeo() {
               <TabelPencarian judul="Halaman" baris={cari.halaman.map((b) => ({ ...b, kunci: b.kunci.replace(SITUS, "") || "/" }))} />
             </div>
           )}
+        </section>
+
+        {/* ── Klik tombol WhatsApp di website ── */}
+        <section className="kartu px-5 py-5 sm:px-7 sm:py-6">
+          <h2 className="flex items-center gap-2 text-lg font-semibold text-primary-strong"><MessageCircle className="size-5" /> Klik tombol WhatsApp di website</h2>
+          <p className="mt-0.5 text-[0.9375rem] text-muted-foreground">
+            Berapa kali pengunjung tiskacatering.com membuka chat WhatsApp Tiska, 28 hari terakhir. Satu orang bisa mengeklik lebih dari sekali, dan tidak semua yang membuka chat jadi mengirim pesan.
+          </p>
+          {wa.status === "galat" && <PerluSambung judul="Belum bisa membaca website" isi={wa.pesan} />}
+          {wa.status === "ok" && <KlikWhatsApp data={wa.data} hari={hari} keterangan={selisih(wa.data.kini, wa.data.lalu)} />}
         </section>
 
         {/* ── Peringkat per kata kunci ── */}

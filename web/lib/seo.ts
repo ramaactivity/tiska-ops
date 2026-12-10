@@ -4,7 +4,8 @@
  * Sumber data:
  *  - SerpApi (SERPAPI_KEY, gratis 250 cek/bulan): peringkat Google.co.id dari Jakarta + AI Overview (GEO).
  *  - Search Console lewat service account (GSC_SA_KEY): status indeks per halaman + kata kunci/klik/tayangan asli.
- *  - Jembatan website (WEBSITE_OPS_SECRET): daftar panduan & tombol tahan (website /api/panduan).
+ *  - Jembatan website (WEBSITE_OPS_SECRET): daftar panduan & tombol tahan (website /api/panduan),
+ *    klik tombol WhatsApp (website /api/wa-klik).
  * Modul ini murni kecuali fungsi yang menerima `ambil` (fetch) — dites lib/seo.test.ts.
  */
 import { importPKCS8, SignJWT } from "jose";
@@ -285,4 +286,22 @@ export async function ambilArtikelWebsite(ambil: typeof fetch = fetch): Promise<
   const r = await ambil(`${SITUS}/api/panduan`, { headers: { "x-ops-secret": rahasia }, cache: "no-store", signal: AbortSignal.timeout(15_000) });
   if (!r.ok) throw new Error(`website menjawab ${r.status}`);
   return (await r.json()) as { hari: string; artikel: ArtikelWebsite[] };
+}
+
+export type KlikWa = {
+  hari: number;
+  kini: number;
+  lalu: number;
+  perHari: { tanggal: string; klik: number }[];
+  halaman: { kunci: string; klik: number }[];
+  tombol: { kunci: string; klik: number }[];
+};
+
+/** Klik tombol WhatsApp di website, `hari` hari terakhir + periode sebelumnya (hari dihitung WIB). */
+export async function ambilKlikWa(hari = 28, ambil: typeof fetch = fetch): Promise<KlikWa> {
+  const rahasia = process.env.WEBSITE_OPS_SECRET;
+  if (!rahasia) throw new Error("WEBSITE_OPS_SECRET belum diisi");
+  const r = await ambil(`${SITUS}/api/wa-klik?hari=${hari}`, { headers: { "x-ops-secret": rahasia }, cache: "no-store", signal: AbortSignal.timeout(15_000) });
+  if (!r.ok) throw new Error(`website menjawab ${r.status}`);
+  return (await r.json()) as KlikWa;
 }
