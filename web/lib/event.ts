@@ -1,6 +1,7 @@
 import "server-only";
 
-import { batasKunci, caraLayananBawaan, type ItemEvent } from "./hitung/event";
+import { sinkronBiayaEvent } from "./biaya-stok";
+import { batasKunci, caraLayananBawaan, type ItemEvent, ringkasPerubahan } from "./hitung/event";
 import { prisma } from "./prisma";
 
 const tgl = (t: Date | null) => (t ? t.toISOString().slice(0, 10) : null);
@@ -192,4 +193,66 @@ export async function simpanEventBaru(sumber: SumberEvent, oleh: bigint, penangg
     await tx.event_items.createMany({ data: barisEvent(e.id, isi.items) });
     return e.id;
   });
+}
+
+type EventDiperbarui = { id: bigint; quotation_id: bigint | null; invoice_id: bigint | null; change_count: number; lock_at: Date | null };
+
+/**
+ * Ambil ulang isi pesanan dari invoice/quotation → event_items + catatan "UPDATE ke-n" (D-049).
+ * Satu jalur untuk tombol Perbarui dan simpan invoice (D-261). Hasil kosong = isi sudah sama.
+ */
+export async function perbaruiIsiEvent(e: EventDiperbarui, oleh: bigint, { abaikanKunci }: { abaikanKunci: boolean }): Promise<string[]> {
+  const isi = await isiPesananEvent(sumberEvent(e));
+  const lama = itemDariDb(await prisma.event_items.findMany({ where: { event_id: e.id }, orderBy: { sort: "asc" } }));
+  const ringkas = ringkasPerubahan(lama, isi.items);
+  if (!ringkas.length) return ringkas;
+  const lewat = Boolean(e.lock_at && e.lock_at < new Date());
+  if (lewat && !abaikanKunci) throw new Error("Sudah lewat batas perubahan — minta owner yang memperbarui.");
+  await prisma.$transaction([
+    prisma.event_items.deleteMany({ where: { event_id: e.id } }),
+    prisma.event_items.createMany({ data: barisEvent(e.id, isi.items) }),
+    prisma.events.update({
+      where: { id: e.id },
+      data: {
+        change_count: e.change_count + 1,
+        invoice_id: isi.invoiceId,
+        first_date: isi.pertama ? new Date(`${isi.pertama}T00:00:00Z`) : null,
+        lock_at: batasKunci(isi.pertama, isi.adaBuffet),
+        updated_at: new Date(),
+      },
+    }),
+    prisma.event_changes.create({
+      data: { event_id: e.id, change_no: e.change_count + 1, summary: ringkas.join("\n"), after_lock: lewat, created_by: oleh },
+    }),
+  ]);
+  if (String(isi.invoiceId ?? "") !== String(e.invoice_id ?? "")) {
+    // Invoice event berganti → biaya otomatis (RAB, Biaya Sewa, barang keluar; D-146–D-148) pindah ke invoice yang benar.
+    await prisma.$transaction((tx) => sinkronBiayaEvent(tx, e.id, oleh));
+  }
+  return ringkas;
+}
+
+/**
+ * Invoice disimpan → event-nya dibuat bila belum ada, atau isinya diperbarui (D-261, Rama 10 Des 2026:
+ * "invoice otomatis jadi event, selalu sinkron"). Sesudah batas kunci tetap diperbarui — tercatat
+ * after_lock di "UPDATE ke-n". Invoice batal, event selesai/batal, dan invoice tanpa tanggal acara dilewati.
+ */
+export async function sinkronEventInvoice(idInvoice: bigint, oleh: bigint): Promise<"dibuat" | "diperbarui" | "sama" | "dilewati"> {
+  const t = await prisma.invoices.findUniqueOrThrow({
+    where: { id: idInvoice },
+    select: { status: true, quotation_id: true, created_by: true, event_date: true, _count: { select: { invoice_event_dates: true } } },
+  });
+  if (t.status === "cancelled") return "dilewati";
+  const ada = await prisma.events.findFirst({
+    where: { OR: [{ invoice_id: idInvoice }, ...(t.quotation_id !== null ? [{ quotation_id: t.quotation_id }] : [])] },
+    select: { id: true, quotation_id: true, invoice_id: true, change_count: true, lock_at: true, status: true },
+  });
+  if (ada) {
+    if (ada.status === "selesai" || ada.status === "batal") return "dilewati";
+    return (await perbaruiIsiEvent(ada, oleh, { abaikanKunci: true })).length ? "diperbarui" : "sama";
+  }
+  if (!t.event_date && !t._count.invoice_event_dates) return "dilewati";
+  // Invoice yang punya quotation memakai jalur quotation, supaya satu order tetap satu event (D-257).
+  await simpanEventBaru(t.quotation_id !== null ? { quotation: t.quotation_id } : { invoice: idInvoice }, oleh, t.created_by ?? oleh);
+  return "dibuat";
 }

@@ -5,8 +5,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { eventMiliknya } from "@/lib/event-akses";
-import { barisEvent, isiPesananEvent, itemDariDb, simpanEventBaru, sumberEvent } from "@/lib/event";
-import { batasKunci, CARA_LAYANAN, ringkasPerubahan, STATUS_EVENT } from "@/lib/hitung/event";
+import { perbaruiIsiEvent, simpanEventBaru } from "@/lib/event";
+import { CARA_LAYANAN, STATUS_EVENT } from "@/lib/hitung/event";
 import { pesanDitugaskan, pesanRefundMenunggu } from "@/lib/hitung/notifikasi";
 import { hitungRefund } from "@/lib/hitung/pembatalan-event";
 import { PERAN_TUGAS } from "@/lib/hitung/penugasan";
@@ -14,7 +14,6 @@ import { bacaAlasanPembatalan } from "@/lib/pembatalan";
 import { dibayarEvent } from "@/lib/pembatalan-event";
 import { bacaPengaturanBisnis } from "@/lib/pengaturan";
 import { aksesPenuh, bolehKelolaUang, bolehUbahEvent, PERAN_PENANGGUNG_JAWAB } from "@/lib/peran";
-import { sinkronBiayaEvent } from "@/lib/biaya-stok";
 import { prisma } from "@/lib/prisma";
 import { kirimNanti } from "@/lib/push";
 import { hanyaMiliknya, pastikanIzin } from "@/lib/rbac";
@@ -82,36 +81,10 @@ export async function buatEventDariInvoice(idInvoice: string): Promise<void> {
 /** Ambil ulang isi pesanan dari invoice/quotation → "UPDATE ke-n". Sesudah batas kunci hanya owner. */
 export async function perbaruiEvent(id: string): Promise<{ pesan: string }> {
   const { sesi, e } = await eventSaya(id);
-  const isi = await isiPesananEvent(sumberEvent(e));
-  const lama = itemDariDb(await prisma.event_items.findMany({ where: { event_id: e.id }, orderBy: { sort: "asc" } }));
-  const ringkas = ringkasPerubahan(lama, isi.items);
+  const ringkas = await perbaruiIsiEvent(e, BigInt(sesi.id), { abaikanKunci: aksesPenuh(sesi.peran) });
   if (!ringkas.length) return { pesan: "Isi pesanan sama dengan event — tidak ada yang diperbarui." };
-  const lewat = Boolean(e.lock_at && e.lock_at < new Date());
-  if (lewat && !aksesPenuh(sesi.peran)) throw new Error("Sudah lewat batas perubahan — minta owner yang memperbarui.");
-  const ke = e.change_count + 1;
-  await prisma.$transaction([
-    prisma.event_items.deleteMany({ where: { event_id: e.id } }),
-    prisma.event_items.createMany({ data: barisEvent(e.id, isi.items) }),
-    prisma.events.update({
-      where: { id: e.id },
-      data: {
-        change_count: ke,
-        invoice_id: isi.invoiceId,
-        first_date: isi.pertama ? new Date(`${isi.pertama}T00:00:00Z`) : null,
-        lock_at: batasKunci(isi.pertama, isi.adaBuffet),
-        updated_at: new Date(),
-      },
-    }),
-    prisma.event_changes.create({
-      data: { event_id: e.id, change_no: ke, summary: ringkas.join("\n"), after_lock: lewat, created_by: BigInt(sesi.id) },
-    }),
-  ]);
-  if (String(isi.invoiceId ?? "") !== String(e.invoice_id ?? "")) {
-    // Invoice event berganti → biaya otomatis (RAB, Biaya Sewa, barang keluar; D-146–D-148) pindah ke invoice yang benar.
-    await prisma.$transaction((tx) => sinkronBiayaEvent(tx, e.id, BigInt(sesi.id)));
-  }
   revalidatePath(`/event/${id}`);
-  return { pesan: `UPDATE ke-${ke} tercatat (${ringkas.length} perubahan).` };
+  return { pesan: `UPDATE ke-${e.change_count + 1} tercatat (${ringkas.length} perubahan).` };
 }
 
 export async function ubahStatusEvent(id: string, status: string): Promise<void> {

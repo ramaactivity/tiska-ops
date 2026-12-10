@@ -11,6 +11,7 @@ import {
   siapkanDokumen,
 } from "@/lib/dokumen";
 import { tulisBiayaTambahanTagihan } from "@/lib/biaya-tambahan";
+import { sinkronEventInvoice } from "@/lib/event";
 import { tulisTanggalAcaraTagihan } from "@/lib/tanggal-acara";
 import { salinPerkiraanBiaya } from "@/lib/margin";
 import {
@@ -207,8 +208,17 @@ export async function simpanTagihan(
     return pesanGagal(galat, "Invoice gagal disimpan. Tidak ada data yang berubah.");
   }
 
+  // Invoice = sumber isi event (D-261): event dibuat/diperbarui otomatis. Invoice sudah tersimpan;
+  // bila langkah ini gagal, tombol Perbarui / Buat event di halaman event & invoice tetap jadi cadangan.
+  try {
+    await sinkronEventInvoice(BigInt(idHasil), BigInt(sesi.id));
+  } catch (galat) {
+    console.error("[sinkron event]", idHasil, (galat as Error).message);
+  }
+
   revalidatePath("/tagihan");
   revalidatePath(`/tagihan/${idHasil}`);
+  revalidatePath("/event");
   if (dariPenawaran) revalidatePath(`/penawaran/${dariPenawaran}`);
 
   redirect(`/tagihan/${idHasil}?tersimpan=1`);
