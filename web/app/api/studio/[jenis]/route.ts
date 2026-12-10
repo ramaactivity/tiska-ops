@@ -11,7 +11,7 @@ import { alamatPublik } from "@/lib/r2";
 
 /* ==========================================================================
    API STUDIO KONTEN — baca-saja untuk desain (kartu nama menu, poster promo).
-   GET /api/studio/menu | /api/studio/event?dari=YYYY-MM-DD&sampai=YYYY-MM-DD | /api/studio/paket
+   GET /api/studio/menu | /api/studio/event?dari=YYYY-MM-DD&sampai=YYYY-MM-DD | /api/studio/paket | /api/studio/pricelist
    Dijaga "Authorization: Bearer <STUDIO_API_TOKEN>". Rahasia bisnis TIDAK keluar:
    tanpa HPP/hpp_snapshot/margin/biaya, tanpa nomor HP & alamat lengkap klien, tanpa catatan internal.
    Harga yang keluar hanya harga JUAL paket.
@@ -194,6 +194,43 @@ async function paket() {
   }));
 }
 
+async function pricelist(url: URL) {
+  // Hanya yang aktif & punya berkas aktif — sama dengan yang bisa dibuka klien lewat /pl/<slug>.
+  // Tanpa canva_url & catatan (internal). Link /pl/ publik, tanpa login, selalu versi terbaru.
+  const rows = await prisma.pricelists.findMany({
+    where: { status: "aktif", pricelist_files: { some: { is_active: true } } },
+    orderBy: { code: "asc" },
+    select: {
+      id: true,
+      code: true,
+      slug: true,
+      name: true,
+      segment: true,
+      region: true,
+      venue: true,
+      seasonal: true,
+      pricelist_files: { where: { is_active: true }, take: 1, select: { version: true, created_at: true, file_size: true, pages: true } },
+    },
+  });
+  return rows.map((p) => {
+    const f = p.pricelist_files[0];
+    return {
+      id: p.id.toString(),
+      kode: p.code,
+      judul: p.name,
+      segmen: p.segment,
+      wilayah: p.region,
+      venue: p.venue,
+      musiman: p.seasonal,
+      versi: f.version,
+      tanggal: tgl(f.created_at),
+      ukuran_byte: Number(f.file_size),
+      halaman: f.pages,
+      pdf: `${url.origin}/pl/${p.slug}?versi=asli`,
+    };
+  });
+}
+
 export async function GET(req: Request, { params }: { params: Promise<{ jenis: string }> }) {
   if (!bolehMasuk(req)) return NextResponse.json({ pesan: "Tidak ada akses." }, { status: 401 });
   const { jenis } = await params;
@@ -201,7 +238,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ jenis: s
     if (jenis === "menu") return NextResponse.json({ data: await menu() });
     if (jenis === "event") return NextResponse.json({ data: await event(new URL(req.url)) });
     if (jenis === "paket") return NextResponse.json({ data: await paket() });
-    return NextResponse.json({ pesan: "Jenis: menu | event | paket." }, { status: 404 });
+    if (jenis === "pricelist") return NextResponse.json({ data: await pricelist(new URL(req.url)) });
+    return NextResponse.json({ pesan: "Jenis: menu | event | paket | pricelist." }, { status: 404 });
   } catch (e) {
     console.error("[api/studio]", jenis, (e as Error).message);
     return NextResponse.json({ pesan: (e as Error).message }, { status: 400 });
