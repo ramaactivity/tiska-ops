@@ -50,11 +50,18 @@ const JENIS_TAGIH: Record<string, string> = { wa: "Pengingat WA", telepon: "Dite
 
 export const dynamic = "force-dynamic";
 
+/** D-261: hasil sinkron event sesudah simpan invoice, ditampilkan di toast tersimpan. */
+const KABAR_EVENT: Record<string, string> = {
+  dibuat: "Event baru ikut dibuat dari invoice ini. ",
+  diperbarui: "Event ikut diperbarui — dapur membaca isi terbaru. ",
+  gagal: "Event belum ikut diperbarui: buka event-nya lalu tekan Perbarui. ",
+};
+
 export default async function HalamanDetailTagihan({ params, searchParams }: PageProps<"/tagihan/[id]">) {
   const sesi = await wajibIzin("tagihan");
 
   const { id } = await params;
-  const { tab: tabDipilih, tersimpan, sudah_ada: sudahAda } = await searchParams;
+  const { tab: tabDipilih, tersimpan, sudah_ada: sudahAda, event: kabarEvent } = await searchParams;
 
   const t = await prisma.invoices.findFirst({
     where: { id: BigInt(id), ...hanyaMiliknya(sesi) },
@@ -302,7 +309,11 @@ export default async function HalamanDetailTagihan({ params, searchParams }: Pag
       <ToastTersimpan
         tampil={tersimpan === "1" || sudahAda === "1"}
         pesan={sudahAda === "1" ? `Quotation itu sudah punya invoice: ${t.invoice_number}` : `${t.invoice_number} tersimpan`}
-        keterangan={sudahAda === "1" ? "Satu quotation hanya menjadi satu invoice — ini invoicenya." : "Berikutnya: cetak lalu kirim PDF ke customer."}
+        keterangan={
+          sudahAda === "1"
+            ? "Satu quotation hanya menjadi satu invoice — ini invoicenya."
+            : `${KABAR_EVENT[String(kabarEvent)] ?? ""}Berikutnya: cetak lalu kirim PDF ke customer.`
+        }
         aksi={sudahAda === "1" ? undefined : { label: "Cetak & kirim", href: `/tagihan/${t.id}/cetak`, tabBaru: true }}
       />
       <HangatkanPdf />

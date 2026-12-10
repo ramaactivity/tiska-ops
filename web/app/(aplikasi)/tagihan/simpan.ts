@@ -210,10 +210,13 @@ export async function simpanTagihan(
 
   // Invoice = sumber isi event (D-261): event dibuat/diperbarui otomatis. Invoice sudah tersimpan;
   // bila langkah ini gagal, tombol Perbarui / Buat event di halaman event & invoice tetap jadi cadangan.
+  let kabarEvent = "";
   try {
-    await sinkronEventInvoice(BigInt(idHasil), BigInt(sesi.id));
+    const hasil = await sinkronEventInvoice(BigInt(idHasil), BigInt(sesi.id));
+    if (hasil === "dibuat" || hasil === "diperbarui") kabarEvent = `&event=${hasil}`;
   } catch (galat) {
     console.error("[sinkron event]", idHasil, (galat as Error).message);
+    kabarEvent = "&event=gagal";
   }
 
   revalidatePath("/tagihan");
@@ -221,5 +224,5 @@ export async function simpanTagihan(
   revalidatePath("/event");
   if (dariPenawaran) revalidatePath(`/penawaran/${dariPenawaran}`);
 
-  redirect(`/tagihan/${idHasil}?tersimpan=1`);
+  redirect(`/tagihan/${idHasil}?tersimpan=1${kabarEvent}`);
 }
