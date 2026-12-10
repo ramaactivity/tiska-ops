@@ -1693,6 +1693,13 @@ export function FormDokumen({
               <p className="text-xs text-muted-foreground">
                 {jumlahHari > 0 ? `${jumlahHari} hari · dihitung dari tanggal yang diisi` : "Belum ada tanggal"}
               </p>
+              {/* Mas Reza (10 Des): penjualan acara lintas bulan dibagi ke bulan acaranya per baris — baris tanpa
+                  tanggal ikut baris di atasnya, jadi ingatkan sekali di sini. */}
+              {new Set(tanggalAcaraIsi.map((t) => t.slice(0, 7))).size > 1 ? (
+                <p className="text-xs text-muted-foreground">
+                  Acara lintas bulan — pakai tanggal di tiap sesi (atau tulis tanggal di nama baris) supaya penjualan terbagi tepat per bulan.
+                </p>
+              ) : null}
               {/* Masukan atasan (16 Nov): mengisi awal & akhir (Min 15, Kam 19) lalu mengira terhitung 5 hari. Tanggal
                   yang bercelah → satu tombol mengisi tanggal di antaranya; acara yang memang meloncat cukup diabaikan. */}
               {(() => {

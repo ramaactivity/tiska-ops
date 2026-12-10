@@ -54,6 +54,7 @@ export default async function HalamanPembayaranBaru({
           subtotal: true,
           service_charge_amount: true,
           signatory_id: true,
+          _count: { select: { payment_details: true } },
         },
       });
 
@@ -67,6 +68,7 @@ export default async function HalamanPembayaranBaru({
         status: x.status,
         dasarPph: x.subtotal.plus(x.service_charge_amount).toString(),
         ttd: x.signatory_id?.toString() ?? null,
+        kaliBayar: x._count.payment_details,
       }));
     }
   }

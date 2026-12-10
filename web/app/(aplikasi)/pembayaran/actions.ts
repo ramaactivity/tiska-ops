@@ -97,6 +97,7 @@ export async function tagihanBelumLunas(idPelanggan: string, idPembayaran?: stri
       subtotal: true,
       service_charge_amount: true,
       signatory_id: true,
+      _count: { select: { payment_details: true } },
     },
   });
 
@@ -116,6 +117,7 @@ export async function tagihanBelumLunas(idPelanggan: string, idPembayaran?: stri
         status: t.status,
         dasarPph: t.subtotal.plus(t.service_charge_amount).toString(),
         ttd: t.signatory_id?.toString() ?? null,
+        kaliBayar: t._count.payment_details - (sendiri.gt(0) ? 1 : 0),
       };
     });
 }

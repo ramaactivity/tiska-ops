@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { tanggalSiapDisaring } from "@/lib/bentuk-form";
 import { labelPelanggan } from "@/lib/kontak";
 import { PilihCari } from "@/components/pilih-cari";
+import { PilihanChip } from "@/components/pilihan-chip";
 import { PilihTanggal } from "@/components/pilih-tanggal";
 import { SaringPeriode } from "@/components/saring-periode";
 
@@ -50,7 +51,7 @@ export function SaringLaporan({
     mulai(() => router.replace(`${jalur}?${baru.toString()}`, { scroll: false }));
   }
 
-  const adaSaring = ["dari", "sampai", "customer"].some((k) => params.get(k));
+  const adaSaring = ["dari", "sampai", "customer", "dasar"].some((k) => params.get(k));
   const dari = params.get("dari") ?? "";
   const sampai = params.get("sampai") ?? "";
 
@@ -71,6 +72,21 @@ export function SaringLaporan({
             Sampai tanggal
           </Label>
           <PilihTanggal id="sampai" value={sampai} onChange={(t) => ubahTanggal("sampai", t)} placeholder="Semua" className="w-48" />
+        </div>
+
+        {/* Dasar periode (Mas Reza, 10 Des 2026): tanggal invoice untuk sales & penagihan, tanggal acara untuk
+            pengakuan penjualan & PBJT. Invoice yang acaranya lintas bulan masuk ke tiap bulan acaranya. */}
+        <div className="flex flex-col gap-2">
+          <span className="text-xs font-medium">Periode menurut</span>
+          <PilihanChip
+            label="Periode menurut"
+            pilihan={[
+              { nilai: "", label: "Tanggal invoice" },
+              { nilai: "acara", label: "Tanggal acara" },
+            ]}
+            nilai={params.get("dasar") === "acara" ? "acara" : ""}
+            onPilih={(v) => ubah("dasar", v)}
+          />
         </div>
 
         <div className="flex flex-col gap-2">

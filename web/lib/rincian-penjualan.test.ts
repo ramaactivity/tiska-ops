@@ -2,7 +2,7 @@ import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
 
 import { buatBukuPenjualan } from "./excel-penjualan";
-import { type InvoiceRincian, rincianInvoice, ringkasPer, selisihRincian } from "./rincian-penjualan";
+import { acaraDalamRentang, type InvoiceRincian, nilaiPerBulan, rincianInvoice, ringkasPer, selisihRincian } from "./rincian-penjualan";
 import { hitungTotalDokumen } from "./uang";
 
 const tgl = (s: string) => new Date(`${s}T00:00:00Z`);
@@ -143,12 +143,81 @@ describe("rincian penjualan per menu (format Mas Reza)", () => {
     ]);
   });
 
-  it("tanggal pesanan = hari pertama acara, atau tanggal sesi barisnya", () => {
+  it("tanggal pesanan = tanggal sesi, tanggal di nama baris, ikut baris di atas, atau hari pertama acara", () => {
     const inv = invoiceLengkap();
+    const tanpa = rincianInvoice(inv);
+    expect(tanpa[0].tanggalPesanan).toEqual(tgl("2026-11-10"));
+    expect(tanpa[0].dasarTanggal).toBe("Perkiraan: hari pertama acara");
+
     inv.items[0].sessionDate = tgl("2026-11-11");
+    inv.items[2].nama = "Lunch Box [Selasa, 10 Nov 2026]";
     const b = rincianInvoice(inv);
-    expect(b[0].tanggalPesanan).toEqual(tgl("2026-11-11"));
-    expect(b[1].tanggalPesanan).toEqual(tgl("2026-11-10"));
+    expect(b.slice(0, 3).map((x) => [x.tanggalPesanan, x.dasarTanggal])).toEqual([
+      [tgl("2026-11-11"), "Sesi"],
+      // Baris tanpa tanggal ikut baris berharga di atasnya (disetujui Mas Reza, 10 Des 2026).
+      [tgl("2026-11-11"), "Perkiraan: ikut baris di atas"],
+      [tgl("2026-11-10"), "Nama baris"],
+    ]);
+    // Tanggal di nama yang di luar rentang acara (salah ketik) tidak dipercaya.
+    inv.items[0].sessionDate = null;
+    inv.items[0].nama = "Indonesian Buffet [Rabu, 11 Nov 2025]";
+    expect(rincianInvoice(inv)[0].dasarTanggal).toBe("Perkiraan: hari pertama acara");
+  });
+
+  it("invoice satu bulan: semua baris satu bulan, bentuknya tidak berubah", () => {
+    const b = rincianInvoice(invoiceLengkap());
+    expect(new Set(b.map((x) => x.bulan))).toEqual(new Set(["2026-11"]));
+    expect(b.filter((x) => x.total !== null)).toHaveLength(1);
+    expect(selisihRincian(b).toNumber()).toBe(0);
+  });
+
+  it("invoice lintas bulan (acara 29 Nov – 3 Des): dibagi per tanggal saji, jumlahnya tepat", () => {
+    const inv: InvoiceRincian = {
+      ...invoiceLengkap(),
+      nomor: "INV/TC/UJI/001",
+      tanggal: tgl("2026-11-25"),
+      tanggalAcara: ["2026-11-29", "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03"].map(tgl),
+      catatan: null,
+      items: [
+        menu("Arrival: Organic-BBQ DINNER BUFFET (Forest to Table-East Meet West); Minggu, 29 Nov 2026", 30, 495_000),
+        menu("EQUIL Sparkling Water 380ml [1 dus = 12 pcs]", 1, 40_000, { pax: 12 }),
+        menu("Day-1: Organic-LUNCH (Peranakan-Baba Nyonya) BUFFET [Senin, 30 Nov 2026]", 30, 350_000, {
+          anak: [menu("- Regular = 20 pax; Vegetarian = 10 pax", 0, 0)],
+        }),
+        menu("Day-2: Organic-LUNCH (Korean) BUFFET [Selasa, 1 Des 2026]", 30, 350_000),
+        menu("Day-3: LUNCH (Mediterranian) BUFFET [Rabu, 2 Des 2026]", 140, 350_000),
+        menu("Day-4: LUNCH (Western) BUFFET [Kamis, 3 Des 2026]", 30, 350_000),
+      ],
+      biaya: [],
+      serviceCharge: "15437000",
+      serviceLabel: "Layanan Servis Penyediaan Perlengkapan Lunch-Dinner Buffet & Stall",
+      delivery: "0",
+      pb1Enabled: true,
+      pb1: "9583000",
+      ppn: "0",
+      total: "120850000",
+    };
+    const b = rincianInvoice(inv);
+    expect(selisihRincian(b).toNumber()).toBe(0);
+    expect([...nilaiPerBulan(b)].map(([m, n]) => [m, n.toNumber()])).toEqual([
+      ["2026-11", 32_573_886],
+      ["2026-12", 88_276_114],
+    ]);
+    expect(b.find((x) => x.uraian.startsWith("EQUIL"))?.dasarTanggal).toBe("Perkiraan: ikut baris di atas");
+    expect(b.filter((x) => x.jenis === "Layanan").map((x) => [x.bulan, x.dpp.toNumber()])).toEqual([
+      ["2026-11", 4_160_886],
+      ["2026-12", 11_276_114],
+    ]);
+    const nov = b.filter((x) => x.bulan === "2026-11");
+    expect(nov[0].pbjt.toNumber()).toBe(2_583_000);
+    expect(ringkasPer(b, (x) => x.bulan).map((r) => r.total.toNumber())).toEqual([32_573_886, 88_276_114]);
+  });
+
+  it("acaraDalamRentang: per bagian bulan; tanpa tanggal acara memakai tanggal invoice", () => {
+    const acara = [tgl("2026-11-29"), tgl("2026-12-01")];
+    expect(acaraDalamRentang(acara, tgl("2026-11-25"), "2026-12-01", "2026-12-31")).toBe(true);
+    expect(acaraDalamRentang(acara, tgl("2026-11-25"), "2026-12-01", "2026-12-31", "2026-11")).toBe(false);
+    expect(acaraDalamRentang([], tgl("2026-11-25"), "2026-11-01", "2026-11-30")).toBe(true);
   });
 
   it("invoice tanpa baris berharga tetap punya satu baris pembawa total", () => {
@@ -169,7 +238,7 @@ describe("rincian penjualan per menu (format Mas Reza)", () => {
     });
     const dibaca = new ExcelJS.Workbook();
     await dibaca.xlsx.load((await buku.xlsx.writeBuffer()) as ArrayBuffer);
-    expect(dibaca.worksheets.map((w) => w.name).slice(0, 4)).toEqual(["Rincian penjualan", "Sewa alat", "Per pelanggan", "Per bulan"]);
+    expect(dibaca.worksheets.map((w) => w.name).slice(0, 4)).toEqual(["Rincian penjualan", "Riwayat pembayaran", "Sewa alat", "Per pelanggan"]);
 
     // Lembar Sewa alat: hanya baris sewa; PPN invoice sekali di baris sewa pertamanya.
     const s = dibaca.getWorksheet("Sewa alat")!;
@@ -191,8 +260,13 @@ describe("rincian penjualan per menu (format Mas Reza)", () => {
     expect(total.formula).toBe(`SUBTOTAL(9,M7:M${6 + harap.length})`);
     expect(total.result).toBe(Number(satu.total) + Number(dua.total));
 
-    const b = dibaca.getWorksheet("Per bulan")!;
+    expect(dibaca.worksheets.map((w) => w.name).slice(4, 6)).toEqual(["Per bulan (acara)", "Per bulan (invoice)"]);
+    const b = dibaca.getWorksheet("Per bulan (invoice)")!;
     expect([b.getCell("A7").value, b.getCell("A8").value]).toEqual(["Oktober 2026", "November 2026"]);
+    // Kedua invoice beracara November → satu baris November di bulan acara.
+    const ba = dibaca.getWorksheet("Per bulan (acara)")!;
+    expect([ba.getCell("A7").value, ba.getCell("B7").value]).toEqual(["November 2026", 2]);
+    expect(r.getCell("N7").value).toBe("November 2026");
     const p = dibaca.getWorksheet("Per pelanggan")!;
     expect([p.getCell("A7").value, p.getCell("A8").value].sort()).toEqual(["Bapak Henry", "Ibu Evi"]);
   });

@@ -137,6 +137,7 @@ export default async function HalamanTagihan({ searchParams }: PageProps<"/tagih
               t.event_date,
               t.event_days,
             ).reduce<Date | null>((a, b) => (a === null || b > a ? b : a), null),
+            tanggalAcara: tanggalAcaraDokumen(t.invoice_event_dates, t.event_date, t.event_days),
           },
           sekarang,
         ),

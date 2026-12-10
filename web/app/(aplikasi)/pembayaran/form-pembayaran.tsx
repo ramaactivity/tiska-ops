@@ -17,6 +17,7 @@ import { labelTanggal } from "@/lib/kalender";
 import { labelPelanggan } from "@/lib/kontak";
 import { PilihCari } from "@/components/pilih-cari";
 import { PilihanChip } from "@/components/pilihan-chip";
+import { jenisBayar, LABEL_JENIS_BAYAR } from "@/lib/hitung/riwayat-bayar";
 import { d, rupiah, uraikanRupiah } from "@/lib/uang";
 
 import { mintaUnggahBuktiBayar, tagihanBelumLunas } from "./actions";
@@ -44,6 +45,8 @@ export type BarisTagihan = {
   dasarPph: string;
   /** Penandatangan invoice — bawaan penandatangan kwitansi (D-129). */
   ttd: string | null;
+  /** Banyaknya payment lain yang sudah menutup invoice ini — untuk "Ini pembayaran ke-n · DP/Cicilan/Pelunasan". */
+  kaliBayar?: number;
 };
 
 const METODE = [
@@ -437,6 +440,13 @@ export function FormPembayaran({
                 <tbody>
                   {tagihan.map((t) => {
                     const dicentang = t.id in alokasi;
+                    // Jenis pembayaran ini, rumus yang sama dengan riwayat di invoice & Excel. Saat mengubah payment lama
+                    // urutannya bisa berbeda, jadi hanya untuk payment baru.
+                    const nominal = uraikanRupiah(alokasi[t.id] ?? "") ?? d(0);
+                    const jenis =
+                      !idPembayaran && dicentang && nominal.gt(0) && t.kaliBayar !== undefined
+                        ? jenisBayar({ ke: t.kaliBayar + 1, sebelumnya: d(t.dibayar), nominal, total: d(t.total) })
+                        : null;
                     return (
                       <tr key={t.id} className="border-b last:border-0">
                         <td className="px-4 py-3">
@@ -452,6 +462,11 @@ export function FormPembayaran({
                             jatuh tempo {labelTanggal(t.jatuhTempo)}
                             {t.status === "overdue" ? " · lewat tempo" : ""}
                           </span>
+                          {jenis ? (
+                            <span className="mt-0.5 block text-xs font-medium text-primary">
+                              Ini pembayaran ke-{t.kaliBayar! + 1} · {LABEL_JENIS_BAYAR[jenis]}
+                            </span>
+                          ) : null}
                         </td>
                         <td className="angka px-4 py-3 text-right tabular-nums text-muted-foreground">
                           {rupiah(t.sisa)}

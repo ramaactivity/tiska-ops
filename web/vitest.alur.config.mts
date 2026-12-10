@@ -47,6 +47,7 @@ export default defineConfig({
       "scripts/laporan-sejalan.test.ts",
       "scripts/referensi-po.test.ts",
       "scripts/piutang-sejalan.test.ts",
+      "scripts/penjualan-per-bulan.test.ts",
     ],
     // Vitest tidak memuat .env sendiri; tanpa ini DATABASE_URL kosong.
     // Pengaman data asli (D-149): tes yang menulis ditolak selama DB berisi customer asli.

@@ -18,7 +18,9 @@ import { kelompokTagih } from "@/lib/hitung/penagihan";
 import { ambilPenagihan } from "@/lib/laporan-piutang";
 import { PemberitahuanAkses } from "@/components/pemberitahuan-akses";
 import { StatusPenawaran, StatusTagihan } from "@/components/lencana-status";
-import { type BarisPengakuan, cocokSaringPengakuan, pengakuanDokumen } from "@/lib/pengakuan";
+import { ambilRincian } from "@/lib/laporan-penjualan";
+import { type BarisPengakuan, cocokSaringPengakuan, pengakuanDokumen, rentangBulan } from "@/lib/pengakuan";
+import { nilaiPerBulan, rincianInvoice } from "@/lib/rincian-penjualan";
 import { ringkasTanggalAcara, tanggalAcaraDokumen } from "@/lib/tanggal";
 import { prisma } from "@/lib/prisma";
 import { BannerCuti } from "@/app/(aplikasi)/cuti/banner-cuti";
@@ -86,6 +88,8 @@ export default async function HalamanDasbor({ searchParams }: PageProps<"/dasbor
       prisma.invoices.findMany({
         where: { ...milik, status: { not: "cancelled" } },
         select: {
+          id: true,
+          invoice_number: true,
           grand_total: true,
           paid_amount: true,
           due_date: true,
@@ -136,10 +140,14 @@ export default async function HalamanDasbor({ searchParams }: PageProps<"/dasbor
     const tanggalAcara = tanggalAcaraDokumen(t.invoice_event_dates, t.event_date, t.event_days);
 
     return {
+      id: t.id,
+      nomor: t.invoice_number,
+      lintasBulan: new Set(tanggalAcara.map((x) => x.toISOString().slice(0, 7))).size > 1,
       dueDate: t.due_date,
       hasil: pengakuanDokumen({ grand_total: t.grand_total, paid_amount: t.paid_amount, tanggalAcara }, sekarang),
       acaraTerakhir: tanggalAcara.reduce<Date | null>((a, b) => (a === null || b > a ? b : a), null),
-    } satisfies BarisPengakuan;
+      tanggalAcara,
+    } satisfies BarisPengakuan & Record<string, unknown>;
   });
 
   // Dihitung dengan penyaring yang SAMA PERSIS dengan yang dipakai daftar
@@ -162,7 +170,17 @@ export default async function HalamanDasbor({ searchParams }: PageProps<"/dasbor
   // "Bulan ini" kini berarti ACARANYA terjadi bulan ini, bukan invoicenya
   // terbit bulan ini. Itulah bulan penjualannya benar-benar diakui.
   const diakuiBulanIni = cocok("diakui-bulan-ini");
-  const nilaiBulanIni = diakuiBulanIni.reduce((j, x) => j.plus(x.hasil.diakui), d(0));
+  // Invoice yang acaranya lintas bulan hanya menyumbang bagian bulan ini (rumus yang sama dengan Excel
+  // "Per bulan (acara)", lib/rincian-penjualan). Rinciannya diambil hanya untuk invoice itu — jarang sekali.
+  const lintas = diakuiBulanIni.filter((x) => x.lintasBulan);
+  const kunciBulanIni = rentangBulan(sekarang).awal.toISOString().slice(0, 7);
+  const bagianBulanIni = new Map(
+    (lintas.length ? await ambilRincian({ dari: "", sampai: "", pelanggan: "" }, milik, lintas.map((x) => x.id)) : []).map((inv) => [
+      inv.nomor,
+      nilaiPerBulan(rincianInvoice(inv)).get(kunciBulanIni) ?? d(0),
+    ]),
+  );
+  const nilaiBulanIni = diakuiBulanIni.reduce((j, x) => j.plus(x.lintasBulan ? (bagianBulanIni.get(x.nomor) ?? d(0)) : x.hasil.diakui), d(0));
 
   // Jatuh tempo dihitung dari due_date, bukan dari kolom status: kolom status
   // adalah salinan yang perlu disegarkan, tanggalnya adalah sumbernya.

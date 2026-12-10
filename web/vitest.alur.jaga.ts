@@ -17,7 +17,7 @@ import { beforeAll, expect } from "vitest";
    ========================================================================== */
 
 // Aman di data asli: hanya membaca, atau seluruhnya di dalam transaksi yang di-rollback (biaya-rab, sesi tiska-ops-4d).
-const BACA_SAJA = new Set(["nilai-lama-tetap.test.ts", "kartu-dasbor.test.ts", "laporan-sejalan.test.ts", "piutang-sejalan.test.ts", "excel-dokumen.test.ts", "biaya-rab.test.ts"]);
+const BACA_SAJA = new Set(["nilai-lama-tetap.test.ts", "kartu-dasbor.test.ts", "laporan-sejalan.test.ts", "piutang-sejalan.test.ts", "excel-dokumen.test.ts", "biaya-rab.test.ts", "penjualan-per-bulan.test.ts"]);
 
 beforeAll(async () => {
   const berkas = path.basename(expect.getState().testPath ?? "");

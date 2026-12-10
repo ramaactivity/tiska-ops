@@ -37,6 +37,10 @@ export default async function HalamanLaporanPenjualan({
   const params = await searchParams;
   const saring = bacaSaring(params);
   const { baris: semua, pelanggan, ringkasan } = await ambilLaporan(saring, hanyaMiliknya(sesi));
+  const lintasBulan =
+    saring.dasar === "acara"
+      ? semua.filter((b) => b.status !== "cancelled" && new Set(b.tanggalAcara.map((x) => x.toISOString().slice(0, 7))).size > 1).length
+      : 0;
   const { kolom, arah } = bacaUrut(params.urut, ["nomor", "tanggal", "customer", "nilai", "sisa"] as const, "-tanggal");
   const baris = urutkan(
     semua,
@@ -99,6 +103,12 @@ export default async function HalamanLaporanPenjualan({
           href={ringkasan.jumlahJatuhTempo > 0 ? "/laporan/piutang" : undefined}
         />
       </PapanAngka>
+      {/* Kartu di atas menghitung per invoice; bagian per bulan acara ada di Excel lembar "Per bulan (acara)". */}
+      {lintasBulan > 0 ? (
+        <p className="-mt-1 mb-4 text-xs text-muted-foreground">
+          {lintasBulan} invoice acaranya lintas bulan dan dihitung utuh di angka atas. Bagian per bulannya ada di Excel, lembar &ldquo;Per bulan (acara)&rdquo;.
+        </p>
+      ) : null}
 
       <div className="mb-4">
         <StripRingkasan

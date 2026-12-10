@@ -2,8 +2,9 @@ import "server-only";
 
 import type { Prisma } from "@prisma/client";
 
+import { riwayatBayar } from "@/lib/hitung/riwayat-bayar";
 import { pengakuanDokumen, ringkasPengakuan } from "@/lib/pengakuan";
-import type { InvoiceRincian } from "@/lib/rincian-penjualan";
+import { acaraDalamRentang, type InvoiceRincian } from "@/lib/rincian-penjualan";
 import { tanggalAcaraDokumen } from "@/lib/tanggal";
 import { prisma } from "@/lib/prisma";
 import type { SaringMilik } from "@/lib/rbac";
@@ -21,6 +22,11 @@ export type SaringLaporan = {
   dari: string;
   sampai: string;
   pelanggan: string;
+  /**
+   * Dasar periode: "" = tanggal invoice (bawaan; laporan sales — Mas Reza 10 Des 2026), "acara" = tanggal acara
+   * (pengakuan penjualan & PBJT). Dengan "acara", invoice masuk bila punya hari acara di periode.
+   */
+  dasar?: "" | "acara";
 };
 
 export function bacaSaring(params: Record<string, string | string[] | undefined>): SaringLaporan {
@@ -28,7 +34,31 @@ export function bacaSaring(params: Record<string, string | string[] | undefined>
     const nilai = params[kunci];
     return typeof nilai === "string" ? nilai.trim() : "";
   };
-  return { dari: ambil("dari"), sampai: ambil("sampai"), pelanggan: ambil("customer") };
+  return { dari: ambil("dari"), sampai: ambil("sampai"), pelanggan: ambil("customer"), dasar: ambil("dasar") === "acara" ? "acara" : "" };
+}
+
+/**
+ * Penyaring tanggal untuk invoice. Dasar tanggal acara disaring longgar di database (hari acara di periode, atau
+ * tanggal acara lama event_date+event_days yang bisa menjangkau periode) lalu tepat di kode (saringAcara).
+ */
+function kondisiInvoice(saring: SaringLaporan): Prisma.invoicesWhereInput {
+  const rentang = kondisiTanggal(saring);
+  if (!rentang) return {};
+  if (saring.dasar !== "acara") return { invoice_date: rentang };
+  const mundur = rentang.gte ? new Date(rentang.gte.getTime() - 62 * 86_400_000) : undefined;
+  return {
+    OR: [
+      { invoice_event_dates: { some: { event_date: rentang } } },
+      { invoice_event_dates: { none: {} }, event_date: { ...(mundur ? { gte: mundur } : {}), ...(rentang.lte ? { lte: rentang.lte } : {}) } },
+      { invoice_event_dates: { none: {} }, event_date: null, invoice_date: rentang },
+    ],
+  };
+}
+
+/** Saringan tepat dasar tanggal acara: ada hari acara (atau tanggal invoice bila tanpa acara) di periode. */
+function saringAcara(saring: SaringLaporan) {
+  return (tanggalAcara: Date[], tanggalInvoice: Date) =>
+    saring.dasar !== "acara" || acaraDalamRentang(tanggalAcara, tanggalInvoice, saring.dari, saring.sampai);
 }
 
 function kondisiTanggal(saring: SaringLaporan) {
@@ -42,11 +72,11 @@ export async function ambilLaporan(saring: SaringLaporan, milik: SaringMilik) {
   const tanggal = kondisiTanggal(saring);
   const pelangganId = saring.pelanggan ? BigInt(saring.pelanggan) : undefined;
 
-  const [tagihan, penawaran, daftarPelanggan] = await Promise.all([
+  const [semuaTagihan, penawaran, daftarPelanggan] = await Promise.all([
     prisma.invoices.findMany({
       where: {
         ...milik,
-        ...(tanggal ? { invoice_date: tanggal } : {}),
+        ...kondisiInvoice(saring),
         ...(pelangganId ? { customer_id: pelangganId } : {}),
       },
       orderBy: { invoice_date: "desc" },
@@ -72,10 +102,20 @@ export async function ambilLaporan(saring: SaringLaporan, milik: SaringMilik) {
 
         // Tanggal bayar dan PPh 23 yang ditanggung invoice ini.
         payment_details: {
+          orderBy: { payment_id: "asc" },
           select: {
             amount_applied: true,
             payments: {
-              select: { payment_date: true, total_amount: true, pph23_amount: true },
+              select: {
+                payment_date: true,
+                total_amount: true,
+                pph23_amount: true,
+                payment_number: true,
+                receipt_number: true,
+                payment_method: true,
+                bank_cash: true,
+                _count: { select: { payment_details: true } },
+              },
             },
           },
         },
@@ -99,6 +139,10 @@ export async function ambilLaporan(saring: SaringLaporan, milik: SaringMilik) {
     }),
   ]);
 
+  const cocokAcara = saringAcara(saring);
+  const tagihan = semuaTagihan.filter((t) =>
+    cocokAcara(tanggalAcaraDokumen(t.invoice_event_dates, t.event_date, t.event_days), t.invoice_date),
+  );
   const aktif = tagihan.filter((t) => t.status !== "cancelled");
 
   // Penjualan diakui ketika ACARANYA sudah terjadi, bukan ketika invoicenya
@@ -131,6 +175,27 @@ export async function ambilLaporan(saring: SaringLaporan, milik: SaringMilik) {
       );
     }, d(0));
 
+    // Tiap pembayaran berurutan & berlabel DP / Cicilan / Pelunasan (permintaan Mas Reza, 7 Des 2026).
+    const pembayaran = riwayatBayar(
+      t.grand_total.toString(),
+      t.payment_details.map((r) => {
+        const p = r.payments;
+        const menutup = d(p.total_amount).plus(d(p.pph23_amount));
+        return {
+          tanggal: p.payment_date,
+          nominal: r.amount_applied.toString(),
+          nomor: p.payment_number,
+          kwitansi: p.receipt_number,
+          cara: p.payment_method,
+          rekening: p.bank_cash,
+          pph23: menutup.gt(0) ? d(p.pph23_amount).times(d(r.amount_applied)).dividedBy(menutup).toFixed(2) : "0",
+          // Satu transfer untuk beberapa invoice: jumlah transfernya ikut, supaya cocok dengan mutasi bank.
+          totalTransfer: p._count.payment_details > 1 ? p.total_amount.toString() : null,
+        };
+      }),
+      tanggalAcara,
+    ).map((r) => ({ ...r, kumulatif: r.kumulatif.toString(), sisa: r.sisa.toString() }));
+
     const tanggalBayar = t.payment_details.reduce<Date | null>(
       (akhir, r) =>
         akhir === null || r.payments.payment_date > akhir ? r.payments.payment_date : akhir,
@@ -144,6 +209,7 @@ export async function ambilLaporan(saring: SaringLaporan, milik: SaringMilik) {
     jatuhTempo: t.due_date,
     tanggalAcara,
     tanggalBayar,
+    pembayaran,
     pelanggan: t.customers.name,
     acara: t.event_type ?? "",
     penjualan: t.subtotal.toString(),
@@ -202,8 +268,7 @@ export async function ambilLaporan(saring: SaringLaporan, milik: SaringMilik) {
  * (lib/rincian-penjualan.ts). Penyaring & hak aksesnya sama persis dengan
  * ambilLaporan(); invoice batal tidak ikut karena bukan penjualan.
  */
-export async function ambilRincian(saring: SaringLaporan, milik: SaringMilik): Promise<InvoiceRincian[]> {
-  const tanggal = kondisiTanggal(saring);
+export async function ambilRincian(saring: SaringLaporan, milik: SaringMilik, ids?: bigint[]): Promise<InvoiceRincian[]> {
   const pelangganId = saring.pelanggan ? BigInt(saring.pelanggan) : undefined;
 
   const kolomItem = {
@@ -223,8 +288,9 @@ export async function ambilRincian(saring: SaringLaporan, milik: SaringMilik): P
     where: {
       ...milik,
       status: { not: "cancelled" },
-      ...(tanggal ? { invoice_date: tanggal } : {}),
+      ...kondisiInvoice(saring),
       ...(pelangganId ? { customer_id: pelangganId } : {}),
+      ...(ids ? { id: { in: ids } } : {}),
     },
     orderBy: [{ invoice_date: "asc" }, { invoice_number: "asc" }],
     select: {
@@ -275,7 +341,9 @@ export async function ambilRincian(saring: SaringLaporan, milik: SaringMilik): P
     sessionDate: i.session_date,
   });
 
-  return tagihan.map((t) => ({
+  const cocokAcara = saringAcara(saring);
+  return tagihan
+    .map((t) => ({
     nomor: t.invoice_number,
     tanggal: t.invoice_date,
     tanggalAcara: tanggalAcaraDokumen(t.invoice_event_dates, t.event_date, t.event_days),
@@ -290,13 +358,15 @@ export async function ambilRincian(saring: SaringLaporan, milik: SaringMilik): P
     total: t.grand_total.toString(),
     biaya: t.invoice_charges.map((c) => ({ label: c.label, amount: c.amount.toString() })),
     items: t.invoice_items.map((i) => ({ ...item(i), anak: i.other_invoice_items.map(item) })),
-  }));
+    }))
+    .filter((t) => cocokAcara(t.tanggalAcara, t.tanggal));
 }
 
 /** Judul rentang untuk dicetak: "1 Sep 2026 – 30 Sep 2026" atau "Semua periode". */
 export function judulPeriode(saring: SaringLaporan): string {
   if (!saring.dari && !saring.sampai) return "Semua periode";
-  if (saring.dari && !saring.sampai) return `Sejak ${saring.dari}`;
-  if (!saring.dari && saring.sampai) return `Sampai ${saring.sampai}`;
-  return `${saring.dari} sampai ${saring.sampai}`;
+  const dasar = saring.dasar === "acara" ? " (menurut tanggal acara)" : " (menurut tanggal invoice)";
+  if (saring.dari && !saring.sampai) return `Sejak ${saring.dari}${dasar}`;
+  if (!saring.dari && saring.sampai) return `Sampai ${saring.sampai}${dasar}`;
+  return `${saring.dari} sampai ${saring.sampai}${dasar}`;
 }

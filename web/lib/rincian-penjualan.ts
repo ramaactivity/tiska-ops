@@ -1,5 +1,7 @@
 import { Decimal } from "decimal.js";
 
+import { tanggalDalamNama } from "./hari-berikutnya";
+import { NAMA_BULAN } from "./kalender";
 import { d, type NilaiUang, subtotalBaris } from "./uang";
 
 /* ==========================================================================
@@ -59,11 +61,27 @@ export type InvoiceRincian = {
   biaya: { label: string; amount: NilaiUang }[];
 };
 
+/**
+ * Dari mana tanggal saji baris diambil (permintaan Mas Reza, 10 Des 2026). Dua yang terakhir sebelum
+ * "Tanggal invoice" adalah perkiraan; "Dibagi sebanding" = angka tingkat invoice yang dibagi ke bulan acara.
+ */
+export type DasarTanggal =
+  | "Sesi"
+  | "Nama baris"
+  | "Perkiraan: ikut baris di atas"
+  | "Perkiraan: hari pertama acara"
+  | "Tingkat invoice"
+  | "Dibagi sebanding"
+  | "Tanggal invoice";
+
 export type BarisRincian = {
   nomor: string;
   tanggal: Date;
-  /** Tanggal acara / kirim pesanan: tanggal sesi baris itu, atau hari pertama acara. */
+  /** Tanggal saji baris: tanggal Sesi, tanggal di nama baris, baris di atasnya, atau hari pertama acara. */
   tanggalPesanan: Date | null;
+  /** Bulan penjualan ini diakui ("2026-11"): bulan tanggal sajinya; invoice tanpa tanggal acara → bulan invoice. */
+  bulan: string;
+  dasarTanggal: DasarTanggal;
   pelanggan: string;
   uraian: string;
   dpp: Decimal;
@@ -80,6 +98,26 @@ export type BarisRincian = {
 
 const angka = (n: Decimal) => n.toNumber().toLocaleString("id-ID");
 
+/** "2026-11" → "November 2026". */
+export const labelBulan = (kunci: string) => `${NAMA_BULAN[Number(kunci.slice(5, 7)) - 1]} ${kunci.slice(0, 4)}`;
+/** Tanggal @db.Date disimpan tengah malam UTC: hari & bulannya dibaca dari UTC. */
+const isoHari = (t: Date) => t.toISOString().slice(0, 10);
+const kunciBulan = (t: Date) => t.toISOString().slice(0, 7);
+
+/** Membagi nilai sebanding bobot, dibulatkan ke rupiah; bagian terakhir menampung sisa supaya jumlahnya tepat. */
+function bagiSebanding(nilai: Decimal, bobot: Decimal[]): Decimal[] {
+  const total = bobot.reduce((j, b) => j.plus(b), new Decimal(0));
+  const pakai = total.gt(0) ? bobot : bobot.map(() => new Decimal(1));
+  const jumlah = total.gt(0) ? total : new Decimal(bobot.length);
+  let terpakai = new Decimal(0);
+  return pakai.map((b, i) => {
+    if (i === pakai.length - 1) return nilai.minus(terpakai);
+    const bagian = nilai.times(b).dividedBy(jumlah).toDecimalPlaces(0, Decimal.ROUND_HALF_UP);
+    terpakai = terpakai.plus(bagian);
+    return bagian;
+  });
+}
+
 /** "Nasi Box (85 x 48.500)", "Tumpeng Kerucut" bila semuanya satu — gaya lembar Mas Reza. */
 function uraianItem(nama: string, it: Omit<ItemRincian, "anak">): string {
   const pengali = [d(it.day), d(it.qty), d(it.pax)].filter((n) => !n.isZero() && !n.eq(1));
@@ -89,14 +127,26 @@ function uraianItem(nama: string, it: Omit<ItemRincian, "anak">): string {
 }
 
 export function rincianInvoice(inv: InvoiceRincian): BarisRincian[] {
-  const hariPertama = inv.tanggalAcara[0] ?? null;
+  const acara = [...inv.tanggalAcara].sort((a, b) => a.getTime() - b.getTime());
+  const hariPertama = acara[0] ?? null;
+  const awalAcara = hariPertama ? isoHari(hariPertama) : null;
+  const akhirAcara = acara.length ? isoHari(acara[acara.length - 1]) : null;
+  /** Tanggal baris hanya dipercaya bila jatuh di rentang acara — salah ketik tahun tidak memindahkan penjualan ke bulan lain. */
+  const dalamAcara = (t: Date | null | undefined): t is Date =>
+    !!t && !Number.isNaN(t.getTime()) && awalAcara !== null && isoHari(t) >= awalAcara && isoHari(t) <= akhirAcara!;
   const baris: BarisRincian[] = [];
+  /** Baris menu & sewa (bukan layanan/delivery/biaya tambahan) — dasar pembagian per bulan. */
+  const barisItem = new Set<BarisRincian>();
+  let tanggalSebelumnya: Date | null = null;
 
-  const tambah = (b: Pick<BarisRincian, "uraian" | "dpp" | "jenis" | "pajak"> & { tanggalPesanan?: Date | null }) =>
-    baris.push({
+  const tambah = (b: Pick<BarisRincian, "uraian" | "dpp" | "jenis" | "pajak"> & { tanggalPesanan?: Date | null; dasarTanggal?: DasarTanggal }) => {
+    const tanggalPesanan = b.tanggalPesanan ?? hariPertama;
+    const baru: BarisRincian = {
       nomor: inv.nomor,
       tanggal: inv.tanggal,
-      tanggalPesanan: b.tanggalPesanan ?? hariPertama,
+      tanggalPesanan,
+      bulan: kunciBulan(hariPertama ? (tanggalPesanan ?? hariPertama) : inv.tanggal),
+      dasarTanggal: hariPertama ? (b.dasarTanggal ?? "Tingkat invoice") : "Tanggal invoice",
       pelanggan: inv.pelanggan,
       uraian: b.uraian,
       dpp: b.dpp,
@@ -107,19 +157,37 @@ export function rincianInvoice(inv: InvoiceRincian): BarisRincian[] {
       jenis: b.jenis,
       pajak: b.pajak,
       total: null,
-    });
+    };
+    baris.push(baru);
+    return baru;
+  };
 
-  const barisItem = (nama: string, it: Omit<ItemRincian, "anak">) => {
+  /** Tanggal saji: Sesi → tanggal di nama baris → baris berharga di atasnya → hari pertama acara (disetujui Mas Reza). */
+  const tanggalSaji = (nama: string, sesi: Date | null): { tanggal: Date | null; dasar: DasarTanggal } => {
+    if (!hariPertama) return { tanggal: sesi, dasar: "Tanggal invoice" };
+    if (dalamAcara(sesi)) return { tanggal: sesi, dasar: "Sesi" };
+    const tertulis = tanggalDalamNama(nama);
+    const dariNama = tertulis ? new Date(`${tertulis}T00:00:00Z`) : null;
+    if (dalamAcara(dariNama)) return { tanggal: dariNama, dasar: "Nama baris" };
+    if (tanggalSebelumnya) return { tanggal: tanggalSebelumnya, dasar: "Perkiraan: ikut baris di atas" };
+    return { tanggal: hariPertama, dasar: "Perkiraan: hari pertama acara" };
+  };
+
+  const tambahItem = (nama: string, it: Omit<ItemRincian, "anak">) => {
     // Sewa alat = baris section Sewa alat (D-209), ATAU baris yang namanya / judul kelompoknya
     // menyebut "sewa": dokumen lama mengetik sewa peralatan sebagai menu (INV-2026-0013).
     const alat = it.kind === "alat" || /\bsewa\b/i.test(nama);
-    tambah({
+    const saji = tanggalSaji(nama, it.sessionDate);
+    if (saji.tanggal && hariPertama) tanggalSebelumnya = saji.tanggal;
+    const baru = tambah({
       uraian: uraianItem(nama, it),
       dpp: subtotalBaris({ day: it.day, qty: it.qty, pax: it.pax, price: it.price, is_compliment: it.isCompliment }),
       jenis: alat ? "Sewa alat" : "Makanan & minuman",
       pajak: it.isCompliment ? "" : it.chargePpn ? "PPN" : inv.pb1Enabled && it.chargePb1 ? "PBJT" : "",
-      tanggalPesanan: it.sessionDate,
+      tanggalPesanan: saji.tanggal,
+      dasarTanggal: saji.dasar,
     });
+    barisItem.add(baru);
   };
 
   for (const induk of inv.items) {
@@ -127,12 +195,12 @@ export function rincianInvoice(inv: InvoiceRincian): BarisRincian[] {
     // anak-anaknya, bukan baris sendiri. Isi paket (anak tanpa harga) adalah
     // rincian isi, bukan penjualan, jadi tidak ditulis.
     const indukBerharga = d(induk.qty).times(d(induk.price)).gt(0);
-    if (indukBerharga) barisItem(induk.nama, induk);
+    if (indukBerharga) tambahItem(induk.nama, induk);
 
     for (const a of induk.anak) {
       if (!d(a.qty).times(d(a.price)).gt(0)) continue;
       // Anak mewarisi penanda induknya, sama dengan ratakanBaris() di lib/uang.
-      barisItem(`${induk.nama} - ${a.nama}`, {
+      tambahItem(`${induk.nama} - ${a.nama}`, {
         ...a,
         isCompliment: a.isCompliment || induk.isCompliment,
         kind: a.kind ?? induk.kind,
@@ -161,14 +229,87 @@ export function rincianInvoice(inv: InvoiceRincian): BarisRincian[] {
     tambah({ uraian: "(tanpa rincian menu)", dpp: new Decimal(0), jenis: "Makanan & minuman", pajak: "" });
   }
 
-  const pertama = baris[0];
-  pertama.diskon = diskon;
-  pertama.pbjt = d(inv.pb1);
-  pertama.ppn = d(inv.ppn);
-  pertama.catatan = inv.catatan?.trim() ?? "";
-  pertama.total = d(inv.total);
+  const bulanItem = [...new Set([...barisItem].map((b) => b.bulan))].sort();
+  if (bulanItem.length <= 1) {
+    // Satu bulan (hampir semua invoice): bentuknya persis seperti sebelum ada pembagian per bulan.
+    for (const b of baris) b.bulan = bulanItem[0] ?? b.bulan;
+    const pertama = baris[0];
+    pertama.diskon = diskon;
+    pertama.pbjt = d(inv.pb1);
+    pertama.ppn = d(inv.ppn);
+    pertama.catatan = inv.catatan?.trim() ?? "";
+    pertama.total = d(inv.total);
+    return baris;
+  }
+  return bagiPerBulan(inv, baris, [...barisItem], bulanItem, diskon);
+}
 
-  return baris;
+/**
+ * INVOICE LINTAS BULAN (permintaan Mas Reza, 10 Des 2026). Invoice ke klien tetap satu; penjualannya dibagi
+ * ke bulan acara. Menu & sewa ikut bulan tanggal sajinya. Layanan, Delivery Fee, biaya tambahan, dan diskon
+ * dibagi sebanding nilai menu tiap bulan; PBJT sebanding dasar PBJT, PPN sebanding baris ber-PPN. Tiap bulan
+ * menjadi satu kelompok baris dengan Diskon/PBJT/PPN/Total di baris pertamanya, jadi Σ DPP − Diskon + PBJT +
+ * PPN = Total tetap berlaku per bulan. Total bulan terakhir = total invoice − bulan lainnya, supaya selisih
+ * rincian (kalau pernah ada) tetap terbaca oleh pemeriksa, bukan tertelan pembagian.
+ */
+function bagiPerBulan(inv: InvoiceRincian, baris: BarisRincian[], item: BarisRincian[], bulan: string[], diskon: Decimal): BarisRincian[] {
+  const bobot = (saring: (b: BarisRincian) => boolean) =>
+    bulan.map((m) => item.filter((b) => b.bulan === m && saring(b)).reduce((j, b) => j.plus(b.dpp), new Decimal(0)));
+  const bobotMenu = bobot(() => true);
+  const bobotPbjt = bobot((b) => b.pajak === "PBJT");
+  const bobotPpn = bobot((b) => b.pajak === "PPN");
+  const pakai = (b: Decimal[]) => (b.some((x) => x.gt(0)) ? b : bobotMenu);
+
+  const diskonBulan = bagiSebanding(diskon, bobotMenu);
+  const pbjtBulan = bagiSebanding(d(inv.pb1), pakai(bobotPbjt));
+  const ppnBulan = bagiSebanding(d(inv.ppn), pakai(bobotPpn));
+
+  const hasil: BarisRincian[] = [];
+  const bagianLain = baris.filter((b) => !item.includes(b)).map((b) => ({ b, bagian: bagiSebanding(b.dpp, bobotMenu) }));
+  let totalLain = new Decimal(0);
+  bulan.forEach((m, i) => {
+    const isi = item.filter((b) => b.bulan === m);
+    const tanggalAwal = isi.map((b) => b.tanggalPesanan).filter((t): t is Date => !!t).sort((a, b) => a.getTime() - b.getTime())[0] ?? null;
+    const kelompok = [
+      ...isi,
+      ...bagianLain
+        .filter(({ bagian }) => !bagian[i].isZero())
+        .map(({ b, bagian }) => ({
+          ...b,
+          uraian: `${b.uraian} (bagian ${labelBulan(m)})`,
+          dpp: bagian[i],
+          tanggalPesanan: tanggalAwal,
+          bulan: m,
+          dasarTanggal: "Dibagi sebanding" as const,
+        })),
+    ];
+    const pertama = kelompok[0];
+    pertama.diskon = diskonBulan[i];
+    pertama.pbjt = pbjtBulan[i];
+    pertama.ppn = ppnBulan[i];
+    if (i === 0) pertama.catatan = inv.catatan?.trim() ?? "";
+    const nilai = kelompok.reduce((j, b) => j.plus(b.dpp), new Decimal(0)).minus(diskonBulan[i]).plus(pbjtBulan[i]).plus(ppnBulan[i]);
+    pertama.total = i === bulan.length - 1 ? d(inv.total).minus(totalLain) : nilai;
+    totalLain = totalLain.plus(nilai);
+    hasil.push(...kelompok);
+  });
+  return hasil;
+}
+
+/** Nilai penjualan per bulan acara satu invoice (Σ DPP − Diskon + PBJT + PPN per bulan) — Dashboard & detail invoice. */
+export function nilaiPerBulan(baris: BarisRincian[]): Map<string, Decimal> {
+  const peta = new Map<string, Decimal>();
+  for (const b of baris) peta.set(b.bulan, (peta.get(b.bulan) ?? new Decimal(0)).plus(b.total ?? 0));
+  return peta;
+}
+
+/**
+ * Apakah bagian bulan `bulan` invoice ini (atau seluruh invoice bila bulan kosong) punya hari acara di rentang
+ * [dari, sampai] ("YYYY-MM-DD", kosong = tak terbatas). Invoice tanpa tanggal acara memakai tanggal invoice.
+ */
+export function acaraDalamRentang(tanggalAcara: Date[], tanggalInvoice: Date, dari: string, sampai: string, bulan?: string): boolean {
+  const hari = (tanggalAcara.length ? tanggalAcara : [tanggalInvoice]).map(isoHari);
+  return hari.some((h) => (!bulan || h.startsWith(bulan)) && (!dari || h >= dari) && (!sampai || h <= sampai));
 }
 
 /** Σ DPP − Diskon + PBJT + PPN − total, per invoice. Harus nol; dicetak di Excel bila tidak. */

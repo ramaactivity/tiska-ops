@@ -4,8 +4,9 @@ import { format } from "date-fns";
 import { id as localeId } from "date-fns/locale";
 import ExcelJS from "exceljs";
 
+import { LABEL_CARA_BAYAR, LABEL_JENIS_BAYAR, LABEL_SAAT_BAYAR, type JenisBayar, type SaatBayar } from "./hitung/riwayat-bayar";
 import { type KeadaanPengakuan, LABEL_PENGAKUAN } from "./pengakuan";
-import { type BarisRincian, type InvoiceRincian, JENIS, type Ringkasan, rincianInvoice, ringkasPer, selisihRincian } from "./rincian-penjualan";
+import { acaraDalamRentang, type BarisRincian, type InvoiceRincian, JENIS, labelBulan, type Ringkasan, rincianInvoice, ringkasPer, selisihRincian } from "./rincian-penjualan";
 import { ringkasTanggalAcara } from "./tanggal";
 import { d } from "./uang";
 
@@ -33,6 +34,24 @@ import { d } from "./uang";
    satu daftar panjang menyerahkan pemilahan itu kepada orang yang membacanya.
    ========================================================================== */
 
+/** Satu pembayaran yang menutup invoice itu, sudah berurutan (lib/hitung/riwayat-bayar). */
+export type PembayaranLaporan = {
+  tanggal: Date;
+  nominal: string;
+  nomor: string;
+  kwitansi: string | null;
+  cara: string;
+  rekening: string | null;
+  pph23: string;
+  totalTransfer: string | null;
+  ke: number;
+  dari: number;
+  jenis: JenisBayar;
+  saat: SaatBayar | null;
+  kumulatif: string;
+  sisa: string;
+};
+
 /** Satu baris laporan, sebagaimana dikembalikan ambilLaporan(). */
 export type BarisLaporan = {
   nomor: string;
@@ -52,8 +71,11 @@ export type BarisLaporan = {
   total: string;
   dibayar: string;
   sisa: string;
+  status?: string;
   statusLabel: string;
   pengakuan: KeadaanPengakuan;
+  /** Riwayat pembayaran berurutan; kosong bila belum dibayar. */
+  pembayaran?: PembayaranLaporan[];
 };
 
 export type Perusahaan = {
@@ -77,7 +99,7 @@ const KOLOM: { judul: string; lebar: number; jenis: "teks" | "uang" | "tanggal" 
   { judul: "Acara", lebar: 20, jenis: "teks" },
   { judul: "Tanggal acara", lebar: 20, jenis: "teks" },
   { judul: "Jatuh tempo", lebar: 11, jenis: "tanggal" },
-  { judul: "Tanggal bayar", lebar: 11, jenis: "tanggal" },
+  { judul: "Tanggal bayar terakhir", lebar: 12, jenis: "tanggal" },
   { judul: "Penjualan", lebar: 15, jenis: "uang" },
   { judul: "Service charge", lebar: 15, jenis: "uang" },
   { judul: "PB1", lebar: 14, jenis: "uang" },
@@ -92,7 +114,22 @@ const KOLOM: { judul: string; lebar: number; jenis: "teks" | "uang" | "tanggal" 
   { judul: "Status", lebar: 22, jenis: "teks" },
 ];
 
-const KOLOM_TERAKHIR = String.fromCharCode(64 + KOLOM.length);
+/** Huruf kolom Excel: 1 → A, 27 → AA. */
+const hurufKolom = (n: number): string => (n <= 0 ? "" : hurufKolom(Math.floor((n - 1) / 26)) + String.fromCharCode(65 + ((n - 1) % 26)));
+
+const KOLOM_TERAKHIR = hurufKolom(KOLOM.length);
+
+/** Kolom riwayat bayar di ujung kanan lembar keadaan: Kali bayar, lalu Bayar n · Tgl / Nominal (permintaan Mas Reza). */
+function kolomBayar(maks: number) {
+  if (maks === 0) return [];
+  return [
+    { judul: "Kali bayar", lebar: 8, jenis: "angka" as const },
+    ...Array.from({ length: maks }, (_, i) => [
+      { judul: `Bayar ${i + 1} · Tgl`, lebar: 11, jenis: "tanggal" as const },
+      { judul: `Bayar ${i + 1} · Nominal`, lebar: 15, jenis: "uang" as const },
+    ]).flat(),
+  ];
+}
 
 function isiBaris(b: BarisLaporan) {
   const pecahan = d(b.penjualan)
@@ -158,21 +195,26 @@ function gambarKop(
   return 5; // Baris kepala tabel.
 }
 
-function gambarTabel(lembar: ExcelJS.Worksheet, barisKepala: number, isi: BarisLaporan[]) {
+function gambarTabel(lembar: ExcelJS.Worksheet, barisKepala: number, isi: BarisLaporan[], maksBayar: number) {
+  const semuaKolom = [...KOLOM, ...kolomBayar(maksBayar)];
   const kepala = lembar.getRow(barisKepala);
-  kepala.values = KOLOM.map((k) => k.judul);
+  kepala.values = semuaKolom.map((k) => k.judul);
   kepala.font = { bold: true, color: { argb: KOP_TEKS } };
   kepala.height = 20;
   kepala.alignment = { vertical: "middle", wrapText: true };
 
-  for (let i = 1; i <= KOLOM.length; i++) {
+  for (let i = 1; i <= semuaKolom.length; i++) {
     kepala.getCell(i).fill = { type: "pattern", pattern: "solid", fgColor: { argb: KOP } };
   }
 
   for (const b of isi) {
-    const baris = lembar.addRow(isiBaris(b));
+    const bayar = b.pembayaran ?? [];
+    const baris = lembar.addRow([
+      ...isiBaris(b),
+      ...(maksBayar > 0 ? [bayar.length, ...bayar.flatMap((p) => [p.tanggal, Number(p.nominal)])] : []),
+    ]);
 
-    for (let i = 1; i <= KOLOM.length; i++) {
+    for (let i = 1; i <= semuaKolom.length; i++) {
       const sel = baris.getCell(i);
       sel.border = {
         top: { style: "hair", color: { argb: GARIS } },
@@ -184,7 +226,7 @@ function gambarTabel(lembar: ExcelJS.Worksheet, barisKepala: number, isi: BarisL
 
     // Selisih yang bukan nol diberi warna. Kalau suatu saat muncul, ia harus
     // menarik perhatian tanpa perlu dicari.
-    const selisih = baris.getCell(14);
+    const selisih = baris.getCell(15);
     if (Number(selisih.value) !== 0) {
       selisih.font = { bold: true, color: { argb: "FFB91C1C" } };
     }
@@ -215,11 +257,11 @@ function gambarTabel(lembar: ExcelJS.Worksheet, barisKepala: number, isi: BarisL
     null,
   ]);
   barisTotal.font = { bold: true };
-  for (let i = 1; i <= KOLOM.length; i++) {
+  for (let i = 1; i <= semuaKolom.length; i++) {
     barisTotal.getCell(i).border = { top: { style: "thin", color: { argb: KOP } } };
   }
 
-  KOLOM.forEach((k, i) => {
+  semuaKolom.forEach((k, i) => {
     const kolom = lembar.getColumn(i + 1);
     kolom.width = k.lebar;
     if (k.jenis === "uang") {
@@ -237,7 +279,7 @@ function gambarTabel(lembar: ExcelJS.Worksheet, barisKepala: number, isi: BarisL
   lembar.views = [{ state: "frozen", ySplit: barisKepala }];
   lembar.autoFilter = {
     from: { row: barisKepala, column: 1 },
-    to: { row: barisKepala + isi.length, column: KOLOM.length },
+    to: { row: barisKepala + isi.length, column: semuaKolom.length },
   };
 }
 
@@ -251,7 +293,8 @@ function gambarTabel(lembar: ExcelJS.Worksheet, barisKepala: number, isi: BarisL
    pelanggan atau jenis "Makanan & minuman", totalnya hanya baris itu.
    ========================================================================== */
 
-type Kolom = { judul: string; lebar: number; jenis: "teks" | "uang" | "tanggal" | "angka" };
+/** tanpaTotal: angka berjalan (kumulatif, sisa) yang tidak bermakna bila dijumlah. */
+type Kolom = { judul: string; lebar: number; jenis: "teks" | "uang" | "tanggal" | "angka"; tanpaTotal?: boolean };
 
 const KOLOM_RINCIAN: Kolom[] = [
   { judul: "No. Faktur / Order", lebar: 19, jenis: "teks" },
@@ -267,6 +310,9 @@ const KOLOM_RINCIAN: Kolom[] = [
   { judul: "Jenis", lebar: 18, jenis: "teks" },
   { judul: "Dasar pajak", lebar: 11, jenis: "teks" },
   { judul: "Total invoice", lebar: 16, jenis: "uang" },
+  // Di ujung kanan supaya kolom lama tidak bergeser (permintaan Mas Reza, 10 Des 2026).
+  { judul: "Bulan diakui (bulan acara)", lebar: 17, jenis: "teks" },
+  { judul: "Dasar tanggal", lebar: 26, jenis: "teks" },
 ];
 
 const ZEBRA = "FFF5F6F8";
@@ -293,7 +339,7 @@ function siapkanTabel(lembar: ExcelJS.Worksheet, kolom: Kolom[], barisKepala: nu
   const total = lembar.getRow(barisKepala - 1);
   total.getCell(labelTotal.kolom).value = labelTotal.teks;
   kolom.forEach((k, i) => {
-    if (k.jenis !== "uang" && k.jenis !== "angka") return;
+    if ((k.jenis !== "uang" && k.jenis !== "angka") || k.tanpaTotal) return;
     const h = huruf(i + 1);
     const sel = total.getCell(i + 1);
     // Hasil ikut disimpan supaya pratinjau (WA, iPhone) yang tidak menghitung rumus tetap menampilkan angkanya.
@@ -312,7 +358,12 @@ function lembarRincian(buku: ExcelJS.Workbook, a: ArgumenBuku, invoice: InvoiceR
   const lembar = buku.addWorksheet("Rincian penjualan", { properties: { defaultRowHeight: 16 } });
   const kepala = gambarKop(lembar, buku, a.perusahaan, "Rincian Penjualan per Menu", a.periode, a.dicetakOleh, huruf(KOLOM_RINCIAN.length)) + 1;
 
-  const perInvoice = invoice.map(rincianInvoice);
+  // Dasar tanggal acara: hanya bagian bulan yang punya hari acara di periode (invoice lintas bulan bisa masuk sebagian).
+  const r = a.rentangAcara;
+  const perInvoice = invoice.map((inv) => {
+    const baris = rincianInvoice(inv);
+    return r ? baris.filter((b) => acaraDalamRentang(inv.tanggalAcara, inv.tanggal, r.dari, r.sampai, inv.tanggalAcara.length ? b.bulan : undefined)) : baris;
+  });
   const meleset = invoice.filter((_, i) => !selisihRincian(perInvoice[i]).isZero()).map((t) => t.nomor);
 
   // Pemeriksa dicetak, bukan hanya dites: penerima berkas bisa melihat sendiri bahwa rinciannya utuh.
@@ -320,7 +371,7 @@ function lembarRincian(buku: ExcelJS.Workbook, a: ArgumenBuku, invoice: InvoiceR
   lembar.mergeCells(`A${kepala - 2}:${huruf(KOLOM_RINCIAN.length)}${kepala - 2}`);
   catatan.value =
     meleset.length === 0
-      ? `${invoice.length} invoice (tanpa yang batal). Tiap invoice: jumlah DPP − Diskon + PBJT + PPN = Total invoice. Diskon, PBJT, PPN, Catatan & Total ditulis sekali di baris pertama invoice. Tanggal pesanan = tanggal acara/kirim.`
+      ? `${invoice.length} invoice (tanpa yang batal). Tiap invoice: jumlah DPP − Diskon + PBJT + PPN = Total invoice. Diskon, PBJT, PPN, Catatan & Total ditulis sekali di baris pertama invoice. Tanggal pesanan = tanggal saji baris. Invoice yang acaranya lintas bulan dibagi per bulan acara: Total ditulis per bagian bulan, dan layanan/delivery/diskon/pajaknya dibagi sebanding nilai menu.`
       : `PERIKSA: rincian tidak sama dengan total invoice di ${meleset.join(", ")}.`;
   catatan.font = { italic: true, size: 9, color: { argb: meleset.length === 0 ? ABU : MERAH }, bold: meleset.length > 0 };
 
@@ -344,6 +395,8 @@ function lembarRincian(buku: ExcelJS.Workbook, a: ArgumenBuku, invoice: InvoiceR
         b.jenis,
         b.pajak,
         b.total?.toNumber() ?? null,
+        labelBulan(b.bulan),
+        b.dasarTanggal,
       ]);
       jumlah++;
       // Pita selang-seling per invoice: baris satu faktur terbaca sebagai satu kelompok.
@@ -359,7 +412,7 @@ function lembarRincian(buku: ExcelJS.Workbook, a: ArgumenBuku, invoice: InvoiceR
   return perInvoice.flat();
 }
 
-function lembarRingkasan(buku: ExcelJS.Workbook, a: ArgumenBuku, nama: string, judulKunci: string, isi: Ringkasan[]) {
+function lembarRingkasan(buku: ExcelJS.Workbook, a: ArgumenBuku, nama: string, judulKunci: string, isi: Ringkasan[], keterangan = "") {
   const lembar = buku.addWorksheet(nama, { properties: { defaultRowHeight: 16 } });
   const kolom: Kolom[] = [
     { judul: judulKunci, lebar: 32, jenis: "teks" },
@@ -376,7 +429,7 @@ function lembarRingkasan(buku: ExcelJS.Workbook, a: ArgumenBuku, nama: string, j
   const catatan = lembar.getCell(`A${kepala - 2}`);
   lembar.mergeCells(`A${kepala - 2}:${huruf(kolom.length)}${kepala - 2}`);
   catatan.value =
-    "Dari lembar Rincian penjualan. Makanan & minuman + Sewa alat + Layanan + Delivery Fee + Biaya tambahan − Diskon + PBJT + PPN = Total. Dasar PBJT = baris yang dikenai PBJT.";
+    `Dari lembar Rincian penjualan. Makanan & minuman + Sewa alat + Layanan + Delivery Fee + Biaya tambahan − Diskon + PBJT + PPN = Total. Dasar PBJT = baris yang dikenai PBJT.${keterangan ? ` ${keterangan}` : ""}`;
   catatan.font = { italic: true, size: 9, color: { argb: ABU } };
 
   lembar.getRow(kepala).values = kolom.map((k) => k.judul); // lihat catatan di lembarRincian
@@ -433,7 +486,83 @@ function lembarSewa(buku: ExcelJS.Workbook, a: ArgumenBuku, semua: BarisRincian[
   siapkanTabel(lembar, KOLOM_SEWA, kepala, sewa.length, { kolom: 5, teks: "Total (mengikuti saringan)" });
 }
 
-const NAMA_BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+const KOLOM_RIWAYAT: Kolom[] = [
+  { judul: "Tanggal bayar", lebar: 12, jenis: "tanggal" },
+  { judul: "No. Payment", lebar: 16, jenis: "teks" },
+  { judul: "No. Kwitansi", lebar: 16, jenis: "teks" },
+  { judul: "Pelanggan", lebar: 30, jenis: "teks" },
+  { judul: "No. Invoice", lebar: 18, jenis: "teks" },
+  { judul: "Acara", lebar: 28, jenis: "teks" },
+  { judul: "Tanggal acara", lebar: 20, jenis: "teks" },
+  { judul: "Pembayaran ke-", lebar: 11, jenis: "teks" },
+  { judul: "Jenis", lebar: 15, jenis: "teks" },
+  { judul: "Saat dibayar", lebar: 14, jenis: "teks" },
+  { judul: "Cara bayar", lebar: 13, jenis: "teks" },
+  { judul: "Rekening / Kas", lebar: 20, jenis: "teks" },
+  { judul: "Nominal untuk invoice ini", lebar: 17, jenis: "uang" },
+  { judul: "PPh 23", lebar: 13, jenis: "uang" },
+  { judul: "Total transfer (bila untuk beberapa invoice)", lebar: 17, jenis: "uang", tanpaTotal: true },
+  { judul: "Terbayar s.d. pembayaran ini", lebar: 17, jenis: "uang", tanpaTotal: true },
+  { judul: "Sisa sesudahnya", lebar: 16, jenis: "uang", tanpaTotal: true },
+  { judul: "Total invoice", lebar: 16, jenis: "uang", tanpaTotal: true },
+];
+
+/**
+ * Riwayat pembayaran (permintaan Mas Reza, 7 Des 2026): satu baris per pembayaran per invoice, untuk dijurnal &
+ * disaring. "Saat dibayar" memisahkan uang muka (sebelum acara) dari pelunasan piutang (sesudah acara). Seluruh
+ * riwayat invoice di laporan ikut, termasuk pembayaran di luar periode, supaya cerita tiap invoice utuh.
+ */
+function lembarRiwayat(buku: ExcelJS.Workbook, a: ArgumenBuku) {
+  const lembar = buku.addWorksheet("Riwayat pembayaran", { properties: { defaultRowHeight: 16 } });
+  const akhir = huruf(KOLOM_RIWAYAT.length);
+  const kepala = gambarKop(lembar, buku, a.perusahaan, "Riwayat Pembayaran per Invoice", a.periode, a.dicetakOleh, akhir) + 1;
+
+  const invoice = a.baris
+    .filter((b) => b.status !== "cancelled" && (b.pembayaran?.length ?? 0) > 0)
+    .sort((x, y) => x.tanggal.getTime() - y.tanggal.getTime() || x.nomor.localeCompare(y.nomor));
+  // Pemeriksa: jumlah nominal per invoice harus sama dengan kolom Terbayar di lembar keadaan.
+  const meleset = invoice.filter((b) => !b.pembayaran!.reduce((j, p) => j.plus(d(p.nominal)), d(0)).eq(d(b.dibayar))).map((b) => b.nomor);
+
+  const catatan = lembar.getCell(`A${kepala - 2}`);
+  lembar.mergeCells(`A${kepala - 2}:${akhir}${kepala - 2}`);
+  catatan.value =
+    meleset.length === 0
+      ? `${invoice.length} invoice berpembayaran (tanpa yang batal). Jenis: pembayaran pertama = DP (Lunas sekaligus bila langsung menutup semua), yang menutup sisa = Pelunasan, di antaranya = Cicilan. Sebelum acara = uang muka; sesudah acara = pelunasan piutang.`
+      : `PERIKSA: jumlah pembayaran tidak sama dengan kolom Terbayar di ${meleset.join(", ")}.`;
+  catatan.font = { italic: true, size: 9, color: { argb: meleset.length === 0 ? ABU : MERAH }, bold: meleset.length > 0 };
+
+  lembar.getRow(kepala).values = KOLOM_RIWAYAT.map((k) => k.judul); // lihat catatan di lembarRincian
+  let jumlah = 0;
+  invoice.forEach((b, i) => {
+    for (const p of b.pembayaran!) {
+      const r = lembar.addRow([
+        p.tanggal,
+        p.nomor,
+        p.kwitansi ?? "",
+        b.pelanggan,
+        b.nomor,
+        b.acara,
+        ringkasTanggalAcara(b.tanggalAcara) ?? "",
+        `${p.ke} dari ${p.dari}`,
+        LABEL_JENIS_BAYAR[p.jenis],
+        p.saat ? LABEL_SAAT_BAYAR[p.saat] : "",
+        LABEL_CARA_BAYAR[p.cara] ?? p.cara,
+        p.rekening ?? "",
+        Number(p.nominal),
+        Number(p.pph23),
+        p.totalTransfer === null ? null : Number(p.totalTransfer),
+        Number(p.kumulatif),
+        Number(p.sisa),
+        Number(b.total),
+      ]);
+      jumlah++;
+      if (i % 2 === 1) {
+        for (let k = 1; k <= KOLOM_RIWAYAT.length; k++) r.getCell(k).fill = { type: "pattern", pattern: "solid", fgColor: { argb: ZEBRA } };
+      }
+    }
+  });
+  siapkanTabel(lembar, KOLOM_RIWAYAT, kepala, jumlah, { kolom: 4, teks: "Total (mengikuti saringan)" });
+}
 
 type ArgumenBuku = {
   baris: BarisLaporan[];
@@ -442,6 +571,8 @@ type ArgumenBuku = {
   periode: string;
   perusahaan: Perusahaan;
   dicetakOleh: string;
+  /** Laporan disaring menurut tanggal acara ("YYYY-MM-DD", kosong = tak terbatas): Rincian hanya memuat bagian bulan di periode itu. */
+  rentangAcara?: { dari: string; sampai: string };
 };
 
 const URUTAN: KeadaanPengakuan[] = ["diakui", "uang_muka", "diterima_di_muka", "proyeksi"];
@@ -463,16 +594,26 @@ export async function buatBukuPenjualan(argumen: ArgumenBuku): Promise<ExcelJS.W
 
   if (argumen.rincian) {
     const semua = lembarRincian(buku, argumen, argumen.rincian);
+    lembarRiwayat(buku, argumen);
     lembarSewa(buku, argumen, semua);
     const perPelanggan = ringkasPer(semua, (b) => b.pelanggan).sort((x, y) => y.total.comparedTo(x.total));
     lembarRingkasan(buku, argumen, "Per pelanggan", "Pelanggan", perPelanggan);
+    // Dua lembar per bulan untuk dicek silang (Mas Reza, 10 Des 2026): bulan acara = pengakuan penjualan & PBJT,
+    // bulan invoice = penagihan & laporan sales. Jumlah keduanya sama; yang berbeda hanya bulan tempatnya.
     // Kunci "2026-11" supaya urut; tanggal invoice disimpan tengah malam UTC, jadi bulannya dibaca dari UTC.
-    const kunciBulan = (t: Date) => `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, "0")}`;
-    const perBulan = ringkasPer(semua, (b) => kunciBulan(b.tanggal))
-      .sort((x, y) => x.kunci.localeCompare(y.kunci))
-      .map((r) => ({ ...r, kunci: `${NAMA_BULAN[Number(r.kunci.slice(5)) - 1]} ${r.kunci.slice(0, 4)}` }));
-    lembarRingkasan(buku, argumen, "Per bulan", "Bulan (tanggal invoice)", perBulan);
+    const perBulan = (kunci: (b: BarisRincian) => string) =>
+      ringkasPer(semua, kunci)
+        .sort((x, y) => x.kunci.localeCompare(y.kunci))
+        .map((r) => ({ ...r, kunci: labelBulan(r.kunci) }));
+    lembarRingkasan(buku, argumen, "Per bulan (acara)", "Bulan acara", perBulan((b) => b.bulan),
+      "Bulan acara = bulan tanggal saji tiap baris; invoice lintas bulan dibagi ke bulan-bulannya. Dasar pengakuan penjualan & PBJT.");
+    lembarRingkasan(buku, argumen, "Per bulan (invoice)", "Bulan invoice", perBulan((b) => b.tanggal.toISOString().slice(0, 7)),
+      "Bulan invoice = bulan tanggal invoice terbit. Untuk penagihan & laporan sales; jumlahnya sama dengan lembar Per bulan (acara).");
   }
+
+  // Kolom Bayar n sebanyak pembayaran terbanyak di berkas ini, sama di keempat lembar keadaan.
+  const maksBayar = Math.max(0, ...argumen.baris.map((b) => b.pembayaran?.length ?? 0));
+  const kolomAkhir = hurufKolom(KOLOM.length + kolomBayar(maksBayar).length);
 
   for (const keadaan of URUTAN) {
     const isi = argumen.baris.filter((b) => b.pengakuan === keadaan);
@@ -491,13 +632,14 @@ export async function buatBukuPenjualan(argumen: ArgumenBuku): Promise<ExcelJS.W
       `Laporan Penjualan — ${LABEL_PENGAKUAN[keadaan]}`,
       argumen.periode,
       argumen.dicetakOleh,
+      kolomAkhir,
     );
 
-    lembar.mergeCells(`A${barisKepala - 1}:${KOLOM_TERAKHIR}${barisKepala - 1}`);
+    lembar.mergeCells(`A${barisKepala - 1}:${kolomAkhir}${barisKepala - 1}`);
     lembar.getCell(`A${barisKepala - 1}`).value = PENJELASAN[keadaan];
     lembar.getCell(`A${barisKepala - 1}`).font = { italic: true, size: 9, color: { argb: ABU } };
 
-    gambarTabel(lembar, barisKepala, isi);
+    gambarTabel(lembar, barisKepala, isi, maksBayar);
   }
 
   return buku;

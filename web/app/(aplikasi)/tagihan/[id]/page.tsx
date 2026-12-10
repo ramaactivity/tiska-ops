@@ -26,7 +26,7 @@ import { Button } from "@/components/ui/button";
 import { HangatkanPdf } from "@/components/hangatkan-pdf";
 import { prisma } from "@/lib/prisma";
 import { labelSesi } from "@/lib/sesi";
-import { jumlahHariAcara, ringkasTanggalAcara } from "@/lib/tanggal";
+import { jumlahHariAcara, ringkasTanggalAcara, ringkasTanggalAcaraPendek, tanggalAcaraDokumen } from "@/lib/tanggal";
 import { bolehKelolaUang as kelolaUang, bolehUbahEvent } from "@/lib/peran";
 import { TombolBuatEvent } from "../../penawaran/[id]/aksi-status";
 import { hanyaMiliknya, wajibIzin } from "@/lib/rbac";
@@ -34,6 +34,9 @@ import { namaRekanan, opsiRekanan, orderRekanan } from "@/lib/rekanan";
 import { bolehBuka } from "@/lib/navigasi";
 import { bacaIzin } from "@/lib/izin";
 import { DaftarJadwalProduksi } from "@/components/jadwal-produksi";
+import { LABEL_JENIS_BAYAR, riwayatBayar } from "@/lib/hitung/riwayat-bayar";
+import { ambilRincian } from "@/lib/laporan-penjualan";
+import { labelBulan, nilaiPerBulan, rincianInvoice } from "@/lib/rincian-penjualan";
 import { jadwalTermin, type StatusTermin } from "@/lib/hitung/termin";
 import { bacaPengaturanBisnis } from "@/lib/pengaturan";
 
@@ -116,6 +119,30 @@ export default async function HalamanDetailTagihan({ params, searchParams }: Pag
   const belumLunas = ["unpaid", "partial", "overdue"].includes(t.status);
 
   const hariAcara = jumlahHariAcara(t.invoice_event_dates.map((b) => b.event_date));
+  // Urutan & jenis tiap payment (DP / Cicilan / Pelunasan) — rumus yang sama dengan Excel Riwayat pembayaran.
+  const hariAcaraDok = tanggalAcaraDokumen(t.invoice_event_dates, t.event_date, t.event_days);
+  const riwayat = riwayatBayar(
+    t.grand_total.toString(),
+    [...t.payment_details].reverse().map((p) => ({ tanggal: p.payments.payment_date, nominal: p.amount_applied.toString(), p })),
+    hariAcaraDok,
+  );
+  // Acara lintas bulan: invoice tetap satu, penjualannya dibagi ke bulan acara — rumus yang sama dengan Excel & dasbor.
+  const kunciBulan = (x: Date) => x.toISOString().slice(0, 7);
+  const perBulan =
+    t.status !== "cancelled" && new Set(hariAcaraDok.map(kunciBulan)).size > 1
+      ? await ambilRincian({ dari: "", sampai: "", pelanggan: "" }, {}, [t.id]).then(([inv]) => {
+          if (!inv) return null;
+          const baris = rincianInvoice(inv);
+          return {
+            bulan: [...nilaiPerBulan(baris)].sort(([a], [b]) => a.localeCompare(b)).map(([bulan, nilai]) => ({
+              bulan,
+              nilai,
+              tanggal: ringkasTanggalAcaraPendek(hariAcaraDok.filter((x) => kunciBulan(x) === bulan)),
+            })),
+            perkiraan: baris.filter((b) => b.dasarTanggal.startsWith("Perkiraan")).length,
+          };
+        })
+      : null;
 
   const acara = [
     ["Nama acara", t.event_type],
@@ -399,7 +426,7 @@ export default async function HalamanDetailTagihan({ params, searchParams }: Pag
               <p className="text-sm text-muted-foreground">Belum ada payment masuk.</p>
             ) : (
               <ul className="flex flex-col gap-3">
-                {t.payment_details.map((p) => (
+                {riwayat.map(({ p, ke, dari, jenis, sisa: sisaSesudah }) => (
                   <li key={p.id.toString()} className="flex items-baseline justify-between gap-3">
                     <span className="min-w-0">
                       <Link
@@ -409,7 +436,11 @@ export default async function HalamanDetailTagihan({ params, searchParams }: Pag
                         {p.payments.payment_number}
                       </Link>
                       <span className="block text-xs text-muted-foreground">
-                        {format(p.payments.payment_date, "d MMM yyyy", { locale: localeId })}
+                        {format(p.payments.payment_date, "d MMM yyyy", { locale: localeId })} · {dari > 1 ? `ke-${ke} · ` : ""}
+                        <span className={jenis === "pelunasan" || jenis === "lunas_sekaligus" ? "font-medium text-lunas" : "font-medium text-foreground"}>
+                          {LABEL_JENIS_BAYAR[jenis]}
+                        </span>
+                        {sisaSesudah.gt(0) ? ` · sisa ${rupiah(sisaSesudah)}` : ""}
                       </span>
                     </span>
                     <span className="flex shrink-0 items-center gap-2">
@@ -431,6 +462,27 @@ export default async function HalamanDetailTagihan({ params, searchParams }: Pag
               </ul>
             )}
           </Kotak>
+          {perBulan ? (
+            <Kotak judul="Penjualan per bulan acara">
+              <ul className="flex flex-col gap-2.5">
+                {perBulan.bulan.map((b) => (
+                  <li key={b.bulan} className="flex items-baseline justify-between gap-3">
+                    <span className="min-w-0 text-sm">
+                      {labelBulan(b.bulan)}
+                      {b.tanggal ? <span className="block text-xs text-muted-foreground">{b.tanggal}</span> : null}
+                    </span>
+                    <span className="angka shrink-0 text-sm font-medium tabular-nums">{rupiah(b.nilai)}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2.5 text-xs text-muted-foreground">
+                Invoice tetap satu; di laporan penjualan nilainya masuk ke bulan acaranya.
+                {perBulan.perkiraan > 0
+                  ? ` ${perBulan.perkiraan} baris tanpa tanggal ikut baris di atasnya — tulis tanggal di nama baris supaya tepat.`
+                  : ""}
+              </p>
+            </Kotak>
+          ) : null}
           {termin.length > 1 && t.status !== "cancelled" ? (
             <Kotak judul="Termin pembayaran">
               <ul className="flex flex-col gap-2.5">

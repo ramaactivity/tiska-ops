@@ -240,6 +240,11 @@ export type BarisPengakuan = {
   dueDate: Date;
   /** Tanggal acara paling akhir, null kalau dokumennya tidak bertanggal. */
   acaraTerakhir: Date | null;
+  /**
+   * Seluruh tanggal acara. Bila diisi, "diakui bulan ini" dinilai per BAGIAN BULAN (Mas Reza, 10 Des 2026):
+   * invoice 29 Nov – 3 Des masuk November begitu 30 Nov lewat, dan masuk Desember begitu 3 Des lewat.
+   */
+  tanggalAcara?: Date[];
 };
 
 /**
@@ -269,6 +274,10 @@ export function cocokSaringPengakuan(
       return baris.hasil.piutang.gt(0);
 
     case "diakui-bulan-ini":
+      if (baris.tanggalAcara) {
+        const bulanIni = baris.tanggalAcara.filter((t) => t >= awal && t < akhir);
+        return bulanIni.length > 0 && acaraSudahTerjadi(bulanIni, sekarang);
+      }
       return (
         baris.hasil.sudahTerjadi &&
         baris.acaraTerakhir !== null &&

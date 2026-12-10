@@ -1,0 +1,64 @@
+import { afterAll, describe, expect, it } from "vitest";
+
+import { ambilLaporan, ambilRincian } from "../lib/laporan-penjualan";
+import { prisma } from "../lib/prisma";
+import { nilaiPerBulan, rincianInvoice, selisihRincian } from "../lib/rincian-penjualan";
+import { Decimal } from "decimal.js";
+
+import { d } from "../lib/uang";
+
+/* ==========================================================================
+   PENJUALAN PER BULAN ACARA & RIWAYAT PEMBAYARAN — DIPERIKSA KE DATA ASLI
+   (permintaan Mas Reza, 10 Des 2026). Baca saja.
+
+   1. Tiap invoice dibagi habis ke bulan acaranya: jumlah bagian bulan =
+      total invoice, sampai rupiahnya. Invoice lintas bulan tidak boleh
+      kehilangan atau menggandakan angka saat dibagi.
+   2. Riwayat pembayaran tiap invoice menjumlah ke kolom Terbayar, dan sisa
+      sesudah pembayaran terakhir = sisa tagihan invoice.
+   3. Dasar tanggal acara: periode satu bulan hanya memuat bagian bulan itu.
+   ========================================================================== */
+
+const KOSONG = { dari: "", sampai: "", pelanggan: "" };
+
+afterAll(async () => {
+  await prisma.$disconnect();
+});
+
+describe("penjualan per bulan acara (data asli)", () => {
+  it("tiap invoice dibagi habis ke bulan acaranya", async () => {
+    const rincian = await ambilRincian(KOSONG, {});
+    expect(rincian.length).toBeGreaterThan(0);
+    for (const inv of rincian) {
+      const baris = rincianInvoice(inv);
+      expect(selisihRincian(baris).toNumber(), `selisih rincian ${inv.nomor}`).toBe(0);
+      const jumlah = [...nilaiPerBulan(baris).values()].reduce((j, n) => j.plus(n), d(0));
+      expect(jumlah.toString(), `bagian bulan ${inv.nomor}`).toBe(d(inv.total).toString());
+    }
+  });
+
+  it("periode menurut tanggal acara hanya memuat invoice yang punya hari acara di periode", async () => {
+    const saring = { dari: "2026-12-01", sampai: "2026-12-31", pelanggan: "", dasar: "acara" as const };
+    const rincian = await ambilRincian(saring, {});
+    for (const inv of rincian) {
+      const hari = (inv.tanggalAcara.length ? inv.tanggalAcara : [inv.tanggal]).map((t) => t.toISOString().slice(0, 10));
+      expect(hari.some((h) => h >= saring.dari && h <= saring.sampai), inv.nomor).toBe(true);
+    }
+  });
+});
+
+describe("riwayat pembayaran (data asli)", () => {
+  it("menjumlah ke Terbayar, berurutan, dan berakhir di sisa tagihan", async () => {
+    const { baris } = await ambilLaporan(KOSONG, {});
+    for (const b of baris) {
+      const bayar = b.pembayaran;
+      const jumlah = bayar.reduce((j, p) => j.plus(d(p.nominal)), d(0));
+      expect(jumlah.toString(), `terbayar ${b.nomor}`).toBe(d(b.dibayar).toString());
+      bayar.forEach((p, i) => expect(p.ke, b.nomor).toBe(i + 1));
+      if (bayar.length > 0) {
+        expect(d(bayar[bayar.length - 1].sisa).toString(), `sisa ${b.nomor}`).toBe(Decimal.max(0, d(b.total).minus(d(b.dibayar))).toString());
+        expect(bayar[0].jenis === "dp" || bayar[0].jenis === "lunas_sekaligus", b.nomor).toBe(true);
+      }
+    }
+  });
+});

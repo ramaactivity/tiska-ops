@@ -54,6 +54,7 @@ export async function GET(request: NextRequest) {
       logo: await ambilLogo(perusahaan?.logo_path ?? null),
     },
     dicetakOleh: sesi.nama,
+    rentangAcara: saring.dasar === "acara" ? { dari: saring.dari, sampai: saring.sampai } : undefined,
   });
 
   const isi = await buku.xlsx.writeBuffer();
