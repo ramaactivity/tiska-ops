@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { ChevronLeft, Images } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/intent-link";
 
 import { Halaman, KepalaHalaman } from "@/components/halaman";
 import { daftarFoto, opsiTujuan } from "@/lib/foto-menu";

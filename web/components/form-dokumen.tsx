@@ -34,7 +34,7 @@ import {
   Undo2,
   X,
 } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/intent-link";
 import { useActionState, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";

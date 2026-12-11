@@ -2,7 +2,7 @@
 
 import { Decimal } from "decimal.js";
 import { FileCheck2, ImageUp, LoaderCircle, X } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/intent-link";
 import { useActionState, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 

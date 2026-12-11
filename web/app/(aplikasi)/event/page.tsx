@@ -1,6 +1,6 @@
 import { CalendarCheck, CalendarPlus, ChevronDown, ChevronRight } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/intent-link";
 
 import { Halaman, KeadaanKosong, KepalaHalaman, Pil } from "@/components/halaman";
 import { AvatarOrang } from "@/components/avatar-orang";

@@ -2,7 +2,7 @@ import { format } from "date-fns";
 import { id as localeId } from "date-fns/locale";
 import { ArrowLeft, Calculator, Lock } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/intent-link";
 import { notFound } from "next/navigation";
 
 import { Halaman, KepalaHalaman } from "@/components/halaman";

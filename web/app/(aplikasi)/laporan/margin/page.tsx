@@ -2,7 +2,7 @@ import { format } from "date-fns";
 import { id as localeId } from "date-fns/locale";
 import { CircleAlert, FileSpreadsheet, Lock, Percent } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/intent-link";
 
 import { BarisKontak } from "@/components/baris-kontak";
 import { BingkaiTabel, Halaman, KeadaanKosong, KepalaHalaman, RingkasanTabel, Td } from "@/components/halaman";

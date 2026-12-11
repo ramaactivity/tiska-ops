@@ -1,6 +1,6 @@
 import { Download, Repeat } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/intent-link";
 
 import { Halaman, KeadaanKosong, KepalaHalaman, Td, Th } from "@/components/halaman";
 import { Button } from "@/components/ui/button";

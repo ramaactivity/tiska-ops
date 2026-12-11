@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowRight, Maximize, Minus, PanelLeftClose, PanelLeftOpen, Plus, X } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/intent-link";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";

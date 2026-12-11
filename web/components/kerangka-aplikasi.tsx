@@ -57,7 +57,7 @@ import {
   Newspaper,
   TrendingUp,
 } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/intent-link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 

@@ -2,7 +2,7 @@ import { format } from "date-fns";
 import { id as localeId } from "date-fns/locale";
 import { ArrowLeft, FileSpreadsheet, Wallet } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/intent-link";
 
 import { BingkaiTabel, Halaman, KeadaanKosong, KepalaHalaman, RingkasanTabel, StripRingkasan, Td, Th } from "@/components/halaman";
 import { KartuAngka, PapanAngka } from "@/components/kartu-angka";

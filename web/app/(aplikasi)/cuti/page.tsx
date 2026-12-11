@@ -1,6 +1,6 @@
 import { CalendarOff, ChevronLeft, ChevronRight, TriangleAlert } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/intent-link";
 
 import { AvatarOrang } from "@/components/avatar-orang";
 import { BagianForm, Halaman, KeadaanKosong, KepalaHalaman } from "@/components/halaman";

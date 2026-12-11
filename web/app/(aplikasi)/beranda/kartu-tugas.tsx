@@ -1,7 +1,7 @@
 "use client";
 
 import { Camera, Check, ImagePlus, LoaderCircle, MapPin, Phone, Volume2 } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/intent-link";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 

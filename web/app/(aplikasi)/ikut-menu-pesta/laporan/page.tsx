@@ -1,6 +1,6 @@
 import { ArrowLeft, ChartColumn, MessageCircle } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/intent-link";
 
 import { BagianForm, BingkaiTabel, Halaman, KeadaanKosong, KepalaHalaman, Td, Th } from "@/components/halaman";
 import { laporanProgram, type LaporanProgram, pembeliRetail, PESANAN_DIHITUNG } from "@/lib/ikut-menu-pesta";

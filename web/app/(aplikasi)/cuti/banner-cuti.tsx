@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/intent-link";
 
 import { ORANG_ASLI, tidakMasukPada } from "@/lib/cuti";
 import { gabungNama } from "@/lib/hitung/cuti";

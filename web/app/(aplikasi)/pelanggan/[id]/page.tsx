@@ -3,7 +3,7 @@ import { id as localeId } from "date-fns/locale";
 import { ArrowLeft, Building2, CalendarCheck, CalendarRange, ChevronRight, Gift, Handshake, type LucideIcon, MapPin, Phone, Receipt, UserRound, Users } from "lucide-react";
 import type { Prisma } from "@prisma/client";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/intent-link";
 import { notFound } from "next/navigation";
 
 import { BingkaiTabel, Halaman, KeadaanKosong, Td, Th } from "@/components/halaman";

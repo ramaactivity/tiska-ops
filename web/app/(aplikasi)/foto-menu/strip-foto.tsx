@@ -1,7 +1,7 @@
 "use client";
 
 import { Download, Images, Link2, LoaderCircle, Send } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/intent-link";
 import { useState } from "react";
 import { toast } from "sonner";
 

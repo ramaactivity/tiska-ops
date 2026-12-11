@@ -1,6 +1,6 @@
 import { CircleAlert, CircleCheck, Truck } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/intent-link";
 
 import { Halaman, KeadaanKosong, KepalaHalaman, StripRingkasan } from "@/components/halaman";
 import { KartuAngka, PapanAngka } from "@/components/kartu-angka";

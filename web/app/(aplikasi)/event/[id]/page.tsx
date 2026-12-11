@@ -1,7 +1,7 @@
 import { ArrowLeft, Ban, CalendarDays, ChevronRight, ClipboardCheck, ExternalLink, FileText, MapPin, Pencil, PieChart, Phone, Receipt, ShoppingBasket, Truck, UserRound, Users, UtensilsCrossed, Wallet } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/intent-link";
 import { notFound } from "next/navigation";
 
 import { Halaman, Pil } from "@/components/halaman";

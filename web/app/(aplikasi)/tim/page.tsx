@@ -1,6 +1,6 @@
 import { Clock, UsersRound } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/intent-link";
 
 import { AvatarOrang } from "@/components/avatar-orang";
 import { Halaman, KeadaanKosong, KepalaHalaman } from "@/components/halaman";

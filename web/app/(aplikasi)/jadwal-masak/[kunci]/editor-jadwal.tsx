@@ -9,7 +9,7 @@ import {
   Trash2,
   Truck,
 } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/intent-link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { format } from "date-fns";
 import { id as localeId } from "date-fns/locale";
 import { ArrowLeft } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/intent-link";
 import { notFound } from "next/navigation";
 
 import { KwitansiMeterai } from "@/app/(aplikasi)/pembayaran/[id]/kwitansi-meterai";

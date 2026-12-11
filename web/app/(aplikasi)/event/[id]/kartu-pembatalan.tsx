@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/intent-link";
 
 import { Pil } from "@/components/halaman";
 import { bolehKelolaUang, type Peran } from "@/lib/peran";

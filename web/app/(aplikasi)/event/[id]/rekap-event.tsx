@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/intent-link";
 
 import { penggunaAktif } from "@/lib/auth";
 import { LABEL_REKAP, type StatusRekap } from "@/lib/hitung/rekap-event";

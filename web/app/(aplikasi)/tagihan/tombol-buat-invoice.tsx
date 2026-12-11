@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown, FilePlus2, FileText, Plus } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/intent-link";
 import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";

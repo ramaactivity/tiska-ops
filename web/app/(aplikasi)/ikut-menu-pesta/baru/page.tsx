@@ -1,6 +1,6 @@
 import { ArrowLeft, ChevronRight, UtensilsCrossed } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/intent-link";
 import { notFound } from "next/navigation";
 
 import { Halaman, KeadaanKosong, KepalaHalaman } from "@/components/halaman";

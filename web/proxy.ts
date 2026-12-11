@@ -15,6 +15,9 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Halaman & aksi saja; berkas statis, gambar, dan service worker tidak perlu.
-  matcher: ["/((?!_next/static|_next/image|favicon|ikon/|wajah/|brand/|sw.js|manifest|offline.html).*)"],
+  // Halaman & aksi saja; berkas statis, gambar, service worker, dan /api/ tidak
+  // perlu. /api/ dilewati karena proxy hanya memperpanjang sesi (tidak memeriksa
+  // izin — route API cek sendiri) dan di Vercel proxy tercatat sebagai pemanggilan
+  // fungsi tersendiri, jadi tiap panggilan API (cron, Studio, pdf) terhitung dua.
+  matcher: ["/((?!api/|_next/static|_next/image|favicon|ikon/|wajah/|brand/|sw.js|manifest|offline.html).*)"],
 };

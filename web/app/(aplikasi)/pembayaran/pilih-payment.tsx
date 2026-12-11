@@ -1,7 +1,7 @@
 "use client";
 
 import { Printer, X } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/intent-link";
 import { createContext, use, useState } from "react";
 
 import { Button } from "@/components/ui/button";

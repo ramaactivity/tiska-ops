@@ -1,7 +1,7 @@
 "use client";
 
 import { CalendarClock, Phone, Send } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/intent-link";
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 

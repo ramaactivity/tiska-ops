@@ -1,5 +1,5 @@
 import { ChevronRight } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/intent-link";
 
 import { ringkasJadwalPesanan } from "@/lib/jadwal-masak";
 import { rentangJam } from "@/lib/rencana-masak";
