@@ -1,6 +1,7 @@
 # 28 — Pusat Pesan Grup WA (konsep)
 
-Status: **konsep, menunggu persetujuan Rama & atasan** (21 Des 2026). Belum ada kode. Kelanjutan `docs/07`
+Status: **M1 jalan** (21 Des 2026, D-268): menu **Pesan Grup** (`/pesan-grup`) + template yang bisa dibuat, disimpan,
+dan diubah (termasuk template bawaan). M2–M5 belum. Kelanjutan `docs/07`
 (format brief) dan `docs/25` (pola pesan Mbak Ari).
 
 ## 1. Kenapa
@@ -244,9 +245,9 @@ menerima pesannya di grup (dan tugasnya di halaman Tim HP). Hak akses mengikuti 
 
 | M | Isi | Hasil yang bisa dicoba |
 |---|---|---|
-| **M1** | Menu **Pesan Grup** + 5 template dari order yang sudah ada (Konfirmasi + PO to Kitchen terlampir, Jadwal persiapan, Loading & service, Delivery, Update) + Pesan bebas + pratinjau WA + palet emoji + Salin / Kirim (HP & laptop) | Atasan bisa mengabari order besok dari satu menu |
-| **M2** | Buku Orang + pemilih nama + cek bentrok + template baru: Penugasan, Belanja, Pengumuman/Meeting, Test Food + blok Pinjem alat & Kartu ucapan + simpan penugasan ke event | Semua pesan di screenshot bisa dibuat tanpa mengetik ulang |
-| **M3** | Riwayat + saran "belum dikabari" + Jadikan UPDATE + Template saya + draf otomatis | Tidak ada order yang lupa dikabari |
+| **M1 ✅** | Menu **Pesan Grup** + template dari order (Konfirmasi + PO to Kitchen terlampir, Jadwal persiapan, Loading & service, Delivery, Update) + kerangka Penugasan, Belanja, Pengumuman/Meeting, Test Food + Pesan bebas + pratinjau WA + palet emoji + Salin / Kirim (HP & laptop) + **Template saya**: buat, simpan, ubah, sembunyikan; template bawaan juga bisa diubah dan dikembalikan | Atasan bisa mengabari order besok dari satu menu |
+| **M2** | Buku Orang + pemilih nama + cek bentrok + blok Pinjem alat & Kartu ucapan + simpan penugasan ke event | Semua pesan di screenshot bisa dibuat tanpa mengetik ulang |
+| **M3** | Riwayat + saran "belum dikabari" + Jadikan UPDATE + draf otomatis | Tidak ada order yang lupa dikabari |
 | **M4** | Upgrade PO to Kitchen: isi ikut pesan, gabungan per tanggal, tanda REVISI | Satu sumber untuk teks, gambar PO, dan TV dapur |
 | M5 (opsional) | Bot kirim otomatis + mention beneran | Perlu keputusan §8 |
 
@@ -255,3 +256,20 @@ menerima pesannya di grup (dan tugasnya di halaman Tim HP). Hak akses mengikuti 
 1. Siapa saja yang akan memakai menu ini selain atasan (Admin/Mbak Rakhma, kepala dapur, sales)?
 2. Grup tujuan selain "NEW Tim Captain TISKA" dan "NEW Tim Kitchen TISKA"? (mis. grup driver, grup belanja)
 3. Fase 2 nanti: pesan otomatis lebih baik terkirim atas nama nomor Admin Tiska, atau nomor khusus "Tiska Ops"?
+
+## 13. Cara kerja M1 (yang sudah dibangun)
+
+- **Template = teks + `{variabel}`.** Ketuk chip variabel untuk menyisipkan, mis. `{pemesan}`, `{tanggal}`, `{menu}`, `{tim}`.
+  Variabel blok (`{konfirmasi}`, `{jadwal_tim}`, `{delivery}`, `{update}`, `{jadwal_masak}`) memakai pembuat brief yang
+  sama dengan halaman event & jadwal masak (`lib/brief.ts`, `lib/brief-event.ts`, `lib/rencana-masak.ts`), jadi isinya
+  selalu sama dengan yang sudah dipakai tim. Tanpa harga.
+- **Template bawaan** tetap di kode (`lib/pesan-grup.ts`). Mengubahnya menyimpan baris pengganti di `message_templates`
+  (`template_key`); "Kembalikan ke bawaan" menghapus baris itu. Template bawaan hanya bisa disembunyikan, tidak dihapus.
+- **Tanggal** bawaan = besok (WIB). Order yang muncul: event tidak batal yang tanggal pertama / tanggal sesi / tanggal
+  kloternya jatuh di tanggal itu.
+- **PO to Kitchen terlampir** (template yang memuat `{konfirmasi}`): halaman cetak PO dimuat di iframe tersembunyi
+  (`?_mesin=1`) lalu dipotret jadi PNG lewat `window.tiskaGambarLembar` (dipasang oleh `TombolKirimWa`).
+- **Kirim**: HP → lembar bagi (teks + gambar PO) lalu pilih grup. Laptop → WhatsApp aplikasi (`whatsapp://`) atau WA Web
+  dengan teks terisi; gambar PO masuk papan klip, tempel (Ctrl/⌘+V) setelah pesan terkirim. Pilihan aplikasi/web
+  diingat (`cara-wa`, sama dengan tombol WA lain).
+- Yang boleh pakai: sales, finance, bizdev, kepala dapur (+ admin/owner). Bisa diatur di Peran & akses.

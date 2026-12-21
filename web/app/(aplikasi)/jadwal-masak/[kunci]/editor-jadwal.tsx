@@ -15,6 +15,7 @@ import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { PilihJam } from "@/components/pilih-jam";
+import { TeksWa } from "@/components/pratinjau-wa";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -55,21 +56,6 @@ function cekIsi(isi: IsiRencana): string | null {
       if (!l.teks.trim()) return `${di}: pekerjaannya belum diisi.`;
     }
   return null;
-}
-
-/** Teks WA dengan *tebal* ala WhatsApp, untuk pratinjau. */
-function TeksWa({ teks }: { teks: string }) {
-  return (
-    <div className="text-[0.9375rem] leading-relaxed break-words whitespace-pre-wrap">
-      {teks.split("\n").map((b, n) => (
-        <p key={n} className="min-h-[1lh]">
-          {b
-            .split(/\*([^*\n]+)\*/g)
-            .map((x, k) => (k % 2 ? <strong key={k}>{x}</strong> : x))}
-        </p>
-      ))}
-    </div>
-  );
 }
 
 /**

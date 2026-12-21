@@ -2,7 +2,7 @@
 
 import { ImageDown, LoaderCircle } from "lucide-react";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { KirimWa } from "@/components/kirim-wa";
@@ -57,6 +57,10 @@ export function TombolGambar() {
  */
 export function TombolKirimWa() {
   const pdfKlien = DOKUMEN_KLIEN.test(usePathname());
+  // Pusat Pesan Grup (docs/28) memuat lembar dapur di iframe tersembunyi lalu memotretnya lewat pintu ini.
+  useEffect(() => {
+    (window as Window & { tiskaGambarLembar?: typeof gambarLembar }).tiskaGambarLembar = gambarLembar;
+  }, []);
   return (
     <KirimWa
       utama

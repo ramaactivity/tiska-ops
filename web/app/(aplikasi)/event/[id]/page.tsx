@@ -27,8 +27,8 @@ import { syaratInvoiceEvent } from "@/lib/hitung/event";
 import { prisma } from "@/lib/prisma";
 import { wajibIzin } from "@/lib/rbac";
 
-import { briefJadwalTim, briefKonfirmasi, briefUpdate } from "@/lib/brief";
-import { namaTempat } from "@/lib/dapur-layar";
+import { briefUpdate } from "@/lib/brief";
+import { briefKonfirmasiEvent, briefTimEvent } from "@/lib/brief-event";
 import { drafPersiapan, Persiapan } from "@/lib/persiapan";
 import { PersiapanEvent } from "./persiapan-event";
 import { cariBentrok } from "@/lib/hitung/penugasan";
@@ -223,50 +223,10 @@ export default async function HalamanDetailEvent({ params, searchParams }: PageP
     ).get(e.id.toString()) ?? [];
   // Jadwal Loading Set Up / Service per tanggal kloter (format Mbak Ari, docs/25 #4). H-n dihitung dari tanggal acara pertama.
   const pertama = tanggalEvent[0] ?? null;
-  const selisihHari = (t: string) => (pertama ? Math.round((Date.parse(`${t}T00:00:00Z`) - Date.parse(`${pertama}T00:00:00Z`)) / 86_400_000) : 0);
   const tanggalSetup = pertama && e.service_mode === "setup_service" ? new Date(Date.parse(`${pertama}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10) : null;
-  const briefTim = [...new Set(kloter.map((k) => k.tanggal))].sort().map((t) => ({
-    tanggal: t,
-    judul:
-      selisihHari(t) < 0
-        ? `Jadwal loading set-up (H${selisihHari(t)})`
-        : selisihHari(t) === 0 && e.service_mode === "setup_service" && !kloter.some((k) => k.tanggal < t)
-          ? "Jadwal loading set-up & service"
-          : "Jadwal service",
-    teks: briefJadwalTim({
-      acara: e.name && e.name !== "Event" ? e.name : e.customers.name,
-      tempat: namaTempat(e.venue),
-      tanggal: t,
-      hariKe: selisihHari(t),
-      setup: e.service_mode === "setup_service",
-      adaSetupSebelumnya: kloter.some((k) => k.tanggal < t),
-      picEo: e.eo_name,
-      picSales: e.users_events_pic_user_idTousers?.name ?? null,
-      perlengkapan: e.event_equipment.map((x) => ({ nama: x.item_name, qty: x.qty })),
-      kloter: kloter.filter((k) => k.tanggal === t).map((k) => ({ no: k.no, jam: k.jam, catatan: k.catatan, anggota: k.anggota })),
-    }),
-  }));
-  const brief = briefKonfirmasi({
-    pemesan: e.customers.name,
-    pic: e.pic_name,
-    hp: e.pic_phone,
-    acara: e.name === "Event" ? null : e.name,
-    cara: e.service_mode as "antar" | "ambil" | "setup_service",
-    venue: e.venue,
-    alamat: e.address,
-    catatan: null,
-    items: e.event_items.map((it) => ({
-      tanggal: it.session_date ? it.session_date.toISOString().slice(0, 10) : e.first_date ? e.first_date.toISOString().slice(0, 10) : null,
-      sesi: it.session_label,
-      jam: it.session_time,
-      nama: it.item_name,
-      qty: it.qty.toString(),
-      unit: it.unit,
-      pax: it.pax,
-      isi: it.contents ? it.contents.split("\n") : [],
-    })),
-     berangkat: kloter.map((k) => ({ tanggal: k.tanggal, jam: k.jam })),
-  });
+  // Brief grup WA: satu sumber dengan Pusat Pesan Grup (lib/brief-event, docs/28).
+  const briefTim = briefTimEvent(e);
+  const brief = briefKonfirmasiEvent(e);
 
   // Jadwal: dikelompokkan per tanggal, lalu per sesi (urutan masuk dipertahankan).
   const kelompok = new Map<string, typeof e.event_items>();

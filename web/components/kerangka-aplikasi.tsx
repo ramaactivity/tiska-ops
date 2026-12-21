@@ -56,6 +56,7 @@ import {
   Wallet,
   Newspaper,
   TrendingUp,
+  MessagesSquare,
 } from "lucide-react";
 import Link from "@/components/ui/intent-link";
 import { usePathname, useRouter } from "next/navigation";
@@ -96,6 +97,7 @@ const IKON: Record<string, LucideIcon> = {
   "layar-dapur": MonitorPlay,
   "kontrol-dapur": SlidersHorizontal,
   "jadwal-masak": CalendarClock,
+  "pesan-grup": MessagesSquare,
   kendaraan: Car,
   peralatan: Armchair,
   honor: Coins,

@@ -64,6 +64,7 @@ export type KunciMenu =
   | "layar-dapur"
   | "kontrol-dapur"
   | "jadwal-masak"
+  | "pesan-grup"
   | "lead"
   | "operasional"
   | "tim"
@@ -146,6 +147,8 @@ export const MENU: KelompokMenu[] = [
         // Posisinya di atas, tapi halaman awal tiap peran tidak ikut berubah.
         bukanAwal: true,
       },
+      // Pusat Pesan Grup WA (docs/28): semua pesan ke grup tim dari satu tempat, template bisa diubah.
+      { kunci: "pesan-grup", label: "Pesan Grup", href: "/pesan-grup", peran: ["sales", "finance", "bizdev", "kepala_dapur"], bukanAwal: true },
     ],
   },
   {
@@ -494,6 +497,7 @@ export const URUTAN_AWAL: KunciMenu[] = [
   "alur",
   "seo-geo",
   "artikel-website",
+  "pesan-grup",
 ];
 
 /** Menu yang sudah disaring sesuai izin yang berlaku. */

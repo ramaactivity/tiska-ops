@@ -70,7 +70,7 @@ describe("business development", () => {
       .filter((b) => bolehBuka("bizdev", b.kunci, kosong))
       .map((b) => b.kunci);
     // Dibandingkan sebagai himpunan: yang dikunci HAK AKSESNYA, bukan urutan sidebar (diatur ulang 18 Nov 2026).
-    expect([...terbuka].sort()).toEqual(["event", "penawaran", "lead", "pelanggan", "rekanan", "produk", "paket", "pricelist", "aset", "foto-menu", "pengiriman", "ikut-menu-pesta", "cari", "tanya", "alur", "seo-geo", "artikel-website"].sort());
+    expect([...terbuka].sort()).toEqual(["event", "penawaran", "lead", "pelanggan", "rekanan", "produk", "paket", "pricelist", "aset", "foto-menu", "pengiriman", "pesan-grup", "ikut-menu-pesta", "cari", "tanya", "alur", "seo-geo", "artikel-website"].sort());
     expect(bolehLihatBiaya("bizdev")).toBe(false);
   });
 });
@@ -80,7 +80,7 @@ describe("dapur & gudang", () => {
     // Himpunan, bukan urutan sidebar (diatur ulang 18 Nov 2026) — yang dikunci hak aksesnya.
     const buka = (p: Peran) =>
       MENU.flatMap((k) => k.butir).filter((b) => bolehBuka(p, b.kunci, kosong)).map((b) => b.kunci).sort();
-    expect(buka("kepala_dapur")).toEqual(["event", "resep", "menu", "foto-menu", "bahan", "kebutuhan-bahan", "stok", "cetakan", "pengiriman", "layar-dapur", "kontrol-dapur", "jadwal-masak", "cari", "tanya", "alur"].sort());
+    expect(buka("kepala_dapur")).toEqual(["event", "resep", "menu", "foto-menu", "bahan", "kebutuhan-bahan", "stok", "cetakan", "pengiriman", "pesan-grup", "layar-dapur", "kontrol-dapur", "jadwal-masak", "cari", "tanya", "alur"].sort());
     expect(buka("dapur")).toEqual(["resep", "cetakan", "layar-dapur", "alur"].sort());
     expect(buka("gudang")).toEqual(["event", "bahan", "kebutuhan-bahan", "stok", "belanja", "uang-muka", "po", "supplier", "ikut-menu-pesta", "peralatan", "cari", "tanya", "alur"].sort());
     for (const p of ["kepala_dapur", "dapur", "gudang"] as Peran[]) expect(bolehLihatBiaya(p), p).toBe(false);

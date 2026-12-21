@@ -42,7 +42,7 @@ function hariPanjang(t: string, hariDuaDigit = true): string {
   return new Intl.DateTimeFormat("id-ID", { weekday: "long", day: hariDuaDigit ? "2-digit" : "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(y, m - 1, d)));
 }
 
-function emoji(nama: string, unit: string | null): string {
+export function emoji(nama: string, unit: string | null): string {
   const t = `${nama} ${unit ?? ""}`.toLowerCase();
   if (/snack/.test(t)) return "🥐";
   if (/box/.test(t)) return "🍱";
