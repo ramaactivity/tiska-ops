@@ -52,15 +52,19 @@ function DropdownMenuGroup({ ...props }: MenuPrimitive.Group.Props) {
   return <MenuPrimitive.Group data-slot="dropdown-menu-group" {...props} />
 }
 
+// Div biasa, bukan MenuPrimitive.GroupLabel: GroupLabel melempar galat bila
+// tidak di dalam <Menu.Group>, dan karena isi menu baru dirender saat dibuka,
+// galat itu menjatuhkan seluruh halaman tanpa tertangkap tsc/build (sudah tiga
+// kali lolos ke produksi; terakhir menu "Buat invoice" 21 Des 2026).
 function DropdownMenuLabel({
   className,
   inset,
   ...props
-}: MenuPrimitive.GroupLabel.Props & {
+}: React.ComponentProps<"div"> & {
   inset?: boolean
 }) {
   return (
-    <MenuPrimitive.GroupLabel
+    <div
       data-slot="dropdown-menu-label"
       data-inset={inset}
       className={cn(
