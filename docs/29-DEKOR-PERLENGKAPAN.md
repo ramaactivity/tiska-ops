@@ -76,9 +76,35 @@ pembandingnya belum ada.
 
 **Supaya cek stok berguna, stok alat harus dihitung dulu** di menu Peralatan → Hitung awal (gudang / Mas Reza).
 
+## M3 — checklist muat & pulang (D-280)
+
+Kondisi data 21 Des 2026: belum ada event yang punya kloter dan belum ada akun yang punya PIN, jadi kapten belum bisa
+diandalkan login ke aplikasi. Checklist karena itu dibuka **tanpa login lewat link per event**.
+
+1. **Link checklist** `https://tiska-ops.vercel.app/muat/<token>`: token acak 32 karakter (`events.crew_token`), dibuat
+   otomatis saat dekor event pertama kali disimpan. Ikut di pesan **Loading** tim ("✅ Checklist muat & pulang: …") dan ada
+   di kartu **Checklist muat & pulang** tab Dekor (Salin link / Kirim ke WA). Berlaku sampai **3 hari setelah acara**;
+   link kedaluwarsa atau event batal → pesan "Link checklist ini sudah tidak berlaku". Token salah → 404.
+2. **Siapa yang mengisi**: pilih nama dari daftar captain / field / driver / gudang aktif, atau "Nama lain"; nama diingat
+   di HP itu. Tanpa nama, simpan ditolak.
+3. **Muat** (berangkat): ketuk barang yang sudah naik ke mobil (semua sumber, tanpa harga/vendor); "Yang dibawa kurang
+   dari n?" membuka tombol − / +. Tercatat jumlah dibawa + nama + jam.
+4. **Pulang**: hanya barang vendor & milik Tiska yang dimuat (beli putus tidak kembali). Per barang **Kembali semua**
+   atau **Rusak / hilang** (− / + rusak & hilang, maksimal sejumlah yang dibawa) + **foto** dari kamera (dikecilkan,
+   ≤ 3 MB, ke R2 `muat/<event>/`). Foto yang dihapus ikut dihapus dari R2.
+5. **Stok alat (D-089)**: baris Milik Tiska yang tertaut ke alat yang **sudah dihitung** → hilang mengurangi stok milik,
+   rusak menambah stok rusak (selisih terhadap isian sebelumnya, jadi aman diisi ulang). Ada rusak/hilang baru →
+   notifikasi HP ke gudang & finance.
+6. Kartu di tab Dekor merangkum: dimuat n dari m · dicek pulang · rusak · hilang, per barang siapa & kapan, foto.
+7. Simpan dekor kini mengubah baris di tempat (bukan hapus-buat ulang), jadi isian checklist tidak hilang saat dekor
+   diedit; baris yang dihapus dari dekor ikut hilang checklistnya.
+
+Risiko yang diterima: siapa pun yang memegang link bisa mengisi atas nama orang di daftar (link hanya di grup WA tim,
+hanya mengubah isian checklist event itu, tanpa harga). Kalau kloter & PIN sudah dipakai, checklist bisa pindah ke
+beranda kapten.
+
 ## Berikutnya
 
-- **M3**: checklist muat & pulang dari HP kapten + foto rusak/hilang (memakai baris Milik Tiska ini).
 - **M4**: foto hasil setup per event → "Pakai dekor event lain".
 - Tenda, panggung, pager: tinggal tambah vendornya di Vendor & Supplier (kategori sewa alat) — daftar harganya terisi
   sendiri saat harga diketik di tab Dekor.

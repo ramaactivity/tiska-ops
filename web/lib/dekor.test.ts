@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cekStokAlat, sapaanResmi, saranDekor, teksDekorTim, teksPoVendor } from "./dekor";
+import { checklistBerlaku, cekPulang, cekStokAlat, ringkasChecklist, sapaanResmi, saranDekor, tautanChecklist, teksDekorTim, teksPoVendor } from "./dekor";
 
 const MELATI = { nama: "Melati Florist", kontak: "Bp. Tharmin", rekening: "BCA: 1234567890 a.n. Nama Contoh", florist: true };
 // Nama panggilan internal; PO ke vendor menulisnya resmi ("Ibu Ari").
@@ -150,5 +150,27 @@ describe("dekor event", () => {
     const t = teksDekorTim({ tema: "Putih-Hijau", ambil: "Bunga diambil di Melati Florist, Sabtu 05.00", baris: [{ area: "Area VIP", nama: "Centerpiece RT 120", qty: 5, satuan: "set", catatan: "" }] });
     expect(t).toBe("💐 *Dekor (Putih-Hijau):*\n*Area VIP:*\n1. Centerpiece RT 120 = 5 set\n🌻 Bunga diambil di Melati Florist, Sabtu 05.00");
     expect(teksDekorTim({ tema: null, ambil: null, baris: [] })).toBe("");
+  });
+
+  it("checklist muat & pulang: link di pesan tim, masa berlaku, validasi, ringkasan", () => {
+    const t = teksDekorTim({ tema: null, ambil: null, baris: [{ area: "", nama: "Napkin", qty: 50, satuan: "pc", catatan: "" }], tautan: tautanChecklist("ab12") });
+    expect(t.split("\n").at(-1)).toBe("✅ Checklist muat & pulang: https://tiska-ops.vercel.app/muat/ab12");
+
+    expect(checklistBerlaku("2026-12-12", "2026-12-15")).toBe(true);
+    expect(checklistBerlaku("2026-12-12", "2026-12-16")).toBe(false);
+    expect(checklistBerlaku("2026-12-30", "2027-01-02")).toBe(true);
+    expect(checklistBerlaku(null, "2030-01-01")).toBe(true);
+
+    expect(cekPulang({ nama: "Napkin", dibawa: 50, rusak: 2, hilang: 1 })).toBeNull();
+    expect(cekPulang({ nama: "Napkin", dibawa: 5, rusak: 4, hilang: 2 })).toBe("Napkin: rusak + hilang (6) lebih dari yang dibawa (5).");
+
+    expect(
+      ringkasChecklist([
+        { sumber: "milik", dibawa: 50, pulang: true, rusak: 2, hilang: 1 },
+        { sumber: "vendor", dibawa: 5, pulang: false, rusak: 0, hilang: 0 },
+        { sumber: "beli", dibawa: 3, pulang: false, rusak: 0, hilang: 0 },
+        { sumber: "milik", dibawa: null, pulang: false, rusak: 0, hilang: 0 },
+      ]),
+    ).toEqual({ dimuat: 3, total: 4, dicekPulang: 1, perluPulang: 2, rusak: 2, hilang: 1 });
   });
 });

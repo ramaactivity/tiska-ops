@@ -3,7 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { briefDelivery, briefJadwalTim, briefKonfirmasi, briefUpdate, emoji } from "@/lib/brief";
 import { type AnggotaTim, namaGrup } from "@/lib/buku-orang";
 import { namaTempat } from "@/lib/dapur-layar";
-import { teksDekorTim } from "@/lib/dekor";
+import { tautanChecklist, teksDekorTim } from "@/lib/dekor";
 import { tanggalGrup } from "@/lib/pesan-grup";
 import { teksJumlahBaris } from "@/lib/uang";
 
@@ -100,7 +100,7 @@ export function briefTimEvent(e: EventBrief): { tanggal: string; judul: string; 
   });
 }
 
-/** Blok dekor event untuk tim (tanpa harga): per area + kapan & di mana bunga diambil (D-276). */
+/** Blok dekor event untuk tim (tanpa harga): per area + kapan & di mana bunga diambil (D-276) + link checklist muat & pulang (D-280). */
 function dekorTim(e: EventBrief): string {
   const vendor = [...new Set(e.event_decor.flatMap((d) => (d.source === "vendor" && d.suppliers ? [d.suppliers.name] : [])))];
   const ambil =
@@ -111,6 +111,7 @@ function dekorTim(e: EventBrief): string {
     tema: e.decor_theme,
     ambil,
     baris: e.event_decor.map((d) => ({ area: d.area, nama: d.item_name, qty: Number(d.qty), satuan: d.unit, catatan: d.note ?? "" })),
+    tautan: e.crew_token ? tautanChecklist(e.crew_token) : null,
   });
 }
 

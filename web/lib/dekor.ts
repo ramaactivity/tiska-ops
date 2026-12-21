@@ -177,7 +177,13 @@ export function teksPoVendor(p: {
 }
 
 /** Blok dekor untuk pesan tim (Loading & service) — tanpa harga, tanpa nama vendor kecuali tempat ambil bunga. */
-export function teksDekorTim(d: { tema: string | null; ambil: string | null; baris: Pick<BarisDekor, "area" | "nama" | "qty" | "satuan" | "catatan">[] }): string {
+export function teksDekorTim(d: {
+  tema: string | null;
+  ambil: string | null;
+  baris: Pick<BarisDekor, "area" | "nama" | "qty" | "satuan" | "catatan">[];
+  /** Link checklist muat & pulang (M3) — kapten membukanya dari grup WA. */
+  tautan?: string | null;
+}): string {
   if (!d.baris.length) return "";
   const out = [`💐 *Dekor${d.tema ? ` (${d.tema})` : ""}:*`];
   for (const a of perArea(d.baris)) {
@@ -185,5 +191,46 @@ export function teksDekorTim(d: { tema: string | null; ambil: string | null; bar
     a.baris.forEach((b, n) => out.push(`${n + 1}. ${b.nama} = ${angka(b.qty)} ${b.satuan}${b.catatan ? ` (${b.catatan})` : ""}`));
   }
   if (d.ambil) out.push(`🌻 ${d.ambil}`);
+  if (d.tautan) out.push(`✅ Checklist muat & pulang: ${d.tautan}`);
   return out.join("\n");
+}
+
+/* ---------- Checklist muat & pulang (M3, D-280) ---------- */
+
+/** "Resepsi Pernikahan Ibu Usi" — nama event tanpa "Event" bawaan; dipakai judul PO, checklist, dan notifikasi. */
+export const namaAcaraDekor = (e: { name: string | null; customers: { name: string } }) =>
+  e.name && e.name !== "Event" ? `${e.name} ${e.customers.name}` : e.customers.name;
+
+// Link ke grup WA selalu ke aplikasi produksi (link localhost tidak berguna di HP tim).
+export const tautanChecklist = (token: string) => `https://tiska-ops.vercel.app/muat/${token}`;
+
+/** Link checklist berlaku sampai 3 hari sesudah acara (alat pulang bisa H+1/H+2); tanpa tanggal = berlaku. */
+export function checklistBerlaku(tanggalAcara: string | null, hariIni: string): boolean {
+  if (!tanggalAcara) return true;
+  const batas = new Date(`${tanggalAcara}T00:00:00Z`);
+  batas.setUTCDate(batas.getUTCDate() + 3);
+  return hariIni <= batas.toISOString().slice(0, 10);
+}
+
+/** Isian pulang satu barang: rusak + hilang tidak boleh melebihi yang dibawa. */
+export function cekPulang(b: { nama: string; dibawa: number; rusak: number; hilang: number }): string | null {
+  if (b.rusak < 0 || b.hilang < 0) return `${b.nama}: jumlah rusak/hilang tidak boleh minus.`;
+  if (b.rusak + b.hilang > b.dibawa) return `${b.nama}: rusak + hilang (${angka(b.rusak + b.hilang)}) lebih dari yang dibawa (${angka(b.dibawa)}).`;
+  return null;
+}
+
+/** Barang yang perlu dicek pulang: yang dimuat, kecuali beli putus (habis dipakai). */
+export const perluPulang = (b: { sumber: SumberDekor; dibawa: number | null }) => b.sumber !== "beli" && (b.dibawa ?? 0) > 0;
+
+/** Ringkasan untuk kantor: berapa barang sudah dimuat / dicek pulang, total rusak & hilang. */
+export function ringkasChecklist(baris: { sumber: SumberDekor; dibawa: number | null; pulang: boolean; rusak: number; hilang: number }[]) {
+  const pulang = baris.filter(perluPulang);
+  return {
+    dimuat: baris.filter((b) => b.dibawa !== null).length,
+    total: baris.length,
+    dicekPulang: pulang.filter((b) => b.pulang).length,
+    perluPulang: pulang.length,
+    rusak: baris.reduce((t, b) => t + b.rusak, 0),
+    hilang: baris.reduce((t, b) => t + b.hilang, 0),
+  };
 }

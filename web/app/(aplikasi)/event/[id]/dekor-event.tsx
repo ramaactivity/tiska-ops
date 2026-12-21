@@ -1,6 +1,6 @@
 import type { Sesi } from "@/lib/auth";
 import { namaTempat } from "@/lib/dapur-layar";
-import { type AlatSaran, type BarisDekor, saranDekor, teksPoVendor } from "@/lib/dekor";
+import { type AlatSaran, type BarisDekor, namaAcaraDekor, saranDekor, tautanChecklist, teksPoVendor } from "@/lib/dekor";
 import { tanggalGrup } from "@/lib/pesan-grup";
 import { bolehLihatBiaya, bolehUbahEvent } from "@/lib/peran";
 import { prisma } from "@/lib/prisma";
@@ -11,13 +11,16 @@ import { alatDipakaiLain } from "@/lib/stok-alat";
 
 import { DenahEvent } from "./denah-event";
 import { FormDekor, type PoVendor } from "./form-dekor";
+import { MuatEvent } from "./muat-event";
 
 const KATEGORI_VENDOR_DEKOR = ["dekorasi", "sewa_alat"];
 // Alat milik Tiska yang lazim jadi bagian dekor/tata meja (kategori halaman Peralatan).
 const KATEGORI_ALAT_DEKOR = ["Dekor & vas bunga", "Meja, taplak & runner", "Napkin & placemat", "Kursi", "Penghangat"];
 
+const jamWib = new Intl.DateTimeFormat("id-ID", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" });
+
 const judulEvent = (e: { name: string | null; venue: string | null; customers: { name: string } }) => {
-  const acara = e.name && e.name !== "Event" ? `${e.name} ${e.customers.name}` : e.customers.name;
+  const acara = namaAcaraDekor(e);
   const tempat = namaTempat(e.venue);
   return `${acara}${tempat ? ` @${tempat}` : ""}`;
 };
@@ -38,6 +41,7 @@ export async function DekorEvent({ idEvent, sesi }: { idEvent: bigint; sesi: Ses
         decor_theme: true,
         decor_pickup_date: true,
         decor_pickup_time: true,
+        crew_token: true,
         customers: { select: { name: true } },
         event_items: { orderBy: { sort: "asc" }, select: { item_name: true, qty: true, unit: true, contents: true } },
         event_kloters: { where: { program_id: null }, orderBy: [{ date: "asc" }, { depart_time: "asc" }], take: 1, select: { depart_time: true } },
@@ -157,6 +161,25 @@ export async function DekorEvent({ idEvent, sesi }: { idEvent: bigint; sesi: Ses
         ]}
         po={po}
       />
+      {e.crew_token && e.event_decor.length ? (
+        <MuatEvent
+          acara={namaAcaraDekor(e)}
+          tautan={tautanChecklist(e.crew_token)}
+          baris={e.event_decor.map((b) => ({
+            id: b.id.toString(),
+            nama: b.item_name,
+            qty: Number(b.qty),
+            satuan: b.unit,
+            sumber: b.source as BarisDekor["sumber"],
+            dibawa: b.qty_loaded === null ? null : Number(b.qty_loaded),
+            dimuat: b.loaded_at ? `${b.loaded_by ?? "?"} · ${jamWib.format(b.loaded_at)}` : null,
+            pulang: b.returned_at ? `${b.returned_by ?? "?"} · ${jamWib.format(b.returned_at)}` : null,
+            rusak: Number(b.qty_damaged),
+            hilang: Number(b.qty_lost),
+            foto: (Array.isArray(b.return_photos) ? (b.return_photos as string[]) : []).map(alamatPublik),
+          }))}
+        />
+      ) : null}
       <DenahEvent
         idEvent={e.id.toString()}
         bolehUbah={ubah && e.status !== "batal"}

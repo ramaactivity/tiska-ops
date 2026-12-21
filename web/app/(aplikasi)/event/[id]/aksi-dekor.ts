@@ -20,7 +20,7 @@ const IdAngka = z.string().regex(/^\d{1,18}$/);
 async function eventBolehUbah(idEvent: string) {
   const sesi = await pastikanIzin("event");
   if (!bolehUbahEvent(sesi.peran)) throw new Error("Peran ini hanya bisa melihat dekor event.");
-  const e = await prisma.events.findFirst({ where: { id: BigInt(IdAngka.parse(idEvent)), ...eventMiliknya(sesi) }, select: { id: true, status: true } });
+  const e = await prisma.events.findFirst({ where: { id: BigInt(IdAngka.parse(idEvent)), ...eventMiliknya(sesi) }, select: { id: true, status: true, crew_token: true } });
   if (!e) throw new Error("Event tidak ditemukan.");
   if (e.status === "batal") throw new Error("Event ini dibatalkan.");
   return { sesi, e };
@@ -83,19 +83,27 @@ export async function simpanDekor(idEvent: string, masuk: IsiDekor): Promise<Has
         note: b.catatan || null,
         equipment_id: b.sumber === "milik" && alatAda.has(b.idAlat) ? BigInt(b.idAlat) : null,
         sort: n,
-        created_by: BigInt(sesi.id),
       };
     });
 
+    // Baris lama diperbarui per id (bukan hapus-buat-ulang) supaya isian checklist muat & pulang (M3) tidak hilang.
+    const idLama = new Set(lama.map((b) => b.id.toString()));
+    const tetap = baris.flatMap((b) => (b.id && idLama.has(b.id) ? [BigInt(b.id)] : []));
     await prisma.$transaction(async (tx) => {
-      await tx.event_decor.deleteMany({ where: { event_id: e.id } });
-      if (data.length) await tx.event_decor.createMany({ data });
+      await tx.event_decor.deleteMany({ where: { event_id: e.id, id: { notIn: tetap } } });
+      for (const [n, d] of data.entries()) {
+        const id = baris[n].id;
+        if (id && idLama.has(id)) await tx.event_decor.update({ where: { id: BigInt(id) }, data: d });
+        else await tx.event_decor.create({ data: { ...d, created_by: BigInt(sesi.id) } });
+      }
       await tx.events.update({
         where: { id: e.id },
         data: {
           decor_theme: tema || null,
           decor_pickup_date: ambilTanggal ? new Date(`${ambilTanggal}T00:00:00Z`) : null,
           decor_pickup_time: ambilJam || null,
+          // Link checklist muat & pulang untuk kapten dibuat sekali, saat dekor pertama tersimpan.
+          ...(data.length && !e.crew_token ? { crew_token: randomUUID().replaceAll("-", "") } : {}),
           updated_at: new Date(),
         },
       });
