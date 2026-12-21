@@ -84,13 +84,13 @@ function IsianOrang({
 }) {
   return (
     <div className="flex flex-col gap-2.5">
-      <PilihanChip kecil label={`Peran ${nama}`} nilai={peran ?? ""} onPilih={(v) => onUbah({ peran: v })} pilihan={PERAN} />
+      <PilihanChip besar label={`Peran ${nama}`} nilai={peran ?? ""} onPilih={(v) => onUbah({ peran: v })} pilihan={PERAN} />
       {kendaraan.length ? (
         <div className="flex flex-wrap items-center gap-2">
           <span className="flex items-center gap-1 text-[13px] text-muted-foreground">
             <Car className="size-3.5" aria-hidden="true" /> Naik
           </span>
-          <PilihanChip kecil label={`Kendaraan ${nama}`} nilai={kendaraanId ?? ""} onPilih={(v) => onUbah({ kendaraanId: v === kendaraanId ? null : v })} pilihan={kendaraan} />
+          <PilihanChip besar label={`Kendaraan ${nama}`} nilai={kendaraanId ?? ""} onPilih={(v) => onUbah({ kendaraanId: v === kendaraanId ? null : v })} pilihan={kendaraan} />
         </div>
       ) : null}
       <Input value={tugas} onChange={(e) => onUbah({ tugas: e.target.value })} maxLength={255} placeholder="Tugas khusus (opsional), mis. ambil bunga di Pasar Bogor" aria-label={`Tugas ${nama}`} />

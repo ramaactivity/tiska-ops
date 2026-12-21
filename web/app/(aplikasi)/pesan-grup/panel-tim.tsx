@@ -81,10 +81,10 @@ export function PanelTim({
               </div>
               {!a.tersimpan ? (
                 <>
-                  <PilihanChip kecil label={`Peran ${a.nama}`} nilai={a.peran ?? ""} onPilih={(v) => onUbah(a.kunci, { peran: v === a.peran ? null : v })} pilihan={PERAN} />
+                  <PilihanChip besar label={`Peran ${a.nama}`} nilai={a.peran ?? ""} onPilih={(v) => onUbah(a.kunci, { peran: v === a.peran ? null : v })} pilihan={PERAN} />
                   {a.peran === "driver" && kendaraan.length ? (
                     <PilihanChip
-                      kecil
+                      besar
                       label={`Kendaraan ${a.nama}`}
                       nilai={a.kendaraanId ?? ""}
                       onPilih={(v) => onUbah(a.kunci, v === a.kendaraanId ? { kendaraanId: null, kendaraan: null } : { kendaraanId: v, kendaraan: kendaraan.find((k) => k.nilai === v)?.label ?? null })}

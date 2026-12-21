@@ -14,6 +14,7 @@ export function PilihanChip({
   label,
   nama,
   kecil = false,
+  besar = false,
 }: {
   pilihan: readonly { nilai: string; label: string }[];
   nilai: string;
@@ -21,9 +22,11 @@ export function PilihanChip({
   label: string;
   nama?: string;
   kecil?: boolean;
+  /** Pilihan yang sering diketuk berulang (peran tim): 40px, 44px di layar sentuh. */
+  besar?: boolean;
 }) {
   return (
-    <div className="flex flex-wrap gap-1.5" role="group" aria-label={label}>
+    <div className={cn("flex flex-wrap", besar ? "gap-2" : "gap-1.5")} role="group" aria-label={label}>
       {nama ? <input type="hidden" name={nama} value={nilai} /> : null}
       {pilihan.map((p) => (
         <button
@@ -33,7 +36,7 @@ export function PilihanChip({
           onClick={() => onPilih(p.nilai)}
           className={cn(
             "rounded-full border transition-colors",
-            kecil ? "min-h-8 px-3 text-xs" : "min-h-9 px-3.5 text-sm",
+            besar ? "min-h-10 px-4 text-[0.9375rem] pointer-coarse:min-h-11" : kecil ? "min-h-8 px-3 text-xs" : "min-h-9 px-3.5 text-sm",
             nilai === p.nilai ? "border-primary bg-primary font-medium text-primary-foreground" : "bg-card hover:bg-accent",
           )}
         >
