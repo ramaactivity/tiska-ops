@@ -47,6 +47,25 @@ export function teksUpdate(m: { ke: number; pemesan: string; acara: string | nul
   return briefUpdate({ ke: m.ke, pemesan: m.pemesan, acara: m.acara, perubahan });
 }
 
+/** Tanda REVISI di PO to Kitchen (M4): nomor UPDATE + baris pesan yang berubah, dibawa lewat alamat lembar PO. */
+export type SorotRevisi = { ke: number; baris: string[] };
+
+const polos = (s: string) => s.replace(/[*_~]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+
+/** Parameter alamat lembar PO → SorotRevisi; tidak lengkap = null. */
+export function bacaSorot(p: { revisi?: string | string[]; ubah?: string | string[] }): SorotRevisi | null {
+  const ke = Number(Array.isArray(p.revisi) ? p.revisi[0] : p.revisi);
+  if (!Number.isInteger(ke) || ke < 1) return null;
+  const baris = [p.ubah ?? []].flat().map(polos).filter(Boolean).slice(0, 40);
+  return { ke, baris };
+}
+
+/** Baris menu PO ikut berubah? Nama (≥ 4 huruf, tanpa nomor urut) muncul di salah satu baris pesan yang berubah. */
+export function kenaSorot(nama: string, sorot: SorotRevisi | null): boolean {
+  const n = polos(nama).replace(/^\d+[.)]\s*/, "");
+  return Boolean(sorot && n.length >= 4 && sorot.baris.some((b) => b.includes(n)));
+}
+
 /** Draf yang dilanjutkan dari perangkat mana pun (message_drafts.body). */
 export type DrafPesan = {
   tanggal: string;

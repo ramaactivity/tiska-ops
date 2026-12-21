@@ -3,6 +3,7 @@ import { format } from "date-fns";
 
 import { barisTabelDokumen, type ItemCetak } from "@/lib/baris-cetak";
 import { jumlahHariAcara, ringkasTanggalAcara } from "@/lib/tanggal";
+import { kenaSorot, type SorotRevisi } from "@/lib/riwayat-pesan";
 import { NAVY } from "@/lib/warna-dokumen";
 
 /* ==========================================================================
@@ -60,12 +61,13 @@ export type IsiDapur = {
   catatanDapur?: string | null;
 };
 
-export function DokumenDapur({ isi }: { isi: IsiDapur }) {
+/** `sorot` (docs/28 M4): PO yang dikirim bersama pesan UPDATE — cap REVISI ke-n, baris yang berubah diberi latar kuning. */
+export function DokumenDapur({ isi, sorot = null }: { isi: IsiDapur; sorot?: SorotRevisi | null }) {
   const tanggalAcara = ringkasTanggalAcara(isi.acara.tanggal);
   const hariAcara = jumlahHariAcara(isi.acara.tanggal);
 
   return (
-    <div className="text-[12px] leading-[1.5] text-black">
+    <div className="text-[13px] leading-[1.5] text-black">
       <div className="mb-3 flex items-end justify-between gap-4 border-b-2 border-black pb-2">
         <div>
           <div className="text-[18px] font-bold tracking-wide">PO TO KITCHEN</div>
@@ -81,6 +83,12 @@ export function DokumenDapur({ isi }: { isi: IsiDapur }) {
           <div className="text-[#555]">Dicetak {format(new Date(), "dd/MM/yyyy HH:mm")}</div>
         </div>
       </div>
+
+      {sorot ? (
+        <div className="mb-3 border-2 border-black bg-[#fff3b0] px-3 py-1.5 text-[16px] font-bold">
+          REVISI ke-{sorot.ke} — baris yang berubah ditandai kuning
+        </div>
+      ) : null}
 
       {/* Keterangan acara. Ditulis besar dan berjarak, sebab lembar ini
           dibaca sambil berdiri dan sambil mengerjakan hal lain. */}
@@ -149,13 +157,13 @@ export function DokumenDapur({ isi }: { isi: IsiDapur }) {
             // digambar kosong: baris total tanpa angkanya hanya menimbulkan
             // pertanyaan di dapur.
             b.jenis === "totalKelompok" ? null : (
-              <tr key={b.kunci} className="break-inside-avoid">
+              <tr key={b.kunci} className={`break-inside-avoid ${kenaSorot(b.nama, sorot) ? "bg-[#fff3b0]" : ""}`}>
                 <Td tengah>{b.nomor}</Td>
                 <Td>
                   {b.menjorok ? (
                     <span className="ml-4">{b.nama}</span>
                   ) : (
-                    <span className="font-bold" style={{ color: NAVY }}>
+                    <span className="text-[15px] font-bold" style={{ color: NAVY }}>
                       {b.nama}
                     </span>
                   )}
@@ -170,7 +178,7 @@ export function DokumenDapur({ isi }: { isi: IsiDapur }) {
                           navy: aturan lib/warna-dokumen (D-106). */}
                       {b.rincian.map((r, k) => (
                         // Isi bernama kembar ("Nasi Goreng Smoked Beef" dua kali, INV-2026-0071) → kunci urutan + nama.
-                        <div key={`${k}-${r.nama}`} className="ml-4 flex gap-1 text-[12px]">
+                        <div key={`${k}-${r.nama}`} className={`ml-4 flex gap-1 text-[14px] ${kenaSorot(namaIsiBersih(r.nama), sorot) ? "bg-[#fff3b0]" : ""}`}>
                           <span className="shrink-0 tabular-nums">{k + 1}.</span>
                           <span>
                             {namaIsiBersih(r.nama)}
@@ -184,10 +192,10 @@ export function DokumenDapur({ isi }: { isi: IsiDapur }) {
                 </Td>
                 <Td tengah>{b.hari}</Td>
                 <Td tengah tebal>
-                  {b.qty}
+                  <span className="text-[15px]">{b.qty}</span>
                 </Td>
                 <Td tengah tebal>
-                  {b.pax}
+                  <span className="text-[15px]">{b.pax}</span>
                 </Td>
                 <Td tengah>{b.satuan}</Td>
               </tr>

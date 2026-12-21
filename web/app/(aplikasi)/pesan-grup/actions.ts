@@ -31,7 +31,27 @@ export type DataPesan = {
   tim: { kloter: { id: string; no: number; jam: string }[]; anggota: AnggotaTim[] } | null;
   /** Konfirmasi terakhir yang tercatat di Riwayat + nomor UPDATE berikutnya (Jadikan UPDATE, M3); null tanpa order. */
   riwayat: { konfirmasi: { teks: string; waktu: string } | null; updateKe: number } | null;
+  /** Catatan untuk dapur & tim milik invoice/quotation order ini (M4); null bila order belum punya dokumen. */
+  catatanDapur: string | null;
+  /** PO to Kitchen gabungan tanggal itu (M4) — ada bila template memuat jadwal masak dan tanggal itu ada pesanan. */
+  poGabungan: string | null;
 };
+
+/** Dokumen yang menjadi sumber PO & catatan dapur sebuah event — sama dengan layar dapur: invoice dulu (lewat event atau quotation-nya), lalu quotation. */
+async function dokumenDapur(e: { invoice_id: bigint | null; quotation_id: bigint | null }) {
+  if (e.invoice_id) return { jenis: "tagihan" as const, id: e.invoice_id };
+  if (!e.quotation_id) return null;
+  const inv = await prisma.invoices.findFirst({ where: { quotation_id: e.quotation_id, cancelled_at: null }, orderBy: { id: "desc" }, select: { id: true } });
+  return inv ? { jenis: "tagihan" as const, id: inv.id } : { jenis: "penawaran" as const, id: e.quotation_id };
+}
+
+async function bacaCatatanDapur(d: { jenis: "tagihan" | "penawaran"; id: bigint }) {
+  const r =
+    d.jenis === "tagihan"
+      ? await prisma.invoices.findUnique({ where: { id: d.id }, select: { kitchen_notes: true } })
+      : await prisma.quotations.findUnique({ where: { id: d.id }, select: { kitchen_notes: true } });
+  return r?.kitchen_notes?.trim() ?? "";
+}
 
 /** Variabel template untuk satu order (boleh tanpa order) pada satu tanggal. */
 export async function dataPesan(idEvent: string | null, tanggal: string, jadwalMasak: boolean): Promise<HasilAksi<DataPesan>> {
@@ -42,11 +62,15 @@ export async function dataPesan(idEvent: string | null, tanggal: string, jadwalM
     let po: string | null = null;
     let tim: DataPesan["tim"] = null;
     let riwayat: DataPesan["riwayat"] = null;
+    let catatanDapur: string | null = null;
+    let poGabungan: string | null = null;
 
     if (idEvent) {
       const e = await prisma.events.findFirst({ where: { id: BigInt(IdEvent.parse(idEvent)), ...eventMiliknya(sesi) }, include: PILIH_BRIEF });
       if (!e) throw new Error("Order tidak ditemukan atau bukan milik Anda.");
-      Object.assign(data, variabelEvent(e, t));
+      const dok = await dokumenDapur(e);
+      catatanDapur = dok ? await bacaCatatanDapur(dok) : null;
+      Object.assign(data, variabelEvent(e, t, catatanDapur));
       tim = timEvent(e, t);
       const [konfirmasi, jumlahUpdate] = await Promise.all([
         prisma.group_messages.findFirst({ where: { event_id: e.id, kind: "konfirmasi" }, orderBy: { sent_at: "desc" }, select: { body: true, sent_at: true } }),
@@ -57,7 +81,7 @@ export async function dataPesan(idEvent: string | null, tanggal: string, jadwalM
         // UPDATE ke-n melanjutkan nomor tertinggi: pesan UPDATE yang tercatat atau catatan perubahan event.
         updateKe: Math.max(jumlahUpdate, e.event_changes[0]?.change_no ?? 0) + 1,
       };
-      po = e.invoice_id ? `/tagihan/${e.invoice_id}/dapur` : e.quotation_id ? `/penawaran/${e.quotation_id}/dapur` : null;
+      po = dok ? `/${dok.jenis}/${dok.id}/dapur` : null;
     }
 
     if (jadwalMasak) {
@@ -68,8 +92,9 @@ export async function dataPesan(idEvent: string | null, tanggal: string, jadwalM
         .filter((r): r is NonNullable<typeof r> => Boolean(r))
         .map((r) => teksWa(r, hariIni))
         .join("\n\n");
+      if (pesanan.length) poGabungan = `/pesan-grup/po/${t}`;
     }
-    return { data, po, tim, riwayat };
+    return { data, po, tim, riwayat, catatanDapur, poGabungan };
   });
 }
 
@@ -255,5 +280,24 @@ export async function simpanDraf(draf: Omit<DrafPesan, "waktu"> | null): Promise
     if (JSON.stringify(draf).length > 60_000) throw new Error("Draf terlalu panjang untuk disimpan.");
     const body = { ...draf, waktu: new Date().toISOString() };
     await prisma.message_drafts.upsert({ where: { user_id: oleh }, create: { user_id: oleh, body, updated_at: new Date() }, update: { body, updated_at: new Date() } });
+  });
+}
+
+/**
+ * Catatan untuk dapur & tim (M4): disimpan ke invoice/quotation order — satu sumber untuk teks Konfirmasi, PO to Kitchen,
+ * dan TV dapur. Kolom operasional tanpa angka uang, jadi boleh diubah walau dokumennya sudah terkunci untuk diubah.
+ */
+export async function simpanCatatanDapur(idEvent: string, teks: string): Promise<HasilAksi<null>> {
+  return jagaAksi(async () => {
+    const sesi = await pastikanIzin("pesan-grup");
+    const isi = z.string().max(2000, "Catatan terlalu panjang (maks. 2.000 huruf).").parse(teks).trim();
+    const e = await prisma.events.findFirst({ where: { id: BigInt(IdEvent.parse(idEvent)), ...eventMiliknya(sesi) }, select: { invoice_id: true, quotation_id: true } });
+    if (!e) throw new Error("Order tidak ditemukan atau bukan milik Anda.");
+    const dok = await dokumenDapur(e);
+    if (!dok) throw new Error("Order ini belum punya quotation/invoice, jadi catatan dapur belum bisa disimpan.");
+    const data = { kitchen_notes: isi || null };
+    if (dok.jenis === "tagihan") await prisma.invoices.update({ where: { id: dok.id }, data });
+    else await prisma.quotations.update({ where: { id: dok.id }, data });
+    return null;
   });
 }

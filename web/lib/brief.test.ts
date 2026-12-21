@@ -60,6 +60,11 @@ describe("brief Konfirmasi New Order (07-BRIEF §1, format Okt 2026 — D-112)",
     expect(briefKonfirmasi(tanpaJam)).toContain("*Waktu Kirim:* 07.45 WIB brkt dr Julang");
   });
 
+  it("catatan dapur (M4) tercetak di bawah ORDER, tebal per baris", () => {
+    const teks = briefKonfirmasi({ ...rahmi, catatan: "‼️ Dadakan\n\nPinjem alat: 2 chafing dish" });
+    expect(teks).toContain("*ORDER:*\n\n*‼️ Dadakan*\n*Pinjem alat: 2 chafing dish*\n");
+  });
+
   it("dua jam kirim sehari → judul Pukul urut jam; waktu kirim pakai kloter & kiriman paling awal", () => {
     const teks = briefKonfirmasi({
       ...rahmi,

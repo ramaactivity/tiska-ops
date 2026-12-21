@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { DokumenDapur } from "@/components/dokumen-dapur";
 import { isiDokumenTagihan } from "@/lib/isi-dokumen";
 import { prisma } from "@/lib/prisma";
+import { bacaSorot } from "@/lib/riwayat-pesan";
 import { hanyaMiliknya, wajibIzin } from "@/lib/rbac";
 import { namaBerkasCetak } from "@/lib/nomor-tiska";
 
@@ -20,9 +21,11 @@ export async function generateMetadata({
   return { title: { absolute: t ? `PO-Kitchen-${namaBerkasCetak(t.invoice_number)}` : "PO To Kitchen" } };
 }
 
-export default async function DapurTagihan({ params }: PageProps<"/tagihan/[id]/dapur">) {
+export default async function DapurTagihan({ params, searchParams }: PageProps<"/tagihan/[id]/dapur">) {
   const sesi = await wajibIzin("tagihan");
   const { id } = await params;
+  // PO yang dilampirkan ke pesan UPDATE di Pesan Grup (docs/28 M4): ?revisi=n&ubah=baris…
+  const sorot = bacaSorot(await searchParams);
 
   // Dibaca lewat pintu yang sama dengan dokumen untuk customer, supaya
   // dapur dan customer tidak pernah memegang daftar item yang berbeda.
@@ -52,6 +55,7 @@ export default async function DapurTagihan({ params }: PageProps<"/tagihan/[id]/
         catatan: isi.catatan,
         catatanDapur: isi.catatanDapur,
       }}
+      sorot={sorot}
     />
   );
 }

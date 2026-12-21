@@ -89,7 +89,8 @@ export function briefKonfirmasi(e: BriefEvent): string {
   const hari = [...perHari.keys()].sort((a, b) => (a || "9").localeCompare(b || "9"));
   hari.forEach((h, n) => {
     out.push(GARIS, hari.length > 1 ? `*ORDER:* *DAY* ${KEYCAP[n + 1] ?? n + 1}${h ? ` (${tgl(h)})` : ""}` : "*ORDER:*");
-    if (n === 0 && e.catatan) out.push("", `*${e.catatan}*`);
+    // Tebal per baris: tanda * tidak boleh melintasi baris baru di WA.
+    if (n === 0 && e.catatan?.trim()) out.push("", ...e.catatan.split("\n").flatMap((b) => (b.trim() ? [`*${b.trim()}*`] : [])));
     // Urut jam (stabil; tanpa jam di akhir) supaya judul Pukul tidak terpecah/terbalik.
     const isiHari = perHari.get(h)!.toSorted((a, b) => (a.jam ? jamMulai(a.jam) : "~").localeCompare(b.jam ? jamMulai(b.jam) : "~"));
     // Judul jam hanya bila sehari ada lebih dari satu jam kirim.

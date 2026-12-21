@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { DokumenDapur } from "@/components/dokumen-dapur";
 import { isiDokumenPenawaran } from "@/lib/isi-dokumen";
 import { prisma } from "@/lib/prisma";
+import { bacaSorot } from "@/lib/riwayat-pesan";
 import { hanyaMiliknya, wajibIzin } from "@/lib/rbac";
 import { namaBerkasCetak } from "@/lib/nomor-tiska";
 
@@ -20,9 +21,11 @@ export async function generateMetadata({
   return { title: { absolute: p ? `PO-Kitchen-${namaBerkasCetak(p.quotation_number)}` : "PO To Kitchen" } };
 }
 
-export default async function DapurPenawaran({ params }: PageProps<"/penawaran/[id]/dapur">) {
+export default async function DapurPenawaran({ params, searchParams }: PageProps<"/penawaran/[id]/dapur">) {
   const sesi = await wajibIzin("penawaran");
   const { id } = await params;
+  // PO yang dilampirkan ke pesan UPDATE di Pesan Grup (docs/28 M4): ?revisi=n&ubah=baris…
+  const sorot = bacaSorot(await searchParams);
 
   // Dibaca lewat pintu yang sama dengan dokumen untuk customer, supaya
   // dapur dan customer tidak pernah memegang daftar item yang berbeda.
@@ -52,6 +55,7 @@ export default async function DapurPenawaran({ params }: PageProps<"/penawaran/[
         catatan: isi.catatan,
         catatanDapur: isi.catatanDapur,
       }}
+      sorot={sorot}
     />
   );
 }

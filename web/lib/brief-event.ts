@@ -37,7 +37,8 @@ export function tanggalAcara(e: EventBrief): string[] {
   return [...new Set([...e.event_items.map((i) => tanggalItem(e, i)), e.first_date ? tgl(e.first_date) : null].filter((x): x is string => Boolean(x)))].sort();
 }
 
-export function briefKonfirmasiEvent(e: EventBrief): string {
+/** `catatanDapur` = catatan untuk dapur & tim dari invoice/quotation (M4) — ikut di bawah *ORDER:*, sama dengan PO to Kitchen. */
+export function briefKonfirmasiEvent(e: EventBrief, catatanDapur: string | null = null): string {
   return briefKonfirmasi({
     pemesan: e.customers.name,
     pic: e.pic_name,
@@ -46,7 +47,7 @@ export function briefKonfirmasiEvent(e: EventBrief): string {
     cara: e.service_mode as "antar" | "ambil" | "setup_service",
     venue: e.venue,
     alamat: e.address,
-    catatan: null,
+    catatan: catatanDapur,
     items: e.event_items.map((it) => ({
       tanggal: tanggalItem(e, it),
       sesi: it.session_label,
@@ -112,7 +113,7 @@ export function briefDeliveryEvent(e: EventBrief, tanggal?: string): string | nu
 }
 
 /** Semua variabel order untuk Pusat Pesan Grup pada satu tanggal (lib/pesan-grup VARIABEL). */
-export function variabelEvent(e: EventBrief, tanggal: string): Record<string, string> {
+export function variabelEvent(e: EventBrief, tanggal: string, catatanDapur: string | null = null): Record<string, string> {
   const hariIni = e.event_items.filter((it) => tanggalItem(e, it) === tanggal);
   const items = hariIni.length ? hariIni : e.event_items;
   const kloter = e.event_kloters.filter((k) => tgl(k.date) === tanggal);
@@ -136,7 +137,7 @@ export function variabelEvent(e: EventBrief, tanggal: string): Record<string, st
         ].join("\n"),
       )
       .join("\n\n"),
-    konfirmasi: briefKonfirmasiEvent(e),
+    konfirmasi: briefKonfirmasiEvent(e, catatanDapur),
     jadwal_tim: (tim.find((x) => x.tanggal === tanggal) ?? tim[0])?.teks ?? "",
     delivery: briefDeliveryEvent(e, kloter.length ? tanggal : undefined) ?? "",
     update: update ? briefUpdate({ ke: update.change_no, pemesan: e.customers.name, acara: e.name === "Event" ? null : e.name, perubahan: update.summary }) : "",

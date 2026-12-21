@@ -17,13 +17,13 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import { bukaHasil } from "@/lib/aksi";
-import { type DrafPesan, teksUpdate } from "@/lib/riwayat-pesan";
+import { bedaBaris, type DrafPesan, teksUpdate } from "@/lib/riwayat-pesan";
 import { type AnggotaTim, bentrokTim, type Orang, samaOrang, teksTim, type TugasHariItu } from "@/lib/buku-orang";
 import { EMOJI_TISKA, isiTemplate, kapan, perluOrder, POTONGAN, SARAN_GRUP, tanggalGrup, type Template, VARIABEL, variabelDipakai } from "@/lib/pesan-grup";
 import { cn } from "@/lib/utils";
 
 import { simpanTimTanggal } from "../event/actions";
-import { catatPesan, dataPesan, type DataPesan, hapusTemplate, kembalikanBawaan, simpanDraf, simpanOrang, simpanTemplate, tampilkanLagi } from "./actions";
+import { catatPesan, dataPesan, type DataPesan, hapusTemplate, kembalikanBawaan, simpanCatatanDapur, simpanDraf, simpanOrang, simpanTemplate, tampilkanLagi } from "./actions";
 import { PanelTim } from "./panel-tim";
 
 export type OrderPilihan = {
@@ -64,7 +64,7 @@ async function potretPo(alamat: string, nama: string): Promise<File> {
   bingkai.setAttribute("aria-hidden", "true");
   bingkai.tabIndex = -1;
   bingkai.style.cssText = "position:fixed;left:-10000px;top:0;width:1100px;height:1600px;border:0;opacity:0;pointer-events:none";
-  bingkai.src = `${alamat}?_mesin=1`;
+  bingkai.src = `${alamat}${alamat.includes("?") ? "&" : "?"}_mesin=1`;
   document.body.append(bingkai);
   try {
     const batas = Date.now() + 25_000;
@@ -137,6 +137,7 @@ export function PusatPesan({
   const [jamKloter, setJamKloter] = useState("");
   const [muatUlang, setMuatUlang] = useState(0);
   const [sisipNama, setSisipNama] = useState(false);
+  const [catatanDiubah, setCatatanDiubah] = useState<{ id: string; teks: string } | null>(null);
   const drafTersimpan = useRef(drafServer ? "ada" : "null");
   const kotak = useRef<HTMLTextAreaElement>(null);
 
@@ -153,7 +154,10 @@ export function PusatPesan({
   const hasil = isiTemplate(isi, vars);
   const teks = !draf && manual ? manual.teks : hasil;
   const grup = draf ? draf.grup : (t?.grup ?? "");
-  const lampirPo = (lampir ?? isi.includes("{konfirmasi}")) && Boolean(data?.po);
+  // PO order terpilih; tanpa order, template jadwal masak memakai PO gabungan tanggal itu (M4).
+  const sumberPo = (orderAktif ? data?.po : null) ?? (butuhMasak ? data?.poGabungan : null) ?? null;
+  const poGabungan = Boolean(sumberPo && sumberPo === data?.poGabungan);
+  const lampirPo = (lampir ?? (isi.includes("{konfirmasi}") || butuhMasak)) && Boolean(sumberPo);
   const kosong = data
     ? variabelDipakai(isi)
         .filter((k) => k in data.data && !data.data[k])
@@ -192,8 +196,16 @@ export function PusatPesan({
   }, [idAktif, tanggal, butuhMasak, muatUlang]);
 
   // Gambar PO to Kitchen disiapkan lebih dulu, supaya tombol Kirim di HP langsung membuka lembar bagikan.
-  const alamatPo = lampirPo ? (data?.po ?? null) : null;
-  const namaPo = orderAktif?.pemesan ?? "order";
+  // Pesan UPDATE (M4): PO bercap REVISI ke-n, baris yang berubah disorot — nomor & baris sama dengan pesannya.
+  const sorotPo =
+    manual?.jenis === "update" && riwayatKonfirmasi && data?.riwayat
+      ? `?revisi=${data.riwayat.updateKe}${bedaBaris(riwayatKonfirmasi.teks, hasil)
+          .tambah.slice(0, 40)
+          .map((b) => `&ubah=${encodeURIComponent(b)}`)
+          .join("")}`
+      : "";
+  const alamatPo = lampirPo && sumberPo ? `${sumberPo}${sorotPo}` : null;
+  const namaPo = poGabungan ? `Gabungan-${tanggal}` : (orderAktif?.pemesan ?? "order");
   useEffect(() => {
     if (!alamatPo) return;
     let batal = false;
@@ -205,7 +217,8 @@ export function PusatPesan({
     return () => {
       batal = true;
     };
-  }, [alamatPo, namaPo]);
+    // muatUlang: catatan dapur / tim baru disimpan → lembarnya berubah walau alamatnya sama, potret ulang.
+  }, [alamatPo, namaPo, muatUlang]);
   const berkasPo = lampirPo && po?.alamat === alamatPo ? po?.berkas : null;
   // Alamat blob disimpan berpasangan dengan berkasnya: alamat yang sudah dilepas tidak pernah dipasang ke <img>.
   const [gambarPo, setGambarPo] = useState<{ berkas: File; url: string } | null>(null);
@@ -708,6 +721,46 @@ export function PusatPesan({
               );
             })}
           </ul>
+          {/* Catatan dapur (M4): disimpan ke invoice/quotation → teks Konfirmasi, PO to Kitchen, dan TV dapur. */}
+          {orderAktif && data && data.catatanDapur !== null && !memuat ? (
+            <div className="flex flex-col gap-2 rounded-[14px] border bg-muted/30 p-3.5">
+              <label htmlFor="catatan-dapur" className="text-sm font-medium">
+                Catatan untuk dapur &amp; tim
+                <span className="block text-[13px] font-normal text-muted-foreground">Dadakan, pinjam alat, kartu ucapan, permintaan klien — ikut di pesan Konfirmasi, gambar PO to Kitchen, dan TV dapur.</span>
+              </label>
+              <Textarea
+                id="catatan-dapur"
+                value={catatanDiubah?.id === orderAktif.id ? catatanDiubah.teks : data.catatanDapur}
+                onChange={(e) => setCatatanDiubah({ id: orderAktif.id, teks: e.target.value })}
+                placeholder="mis. ‼️ Dadakan · Pinjem 2 chafing dish · Kartu ucapan: Selamat Ulang Tahun Ibu"
+                rows={2}
+                maxLength={2000}
+                className="min-h-16 bg-card"
+              />
+              {catatanDiubah?.id === orderAktif.id && catatanDiubah.teks.trim() !== data.catatanDapur ? (
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="rounded-full pointer-coarse:h-11"
+                    disabled={menyimpan}
+                    onClick={() =>
+                      jalankan(async () => {
+                        bukaHasil(await simpanCatatanDapur(orderAktif.id, catatanDiubah.teks));
+                        setCatatanDiubah(null);
+                        setMuatUlang((n) => n + 1);
+                      }, "Catatan dapur tersimpan — ikut di pesan, PO, dan TV dapur.")
+                    }
+                  >
+                    {menyimpan ? <LoaderCircle className="size-4 animate-spin" /> : <Check className="size-4" />} Simpan catatan
+                  </Button>
+                  <Button type="button" size="sm" variant="ghost" className="rounded-full pointer-coarse:h-11" onClick={() => setCatatanDiubah(null)}>
+                    Batal
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
         </section>
 
         {/* 3 — Isi pesan / ubah template */}
@@ -975,16 +1028,18 @@ export function PusatPesan({
             </div>
           </div>
 
-          {data?.po && !draf ? (
+          {sumberPo && !draf ? (
             <label className="flex items-start gap-3 rounded-[12px] border px-3.5 py-3 text-sm">
               <Checkbox checked={lampirPo} onCheckedChange={(v) => setLampir(Boolean(v))} className="mt-0.5" />
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="flex items-center gap-1.5 font-medium">
-                  <ImageIcon className="size-4 text-primary" /> Lampirkan PO to Kitchen
+                  <ImageIcon className="size-4 text-primary" /> {poGabungan ? "Lampirkan PO to Kitchen gabungan" : sorotPo ? "Lampirkan PO to Kitchen (REVISI)" : "Lampirkan PO to Kitchen"}
                 </span>
                 <span className="text-muted-foreground">
                   {!lampirPo
-                    ? "Gambar lembar dapur (tanpa harga) ikut terkirim."
+                    ? poGabungan
+                      ? "Satu gambar berisi semua pesanan tanggal ini + total masak (tanpa harga)."
+                      : "Gambar lembar dapur (tanpa harga) ikut terkirim."
                     : berkasPo
                       ? "Gambar siap — ikut terkirim bersama pesan."
                       : po?.gagal

@@ -1,7 +1,7 @@
 # 28 — Pusat Pesan Grup WA (konsep)
 
-Status: **M1 + M2 + M3 jalan** (21 Des 2026, D-268–D-270): menu **Pesan Grup** (`/pesan-grup`) + template yang bisa dibuat,
-disimpan, dan diubah + **Buku Orang** (`/pesan-grup/orang`), panel Tim dengan cek bentrok & simpan ke event + **Riwayat** (`/pesan-grup/riwayat`), tanda "sudah dikabari", pesan UPDATE otomatis, draf lintas perangkat. M4–M5 belum. Kelanjutan `docs/07`
+Status: **M1–M4 jalan** (21 Des 2026, D-268–D-270, D-272): menu **Pesan Grup** (`/pesan-grup`) + template yang bisa dibuat,
+disimpan, dan diubah + **Buku Orang** (`/pesan-grup/orang`), panel Tim dengan cek bentrok & simpan ke event + **Riwayat** (`/pesan-grup/riwayat`), tanda "sudah dikabari", pesan UPDATE otomatis, draf lintas perangkat + **PO to Kitchen**: catatan dapur dari Pesan Grup, PO gabungan per tanggal, tanda REVISI. M5 belum. Kelanjutan `docs/07`
 (format brief) dan `docs/25` (pola pesan Mbak Ari).
 
 ## 1. Kenapa
@@ -248,7 +248,7 @@ menerima pesannya di grup (dan tugasnya di halaman Tim HP). Hak akses mengikuti 
 | **M1 ✅** | Menu **Pesan Grup** + template dari order (Konfirmasi + PO to Kitchen terlampir, Jadwal persiapan, Loading & service, Delivery, Update) + kerangka Penugasan, Belanja, Pengumuman/Meeting, Test Food + Pesan bebas + pratinjau WA + palet emoji + Salin / Kirim (HP & laptop) + **Template saya**: buat, simpan, ubah, sembunyikan; template bawaan juga bisa diubah dan dikembalikan | Atasan bisa mengabari order besok dari satu menu |
 | **M2 ✅** | Buku Orang + pemilih nama + cek bentrok + potongan Pinjem alat & Kartu ucapan + simpan penugasan ke event | Semua pesan di screenshot bisa dibuat tanpa mengetik ulang |
 | **M3 ✅** | Riwayat + saran "belum dikabari" + Jadikan UPDATE + draf otomatis | Tidak ada order yang lupa dikabari |
-| **M4** | Upgrade PO to Kitchen: isi ikut pesan, gabungan per tanggal, tanda REVISI | Satu sumber untuk teks, gambar PO, dan TV dapur |
+| **M4 ✅** | Upgrade PO to Kitchen: isi ikut pesan, gabungan per tanggal, tanda REVISI | Satu sumber untuk teks, gambar PO, dan TV dapur |
 | M5 (opsional) | Bot kirim otomatis + mention beneran | Perlu keputusan §8 |
 
 ## 12. Pertanyaan untuk Rama / atasan
@@ -318,3 +318,21 @@ menerima pesannya di grup (dan tugasnya di halaman Tim HP). Hak akses mengikuti 
 - **Audit 6 hukum desain** (Rama, 21 Des 2026): target sentuh 44 px di layar sentuh (Fitts; kecuali pemilih tanggal
   bersama), 30 emoji dilipat di HP di balik tombol Emoji (Hick), banner UPDATE tidak lagi terjepit di HP (Miller),
   nomor HP Buku Orang disimpan rapi `0812-3456-7890` dari bentuk apa pun (+62, spasi) (Postel).
+
+## 16. Cara kerja M4 (PO to Kitchen)
+
+- **Catatan untuk dapur & tim** di Pesan Grup (muncul di bawah daftar order setelah order dipilih): disimpan ke
+  `kitchen_notes` invoice order itu (atau quotation bila belum ada invoice; urutan sama dengan TV dapur). Satu kali isi →
+  ikut di teks Konfirmasi (di bawah *ORDER:*, tebal per baris), gambar PO to Kitchen (kotak paling atas), dan TV dapur.
+  Gambar PO dipotret ulang setelah catatan disimpan. Kolom ini tanpa angka uang, jadi boleh diubah walau invoice
+  sudah terkunci.
+- **PO to Kitchen gabungan** (`/pesan-grup/po/<tanggal>`): semua pesanan tanggal itu dari sumber TV dapur
+  (`pesananDapur`), blok per pemesan (jam, kloter, tempat, catatan dapur, menu + isi + catatan) dan, bila ≥ 2 pesanan,
+  tabel **Total semua pesanan** per menu/isi (isi paket ikut jumlah induknya; isi yang jumlahnya diketik sendiri dipakai
+  apa adanya). Otomatis dilampirkan ke template yang memuat `{jadwal_masak}` (Jadwal persiapan) bila tanggal itu ada
+  pesanan.
+- **REVISI**: pesan dari tombol **Buat pesan UPDATE** melampirkan PO bercap "REVISI ke-n" (nomor sama dengan
+  "‼️ UPDATE ke-n"); baris menu yang berubah berlatar kuning (dicocokkan dari baris pesan yang berubah).
+- Tulisan PO lebih besar supaya gambarnya terbaca di grup: dasar 13 px, nama menu & jumlah 15 px, isi paket 14 px.
+- Batas: gambar tetap selebar A4 (D-112) — di HP tetap perlu dibuka/diperbesar untuk detail. PO gabungan menampilkan
+  semua pesanan tanggal itu (seperti TV dapur), termasuk milik sales lain; tanpa harga.
