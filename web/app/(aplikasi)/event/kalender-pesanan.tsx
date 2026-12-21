@@ -22,6 +22,7 @@ import type { wajibIzin } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
 
 import { JUDUL, KARTU } from "./[id]/gaya";
+import { GulirRincian } from "./gulir-rincian";
 
 type Sesi = Awaited<ReturnType<typeof wajibIzin>>;
 
@@ -77,7 +78,13 @@ export async function KalenderPesanan({
 }) {
   const y = Number(bulan.slice(0, 4));
   const m = Number(bulan.slice(5, 7)) - 1;
-  const grid = gridBulan(y, m);
+  // Baris yang seluruhnya bulan depan dibuang: rincian hari terpilih jadi lebih dekat.
+  const penuh = gridBulan(y, m);
+  const awal = penuh.findIndex((g) => g.diBulanIni);
+  const grid = penuh.slice(
+    0,
+    Math.ceil((awal + penuh.filter((g) => g.diBulanIni).length) / 7) * 7,
+  );
   const dari = keDb(grid[0].tanggal);
   const sampai = keDb(grid[grid.length - 1].tanggal);
   const rentang = { gte: dari, lte: sampai };
@@ -275,6 +282,7 @@ export async function KalenderPesanan({
   const geser = (n: number) =>
     teks(new Date(Date.UTC(y, m + n, 1))).slice(0, 7);
   const agendaHari = peta.get(pilih) ?? [];
+  const adaJam = agendaHari.some((a) => a.jam);
   const mobilHari = mobilPadaTanggal(
     mobil.map((v) => ({ id: v.id.toString(), nama: v.name, pelat: v.plate })),
     pakai,
@@ -396,7 +404,7 @@ export async function KalenderPesanan({
                   </span>
                   {mobilDipakai && mobil.length ? (
                     <span
-                      className="hidden items-center gap-1 text-[11px] text-muted-foreground md:flex"
+                      className="hidden items-center gap-1 text-xs text-muted-foreground md:flex"
                       title={`${mobilDipakai} dari ${mobil.length} mobil terpakai`}
                     >
                       <Car className="size-3.5" aria-hidden="true" />
@@ -407,7 +415,7 @@ export async function KalenderPesanan({
                   ) : null}
                 </div>
                 {libur && g.diBulanIni ? (
-                  <p className="pointer-events-none relative mt-0.5 hidden truncate text-[11px] text-tempo md:block">
+                  <p className="pointer-events-none relative mt-0.5 hidden truncate text-xs text-tempo md:block">
                     {libur}
                   </p>
                 ) : null}
@@ -464,7 +472,11 @@ export async function KalenderPesanan({
       </section>
 
       {/* Rincian hari terpilih: agenda (kiri) dan mobil (kanan). */}
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:gap-8">
+      <GulirRincian hari={hari} target="rincian-hari" />
+      <div
+        id="rincian-hari"
+        className="grid scroll-mt-20 items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:gap-8"
+      >
         <section className={KARTU}>
           <h2 className={JUDUL}>{hariPanjang.format(keDb(pilih))}</h2>
           <p className="pt-1 pb-5 text-sm text-muted-foreground">
@@ -483,11 +495,16 @@ export async function KalenderPesanan({
                   <li key={a.kunci}>
                     <Link
                       href={a.href}
-                      className="group grid grid-cols-[3.25rem_minmax(0,1fr)] gap-x-4 gap-y-2 py-3.5 first:pt-0"
+                      className={cn(
+                        "group grid gap-x-4 gap-y-2 py-3.5 first:pt-0",
+                        adaJam && "grid-cols-[3.25rem_minmax(0,1fr)]",
+                      )}
                     >
-                      <span className="pt-0.5 font-mono text-sm text-muted-foreground tabular-nums">
-                        {a.jam ?? "—"}
-                      </span>
+                      {adaJam ? (
+                        <span className="pt-0.5 font-mono text-sm text-muted-foreground tabular-nums">
+                          {a.jam ?? ""}
+                        </span>
+                      ) : null}
                       <span className="min-w-0">
                         <span className="flex items-center gap-2">
                           <span
