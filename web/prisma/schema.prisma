@@ -511,6 +511,8 @@ model users {
   gender                                                    String?                 @db.VarChar(1)
   notif_finance                                             Boolean                 @default(false)
   team_contacts                                             team_contacts?
+  group_messages                                            group_messages[]
+  message_drafts                                            message_drafts?
   basts                                                     basts[]
   bill_payments                                             bill_payments[]
   bills_bills_created_byTousers                             bills[]                 @relation("bills_created_byTousers")
@@ -1109,6 +1111,7 @@ model events {
 
   @@index([first_date])
   event_preps                            event_preps?
+  group_messages                         group_messages[]
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -2421,4 +2424,35 @@ model team_contacts {
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
   users      users?   @relation(fields: [user_id], references: [id], onUpdate: NoAction)
+}
+
+/// Riwayat Pesan Grup (docs/28 M3): pesan yang disalin / dibuka di WhatsApp. kind = kunci template bawaan, "t:<id>", atau "update".
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model group_messages {
+  id            BigInt    @id @default(autoincrement())
+  kind          String    @db.VarChar(40)
+  template_name String    @db.VarChar(80)
+  emoji         String    @default("✍️") @db.VarChar(16)
+  event_id      BigInt?
+  target_date   DateTime? @db.Date
+  target_group  String?   @db.VarChar(120)
+  body          String
+  method        String    @db.VarChar(10)
+  with_po       Boolean   @default(false)
+  sent_by       BigInt?
+  sent_at       DateTime  @default(now()) @db.Timestamptz(6)
+  events        events?   @relation(fields: [event_id], references: [id], onUpdate: NoAction)
+  users         users?    @relation(fields: [sent_by], references: [id], onUpdate: NoAction)
+
+  @@index([event_id, kind], map: "group_messages_event_idx")
+  @@index([sent_at], map: "group_messages_waktu_idx")
+}
+
+/// Draf Pesan Grup per pengguna (docs/28 M3) — dilanjutkan dari perangkat mana pun.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model message_drafts {
+  user_id    BigInt   @id
+  body       Json
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  users      users    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 }

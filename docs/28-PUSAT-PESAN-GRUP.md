@@ -1,7 +1,7 @@
 # 28 — Pusat Pesan Grup WA (konsep)
 
-Status: **M1 + M2 jalan** (21 Des 2026, D-268, D-269): menu **Pesan Grup** (`/pesan-grup`) + template yang bisa dibuat,
-disimpan, dan diubah + **Buku Orang** (`/pesan-grup/orang`), panel Tim dengan cek bentrok & simpan ke event. M3–M5 belum. Kelanjutan `docs/07`
+Status: **M1 + M2 + M3 jalan** (21 Des 2026, D-268–D-270): menu **Pesan Grup** (`/pesan-grup`) + template yang bisa dibuat,
+disimpan, dan diubah + **Buku Orang** (`/pesan-grup/orang`), panel Tim dengan cek bentrok & simpan ke event + **Riwayat** (`/pesan-grup/riwayat`), tanda "sudah dikabari", pesan UPDATE otomatis, draf lintas perangkat. M4–M5 belum. Kelanjutan `docs/07`
 (format brief) dan `docs/25` (pola pesan Mbak Ari).
 
 ## 1. Kenapa
@@ -247,7 +247,7 @@ menerima pesannya di grup (dan tugasnya di halaman Tim HP). Hak akses mengikuti 
 |---|---|---|
 | **M1 ✅** | Menu **Pesan Grup** + template dari order (Konfirmasi + PO to Kitchen terlampir, Jadwal persiapan, Loading & service, Delivery, Update) + kerangka Penugasan, Belanja, Pengumuman/Meeting, Test Food + Pesan bebas + pratinjau WA + palet emoji + Salin / Kirim (HP & laptop) + **Template saya**: buat, simpan, ubah, sembunyikan; template bawaan juga bisa diubah dan dikembalikan | Atasan bisa mengabari order besok dari satu menu |
 | **M2 ✅** | Buku Orang + pemilih nama + cek bentrok + potongan Pinjem alat & Kartu ucapan + simpan penugasan ke event | Semua pesan di screenshot bisa dibuat tanpa mengetik ulang |
-| **M3** | Riwayat + saran "belum dikabari" + Jadikan UPDATE + draf otomatis | Tidak ada order yang lupa dikabari |
+| **M3 ✅** | Riwayat + saran "belum dikabari" + Jadikan UPDATE + draf otomatis | Tidak ada order yang lupa dikabari |
 | **M4** | Upgrade PO to Kitchen: isi ikut pesan, gabungan per tanggal, tanda REVISI | Satu sumber untuk teks, gambar PO, dan TV dapur |
 | M5 (opsional) | Bot kirim otomatis + mention beneran | Perlu keputusan §8 |
 
@@ -295,3 +295,26 @@ menerima pesannya di grup (dan tugasnya di halaman Tim HP). Hak akses mengikuti 
   `*PENUGASAN *` yang tidak tebal di WA).
 - Galat aksi Pesan Grup & Buku Orang dikembalikan sebagai nilai (`lib/aksi.ts`) karena di produksi pesan Error yang
   dilempar server action disembunyikan ("Minified React error #441").
+
+## 15. Cara kerja M3 (Riwayat, belum dikabari, UPDATE, draf)
+
+- **Riwayat** (`group_messages`): tiap tombol **Salin / Kirim** mencatat pesan (jenis, order, tanggal, grup tujuan, isi,
+  cara, pengirim). Ini catatan "tombol ditekan", **bukan bukti terkirim** — aplikasi tidak bisa melihat isi grup WA.
+  Tekan Salin dua kali untuk isi yang sama dalam 3 jam = satu catatan (diperbarui, tidak dobel).
+- Halaman **Riwayat** (tombol di kepala Pesan Grup): pesan per hari kirim (WIB), Hari ini / Kemarin / pilih tanggal; isi
+  tampil seperti di WA; **Salin** dan **Pakai lagi** (membuka Pesan Grup dengan template, order, dan isi pesan itu).
+  Sales hanya melihat pesan order miliknya + pesan tanpa order.
+- **Belum dikabari**: kartu order memberi chip jenis pesan yang sudah tercatat (Konfirmasi order, Loading, …) dan
+  "Belum dikonfirmasi ke grup"; di atas daftar order: "N dari M order belum tercatat dikonfirmasi". Konfirmasi & Update
+  berlaku untuk seluruh order; jenis lain per tanggal.
+- **Jadikan UPDATE**: order yang sudah dikonfirmasi lalu isinya berubah → banner "isi order berubah sejak itu" + tombol
+  **Buat pesan UPDATE**: hanya baris yang berubah ("Berubah jadi") + versi lama dicoret ("Sebelumnya"), nomor UPDATE
+  melanjutkan catatan perubahan order. Isi masih sama → banner hijau.
+- **Draf otomatis** (`message_drafts`, satu per pengguna): isi yang diketik / tim yang diisi tersimpan ke server 2,5 detik
+  setelah berhenti mengetik; dibuka di perangkat lain → "Ada draf yang belum dikirim" (Lanjutkan / Buang). Draf terhapus
+  sendiri setelah pesan disalin/dikirim.
+- Batas: pesan yang dikirim di luar Pesan Grup (mis. tombol Salin brief di halaman event, atau ketik langsung di WA) tidak
+  tercatat — order lama awalnya semua "belum dikonfirmasi".
+- **Audit 6 hukum desain** (Rama, 21 Des 2026): target sentuh 44 px di layar sentuh (Fitts; kecuali pemilih tanggal
+  bersama), 30 emoji dilipat di HP di balik tombol Emoji (Hick), banner UPDATE tidak lagi terjepit di HP (Miller),
+  nomor HP Buku Orang disimpan rapi `0812-3456-7890` dari bentuk apa pun (+62, spasi) (Postel).

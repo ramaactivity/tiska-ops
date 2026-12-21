@@ -1,4 +1,4 @@
-import { BookUser, MessagesSquare } from "lucide-react";
+import { BookUser, History, MessagesSquare } from "lucide-react";
 import type { Metadata } from "next";
 
 import { Halaman, KepalaHalaman } from "@/components/halaman";
@@ -10,6 +10,7 @@ import { bacaIzin } from "@/lib/izin";
 import { hariIniWib } from "@/lib/kalender";
 import { bolehBuka } from "@/lib/navigasi";
 import { bolehUbahEvent } from "@/lib/peran";
+import { type DrafPesan, sudahDikabari } from "@/lib/riwayat-pesan";
 import { gabungTemplate } from "@/lib/pesan-grup";
 import { prisma } from "@/lib/prisma";
 import { wajibIzin } from "@/lib/rbac";
@@ -22,16 +23,25 @@ export const dynamic = "force-dynamic";
 
 const CARA: Record<string, string> = { antar: "Diantar", ambil: "Diambil", setup_service: "Set-up & service" };
 
-/* Pusat Pesan Grup WA (docs/28 M1–M2): pilih template → (opsional) order → pratinjau → salin / kirim ke grup. */
+/* Pusat Pesan Grup WA (docs/28 M1–M3): pilih template → (opsional) order → pratinjau → salin / kirim ke grup. */
 export default async function HalamanPesanGrup({ searchParams }: PageProps<"/pesan-grup">) {
   const sesi = await wajibIzin("pesan-grup");
-  const { tgl } = await searchParams;
+  const { tgl, ulang: idUlang } = await searchParams;
   const hariIni = hariIniWib();
   const besok = new Date(Date.parse(`${hariIni}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
-  const tanggal = typeof tgl === "string" && /^\d{4}-\d{2}-\d{2}$/.test(tgl) ? tgl : besok;
+  // "Pakai lagi" dari Riwayat (M3): pesan lama dibuka lagi; pesan order kembali ke tanggal ordernya.
+  const lama =
+    typeof idUlang === "string" && /^\d{1,18}$/.test(idUlang)
+      ? await prisma.group_messages.findFirst({
+          where: { id: BigInt(idUlang), OR: [{ event_id: null }, { events: { is: eventMiliknya(sesi) } }] },
+          select: { kind: true, event_id: true, target_date: true, body: true },
+        })
+      : null;
+  const tanggal =
+    typeof tgl === "string" && /^\d{4}-\d{2}-\d{2}$/.test(tgl) ? tgl : lama?.event_id && lama.target_date ? lama.target_date.toISOString().slice(0, 10) : besok;
   const d = new Date(`${tanggal}T00:00:00Z`);
 
-  const [event, baris, orang, kendaraan, hariItu, izin] = await Promise.all([
+  const [event, baris, orang, kendaraan, hariItu, izin, drafServer] = await Promise.all([
     prisma.events.findMany({
       where: {
         ...eventMiliknya(sesi),
@@ -56,7 +66,15 @@ export default async function HalamanPesanGrup({ searchParams }: PageProps<"/pes
     prisma.vehicles.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     tugasHariItu(tanggal),
     bacaIzin(),
+    prisma.message_drafts.findUnique({ where: { user_id: BigInt(sesi.id) }, select: { body: true } }),
   ]);
+  const terkirim = event.length
+    ? await prisma.group_messages.findMany({ where: { event_id: { in: event.map((e) => e.id) } }, select: { event_id: true, kind: true, target_date: true } })
+    : [];
+  const dikabari = sudahDikabari(
+    terkirim.map((m) => ({ idEvent: m.event_id!.toString(), jenis: m.kind, tanggal: m.target_date?.toISOString().slice(0, 10) ?? null })),
+    tanggal,
+  );
 
   const order: OrderPilihan[] = event
     .map((e) => {
@@ -85,9 +103,14 @@ export default async function HalamanPesanGrup({ searchParams }: PageProps<"/pes
         ikon={MessagesSquare}
         keterangan="Susun pesan untuk grup WA tim dari template: konfirmasi order, jadwal, penugasan, pengumuman. Data order terisi sendiri, tinggal cek lalu kirim."
         aksi={
-          <Button variant="outline" className="rounded-full" render={<Link href="/pesan-grup/orang" />}>
-            <BookUser className="size-4" /> Buku Orang
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" className="rounded-full pointer-coarse:h-11" render={<Link href="/pesan-grup/riwayat" />}>
+              <History className="size-4" /> Riwayat
+            </Button>
+            <Button variant="outline" className="rounded-full pointer-coarse:h-11" render={<Link href="/pesan-grup/orang" />}>
+              <BookUser className="size-4" /> Buku Orang
+            </Button>
+          </div>
         }
       />
       <PusatPesan
@@ -100,6 +123,18 @@ export default async function HalamanPesanGrup({ searchParams }: PageProps<"/pes
         kendaraan={kendaraan.map((k) => ({ nilai: k.id.toString(), label: k.name }))}
         hariItu={hariItu}
         bolehSimpanTim={bolehBuka(sesi.peran, "event", izin) && bolehUbahEvent(sesi.peran)}
+        dikabari={dikabari}
+        drafServer={(drafServer?.body as DrafPesan | undefined) ?? null}
+        ulang={
+          lama
+            ? {
+                pilihId: lama.kind.startsWith("t:") ? lama.kind : `b:${lama.kind}`,
+                idOrder: lama.event_id && event.some((e) => e.id === lama.event_id) ? lama.event_id.toString() : null,
+                teks: lama.body,
+                jenis: lama.kind,
+              }
+            : null
+        }
       />
     </Halaman>
   );

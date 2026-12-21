@@ -1,6 +1,6 @@
 "use client";
 
-import { AppWindow, Bold, Check, Copy, Eye, Globe, ImageIcon, Italic, LoaderCircle, Pencil, Plus, RotateCcw, Send, Strikethrough, Trash2, TriangleAlert, UserPlus } from "lucide-react";
+import { AppWindow, Bold, Check, Copy, Eye, FileClock, Globe, History, ImageIcon, Italic, LoaderCircle, Pencil, Plus, RotateCcw, Send, Strikethrough, Trash2, TriangleAlert, UserPlus } from "lucide-react";
 import Link from "@/components/ui/intent-link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
@@ -17,12 +17,13 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import { bukaHasil } from "@/lib/aksi";
+import { type DrafPesan, teksUpdate } from "@/lib/riwayat-pesan";
 import { type AnggotaTim, bentrokTim, type Orang, samaOrang, teksTim, type TugasHariItu } from "@/lib/buku-orang";
 import { EMOJI_TISKA, isiTemplate, kapan, perluOrder, POTONGAN, SARAN_GRUP, tanggalGrup, type Template, VARIABEL, variabelDipakai } from "@/lib/pesan-grup";
 import { cn } from "@/lib/utils";
 
 import { simpanTimTanggal } from "../event/actions";
-import { dataPesan, type DataPesan, hapusTemplate, kembalikanBawaan, simpanOrang, simpanTemplate, tampilkanLagi } from "./actions";
+import { catatPesan, dataPesan, type DataPesan, hapusTemplate, kembalikanBawaan, simpanDraf, simpanOrang, simpanTemplate, tampilkanLagi } from "./actions";
 import { PanelTim } from "./panel-tim";
 
 export type OrderPilihan = {
@@ -43,6 +44,9 @@ type Cara = "aplikasi" | "web";
 
 const KELOMPOK_ORDER = new Set(["konfirmasi", "persiapan", "loading", "delivery", "update"]);
 const diam = () => () => {};
+/** "Senin 21.40" (WIB) untuk draf & riwayat. */
+const waktuDraf = (iso: string) =>
+  new Intl.DateTimeFormat("id-ID", { weekday: "long", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(new Date(iso)).replace(":", ".");
 const geser = (t: string, n: number) => new Date(Date.parse(`${t}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 /** Blok otomatis yang kosong → kenapa & di mana melengkapinya. */
@@ -88,6 +92,9 @@ export function PusatPesan({
   kendaraan,
   hariItu,
   bolehSimpanTim,
+  dikabari,
+  drafServer,
+  ulang,
 }: {
   tanggal: string;
   hariIni: string;
@@ -100,13 +107,23 @@ export function PusatPesan({
   hariItu: TugasHariItu[];
   /** Peran pengguna boleh mengubah tim event. */
   bolehSimpanTim: boolean;
+  /** Jenis pesan yang sudah tercatat di Riwayat per order (lib/riwayat-pesan sudahDikabari). */
+  dikabari: Record<string, string[]>;
+  /** Draf yang belum dikirim dari perangkat mana pun. */
+  drafServer: DrafPesan | null;
+  /** "Pakai lagi" dari Riwayat: pesan lama dibuka sebagai teks manual. */
+  ulang: { pilihId: string; idOrder: string | null; teks: string; jenis: string } | null;
 }) {
   const router = useRouter();
   const hp = useSyncExternalStore(diam, () => matchMedia("(pointer: coarse)").matches, () => false);
-  const [pilihId, setPilihId] = useState(template[0]?.id ?? "");
-  const [idOrder, setIdOrder] = useState<string | null>(null);
+  const [pilihId, setPilihId] = useState(ulang && template.some((x) => x.id === ulang.pilihId) ? ulang.pilihId : (template[0]?.id ?? ""));
+  const [idOrder, setIdOrder] = useState<string | null>(ulang?.idOrder ?? null);
+  const [emojiBuka, setEmojiBuka] = useState(false);
   const [draf, setDraf] = useState<Draf | null>(null);
-  const [manual, setManual] = useState<{ teks: string; dasar: string } | null>(null);
+  // dasar "" = teks dari luar template (Pakai lagi, Jadikan UPDATE, draf) — tidak memicu "Data order berubah".
+  // jenis = jenis untuk Riwayat bila beda dari template (mis. "update").
+  const [manual, setManual] = useState<{ teks: string; dasar: string; jenis?: string } | null>(ulang ? { teks: ulang.teks, dasar: "", jenis: ulang.jenis } : null);
+  const [tawarDraf, setTawarDraf] = useState(Boolean(drafServer && !ulang));
   const [data, setData] = useState<DataPesan | null>(null);
   const [memuat, mulaiMuat] = useTransition();
   const [menyimpan, mulaiSimpan] = useTransition();
@@ -120,6 +137,7 @@ export function PusatPesan({
   const [jamKloter, setJamKloter] = useState("");
   const [muatUlang, setMuatUlang] = useState(0);
   const [sisipNama, setSisipNama] = useState(false);
+  const drafTersimpan = useRef(drafServer ? "ada" : "null");
   const kotak = useRef<HTMLTextAreaElement>(null);
 
   const t = template.find((x) => x.id === pilihId) ?? template[0];
@@ -142,6 +160,15 @@ export function PusatPesan({
         .map((k) => blokKosong(k, orderAktif?.id ?? null, tanggal))
         .filter((x): x is NonNullable<typeof x> => Boolean(x))
     : [];
+
+  const belumKonfirmasi = order.filter((o) => !dikabari[o.id]?.includes("konfirmasi")).length;
+  const labelJenis = (j: string) => (j === "update" ? "Update" : (template.find((x) => x.kunci === j || x.id === j)?.nama ?? j));
+  // Jadikan UPDATE (M3): konfirmasi order ini sudah tercatat → bandingkan dengan isi sekarang.
+  const riwayatKonfirmasi = !draf && isi.includes("{konfirmasi}") && orderAktif ? (data?.riwayat?.konfirmasi ?? null) : null;
+  const pesanUpdate =
+    riwayatKonfirmasi && orderAktif && data?.riwayat
+      ? teksUpdate({ ke: data.riwayat.updateKe, pemesan: orderAktif.pemesan, acara: orderAktif.acara, lama: riwayatKonfirmasi.teks, baru: hasil })
+      : null;
 
   // Data order & jadwal masak: dimuat ulang tiap order/tanggal berganti.
   useEffect(() => {
@@ -193,6 +220,21 @@ export function PusatPesan({
     };
   }, [berkasPo]);
   const urlPo = berkasPo && gambarPo?.berkas === berkasPo ? gambarPo.url : "";
+
+  // Draf otomatis (M3): teks yang diedit / tim yang belum disimpan → server, 2,5 detik sesudah berhenti mengetik.
+  const isiDraf = !draf && (manual || timBaru.length) ? { tanggal, pilihId, idOrder: idAktif, teks: manual?.teks ?? null, jenis: manual?.jenis ?? null, tim: timBaru } : null;
+  const kunciDraf = JSON.stringify(isiDraf);
+  useEffect(() => {
+    // Selama tawaran "Lanjutkan draf" terbuka, draf lama di server tidak ditimpa.
+    if (tawarDraf || kunciDraf === drafTersimpan.current) return;
+    const jeda = setTimeout(() => {
+      drafTersimpan.current = kunciDraf;
+      simpanDraf(JSON.parse(kunciDraf))
+        .then(bukaHasil)
+        .catch((e: unknown) => toast.error(`Draf gagal disimpan: ${e instanceof Error ? e.message : "coba lagi"}`));
+    }, 2500);
+    return () => clearTimeout(jeda);
+  }, [kunciDraf, tawarDraf]);
 
   /** Ganti template/order: editan manual dibuang, bisa dibatalkan sekali ketuk. */
   function buangManual() {
@@ -257,7 +299,7 @@ export function PusatPesan({
 
   function ubahTeks(baru: string) {
     if (draf) setDraf({ ...draf, isi: baru });
-    else setManual((m) => ({ teks: baru, dasar: m?.dasar ?? hasil }));
+    else setManual((m) => ({ teks: baru, dasar: m?.dasar ?? hasil, jenis: m?.jenis }));
   }
 
   /** Sisipkan di posisi kursor (atau bungkus teks yang diblok). */
@@ -303,11 +345,46 @@ export function PusatPesan({
     });
   }
 
+  /** Riwayat (M3): yang disalin / dibuka di WhatsApp dicatat; draf di server ikut dibuang. */
+  async function catat(c: "salin" | "hp" | Cara) {
+    if (!t) return;
+    try {
+      bukaHasil(
+        await catatPesan({
+          jenis: manual?.jenis ?? t.kunci ?? t.id,
+          nama: manual?.jenis === "update" ? "Update order" : t.nama,
+          emoji: manual?.jenis === "update" ? "‼️" : t.emoji,
+          idEvent: idAktif,
+          tanggal,
+          grup,
+          teks,
+          cara: c,
+          po: c !== "salin" && Boolean(berkasPo),
+        }),
+      );
+      drafTersimpan.current = kunciDraf;
+    } catch (e) {
+      toast.error(`Riwayat gagal dicatat: ${e instanceof Error ? e.message : "coba lagi"}`);
+    }
+  }
+
+  function lanjutkanDraf() {
+    if (!drafServer) return;
+    setTawarDraf(false);
+    if (template.some((x) => x.id === drafServer.pilihId)) setPilihId(drafServer.pilihId);
+    setDraf(null);
+    setIdOrder(drafServer.idOrder);
+    setManual(drafServer.teks ? { teks: drafServer.teks, dasar: "", jenis: drafServer.jenis ?? undefined } : null);
+    setTimBaru(drafServer.tim ?? []);
+    if (drafServer.tanggal !== tanggal) router.push(`/pesan-grup?tgl=${drafServer.tanggal}`, { scroll: false });
+  }
+
   async function salin() {
     if (!teks.trim()) return void toast.error("Pesannya masih kosong.");
     try {
       await navigator.clipboard.writeText(teks);
       toast.success(`Tersalin. Tempel di grup ${grup || "WA"}.`);
+      void catat("salin");
     } catch {
       toast.error("Browser menolak menyalin. Blok teks di pratinjau lalu salin manual.");
     }
@@ -318,12 +395,14 @@ export function PusatPesan({
     if (navigator.canShare?.(isiBagi)) {
       try {
         await navigator.share(isiBagi);
+        void catat("hp");
       } catch (e) {
         if ((e as Error).name !== "AbortError") toast.error("Menu bagikan gagal dibuka. Pakai Salin lalu tempel di grup.");
       }
       return;
     }
-    window.location.href = `https://wa.me/?text=${encodeURIComponent(teks)}`;
+    await catat("hp");
+    window.location.assign(`https://wa.me/?text=${encodeURIComponent(teks)}`);
   }
 
   async function kirimLaptop(c: Cara) {
@@ -334,6 +413,7 @@ export function PusatPesan({
     }
     setCara(c);
     setTanyaCara(false);
+    void catat(c);
     // Teks terisi lewat tautan; papan klip dipakai untuk gambar PO (atau teks, sebagai cadangan).
     let gambarTersalin = false;
     try {
@@ -438,6 +518,36 @@ export function PusatPesan({
 
   return (
     <div className="grid gap-6 pb-24 lg:grid-cols-[minmax(0,1fr)_minmax(0,370px)] lg:pb-0 xl:grid-cols-[minmax(0,1fr)_440px]">
+      {tawarDraf && drafServer ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-[14px] border border-primary/25 bg-info-halus px-4 py-3 text-sm lg:col-span-2">
+          <FileClock className="size-5 shrink-0 text-primary" />
+          <span className="min-w-0 flex-1">
+            <span className="font-medium">Ada draf yang belum dikirim</span>
+            <span className="text-muted-foreground">
+              {" "}
+              · {template.find((x) => x.id === drafServer.pilihId)?.nama ?? "Pesan"} · {tanggalGrup(drafServer.tanggal)} · disimpan {waktuDraf(drafServer.waktu)}
+            </span>
+          </span>
+          <Button type="button" size="sm" className="rounded-full" onClick={lanjutkanDraf}>
+            Lanjutkan
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="rounded-full"
+            onClick={() => {
+              setTawarDraf(false);
+              drafTersimpan.current = kunciDraf;
+              simpanDraf(null)
+                .then(bukaHasil)
+                .catch((e: unknown) => toast.error(e instanceof Error ? e.message : "Draf gagal dibuang."));
+            }}
+          >
+            Buang
+          </Button>
+        </div>
+      ) : null}
       <div className="flex min-w-0 flex-col gap-6">
         {/* 1 — Template */}
         <section className="kartu @container flex flex-col gap-4 p-5">
@@ -473,7 +583,7 @@ export function PusatPesan({
             </div>
           ))}
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" variant="outline" size="sm" className="rounded-full" onClick={() => mulaiUbah(true)}>
+            <Button type="button" variant="outline" size="sm" className="rounded-full pointer-coarse:h-11" onClick={() => mulaiUbah(true)}>
               <Plus className="size-4" /> Template baru
             </Button>
             {tersembunyi.length ? (
@@ -517,7 +627,7 @@ export function PusatPesan({
                   type="button"
                   size="sm"
                   variant={tg === tanggal ? "default" : "outline"}
-                  className="rounded-full"
+                  className="rounded-full pointer-coarse:h-11"
                   onClick={() => router.push(`/pesan-grup?tgl=${tg}`, { scroll: false })}
                 >
                   {label}
@@ -527,6 +637,12 @@ export function PusatPesan({
             </div>
           </div>
           <p className="text-sm text-muted-foreground">{tanggalGrup(tanggal)} · {order.length ? `${order.length} order` : "belum ada order"}</p>
+          {belumKonfirmasi ? (
+            <p className="flex items-center gap-2 rounded-[12px] bg-perhatian-halus px-3.5 py-2.5 text-sm text-perhatian">
+              <TriangleAlert className="size-4 shrink-0" />
+              {belumKonfirmasi === order.length ? "Semua" : `${belumKonfirmasi} dari ${order.length}`} order belum tercatat dikonfirmasi ke grup.
+            </p>
+          ) : null}
           <ul className="flex flex-col gap-2">
             <li>
               <button
@@ -577,6 +693,14 @@ export function PusatPesan({
                           {o.lebih ? ` · +${o.lebih} lagi` : ""}
                         </span>
                       ) : null}
+                      <span className="mt-2 flex flex-wrap gap-1.5">
+                        {(dikabari[o.id] ?? []).map((j) => (
+                          <span key={j} className="inline-flex items-center gap-1 rounded-full bg-lunas-halus px-2 py-0.5 text-xs text-lunas">
+                            <Check className="size-3" /> {labelJenis(j)}
+                          </span>
+                        ))}
+                        {!dikabari[o.id]?.includes("konfirmasi") ? <span className="rounded-full bg-perhatian-halus px-2 py-0.5 text-xs text-perhatian">Belum dikonfirmasi ke grup</span> : null}
+                      </span>
                     </span>
                     {aktif ? <Check className="mt-1 size-4 shrink-0 text-primary" /> : null}
                   </button>
@@ -600,7 +724,7 @@ export function PusatPesan({
                     <RotateCcw className="size-4" /> Isi ulang dari template
                   </Button>
                 ) : null}
-                <Button type="button" variant="outline" size="sm" className="rounded-full" onClick={() => mulaiUbah()}>
+                <Button type="button" variant="outline" size="sm" className="rounded-full pointer-coarse:h-11" onClick={() => mulaiUbah()}>
                   <Pencil className="size-4" /> Ubah template
                 </Button>
               </div>
@@ -650,12 +774,35 @@ export function PusatPesan({
               ))}
             </div>
           ) : null}
+          {riwayatKonfirmasi && manual?.jenis !== "update" ? (
+            pesanUpdate ? (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[12px] bg-perhatian-halus px-3.5 py-2.5 text-sm text-perhatian">
+                <History className="size-4 shrink-0" />
+                <span className="min-w-[12rem] flex-1">Sudah dikonfirmasi ke grup {waktuDraf(riwayatKonfirmasi.waktu)}, tapi isi order berubah sejak itu.</span>
+                <Button type="button" size="sm" className="rounded-full pointer-coarse:h-11" onClick={() => setManual({ teks: pesanUpdate, dasar: "", jenis: "update" })}>
+                  Buat pesan UPDATE
+                </Button>
+              </div>
+            ) : (
+              <p className="flex items-center gap-2 rounded-[12px] bg-lunas-halus px-3.5 py-2.5 text-sm text-lunas">
+                <Check className="size-4 shrink-0" /> Sudah dikonfirmasi ke grup {waktuDraf(riwayatKonfirmasi.waktu)} — isinya masih sama.
+              </p>
+            )
+          ) : null}
+          {manual?.jenis === "update" && !draf ? (
+            <p className="flex flex-wrap items-center gap-2 rounded-[12px] bg-info-halus px-3.5 py-2.5 text-sm">
+              Pesan UPDATE: hanya baris yang berubah. Cek dulu, tambah keterangan bila perlu.
+              <button type="button" className="font-semibold text-primary underline underline-offset-2" onClick={() => setManual(null)}>
+                Kembali ke konfirmasi lengkap
+              </button>
+            </p>
+          ) : null}
           {butuhOrder && !orderAktif && !draf ? (
             <p className="flex items-center gap-2 rounded-[12px] bg-info-halus px-3.5 py-2.5 text-sm">
               <TriangleAlert className="size-4 shrink-0 text-primary" /> Template ini memakai data order — pilih ordernya di langkah 2.
             </p>
           ) : null}
-          {manual && manual.dasar !== hasil && !draf ? (
+          {manual && manual.dasar && manual.dasar !== hasil && !draf ? (
             <p className="flex flex-wrap items-center gap-2 rounded-[12px] bg-info-halus px-3.5 py-2.5 text-sm">
               Data order berubah sejak pesan ini diedit.
               <button type="button" className="font-semibold text-primary underline underline-offset-2" onClick={() => setManual(null)}>
@@ -694,23 +841,23 @@ export function PusatPesan({
           {/* Alat bantu: tebal/miring/coret, potongan, emoji Tiska, variabel (saat mengubah template). */}
           <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
-              <Button type="button" variant="outline" size="icon-sm" aria-label="Tebal" title="Tebal (*teks*)" onClick={() => sisip("*", "*")}>
+              <Button type="button" variant="outline" size="icon-sm" className="pointer-coarse:size-11" aria-label="Tebal" title="Tebal (*teks*)" onClick={() => sisip("*", "*")}>
                 <Bold className="size-4" />
               </Button>
-              <Button type="button" variant="outline" size="icon-sm" aria-label="Miring" title="Miring (_teks_)" onClick={() => sisip("_", "_")}>
+              <Button type="button" variant="outline" size="icon-sm" className="pointer-coarse:size-11" aria-label="Miring" title="Miring (_teks_)" onClick={() => sisip("_", "_")}>
                 <Italic className="size-4" />
               </Button>
-              <Button type="button" variant="outline" size="icon-sm" aria-label="Coret" title="Coret (~teks~)" onClick={() => sisip("~", "~")}>
+              <Button type="button" variant="outline" size="icon-sm" className="pointer-coarse:size-11" aria-label="Coret" title="Coret (~teks~)" onClick={() => sisip("~", "~")}>
                 <Strikethrough className="size-4" />
               </Button>
               <span className="mx-1 h-5 w-px bg-border" aria-hidden />
               {POTONGAN.map((p) => (
-                <Button key={p.label} type="button" variant="outline" size="sm" className="rounded-full" onClick={() => sisip(p.teks)}>
+                <Button key={p.label} type="button" variant="outline" size="sm" className="rounded-full pointer-coarse:h-11" onClick={() => sisip(p.teks)}>
                   {p.label}
                 </Button>
               ))}
               <Popover open={sisipNama} onOpenChange={setSisipNama}>
-                <PopoverTrigger render={<Button type="button" variant="outline" size="sm" className="rounded-full" />}>
+                <PopoverTrigger render={<Button type="button" variant="outline" size="sm" className="rounded-full pointer-coarse:h-11" />}>
                   <UserPlus className="size-4" /> Nama
                 </PopoverTrigger>
                 <PopoverContent align="start" className="w-[320px] gap-2 p-3">
@@ -726,10 +873,13 @@ export function PusatPesan({
                   />
                 </PopoverContent>
               </Popover>
+              <Button type="button" variant={emojiBuka ? "default" : "outline"} size="sm" className="rounded-full pointer-coarse:h-11 lg:hidden" aria-expanded={emojiBuka} onClick={() => setEmojiBuka(!emojiBuka)}>
+                😊 Emoji
+              </Button>
             </div>
-            <div className="flex flex-wrap gap-0.5" role="group" aria-label="Emoji">
+            <div className={cn("flex-wrap gap-0.5 lg:flex", emojiBuka ? "flex" : "hidden")} role="group" aria-label="Emoji">
               {EMOJI_TISKA.map((em) => (
-                <button key={em} type="button" className="grid size-9 place-items-center rounded-[8px] text-lg transition-colors hover:bg-accent" onClick={() => sisip(em)}>
+                <button key={em} type="button" className="grid size-9 place-items-center rounded-[8px] text-lg pointer-coarse:size-11 transition-colors hover:bg-accent" onClick={() => sisip(em)}>
                   {em}
                 </button>
               ))}
@@ -745,7 +895,7 @@ export function PusatPesan({
                       key={v.kunci}
                       type="button"
                       onClick={() => sisip(`{${v.kunci}}`)}
-                      className="rounded-full border border-primary/25 bg-primary/[0.05] px-2.5 py-1 text-[13px] text-primary transition-colors hover:bg-primary/[0.1]"
+                      className="rounded-full border border-primary/25 bg-primary/[0.05] px-2.5 py-1 text-[13px] pointer-coarse:min-h-11 text-primary transition-colors hover:bg-primary/[0.1]"
                     >
                       {v.label}
                     </button>

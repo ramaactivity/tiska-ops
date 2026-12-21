@@ -6,8 +6,10 @@ import { z } from "zod";
 import { type HasilAksi, jagaAksi } from "@/lib/aksi";
 import { PILIH_BRIEF, timEvent, variabelEvent } from "@/lib/brief-event";
 import type { AnggotaTim } from "@/lib/buku-orang";
+import type { DrafPesan } from "@/lib/riwayat-pesan";
 import { eventMiliknya } from "@/lib/event-akses";
 import { jadwalTanggal } from "@/lib/jadwal-masak";
+import { rapikanHp } from "@/lib/hitung/ikut-menu-pesta";
 import { PERAN_TUGAS } from "@/lib/hitung/penugasan";
 import { hariIniWib } from "@/lib/kalender";
 import { TEMPLATE_BAWAAN } from "@/lib/pesan-grup";
@@ -27,6 +29,8 @@ export type DataPesan = {
   po: string | null;
   /** Kloter & tim order ini pada tanggal itu (panel Tim); null tanpa order. */
   tim: { kloter: { id: string; no: number; jam: string }[]; anggota: AnggotaTim[] } | null;
+  /** Konfirmasi terakhir yang tercatat di Riwayat + nomor UPDATE berikutnya (Jadikan UPDATE, M3); null tanpa order. */
+  riwayat: { konfirmasi: { teks: string; waktu: string } | null; updateKe: number } | null;
 };
 
 /** Variabel template untuk satu order (boleh tanpa order) pada satu tanggal. */
@@ -37,12 +41,22 @@ export async function dataPesan(idEvent: string | null, tanggal: string, jadwalM
     const data: Record<string, string> = {};
     let po: string | null = null;
     let tim: DataPesan["tim"] = null;
+    let riwayat: DataPesan["riwayat"] = null;
 
     if (idEvent) {
       const e = await prisma.events.findFirst({ where: { id: BigInt(IdEvent.parse(idEvent)), ...eventMiliknya(sesi) }, include: PILIH_BRIEF });
       if (!e) throw new Error("Order tidak ditemukan atau bukan milik Anda.");
       Object.assign(data, variabelEvent(e, t));
       tim = timEvent(e, t);
+      const [konfirmasi, jumlahUpdate] = await Promise.all([
+        prisma.group_messages.findFirst({ where: { event_id: e.id, kind: "konfirmasi" }, orderBy: { sent_at: "desc" }, select: { body: true, sent_at: true } }),
+        prisma.group_messages.count({ where: { event_id: e.id, kind: "update" } }),
+      ]);
+      riwayat = {
+        konfirmasi: konfirmasi ? { teks: konfirmasi.body, waktu: konfirmasi.sent_at.toISOString() } : null,
+        // UPDATE ke-n melanjutkan nomor tertinggi: pesan UPDATE yang tercatat atau catatan perubahan event.
+        updateKe: Math.max(jumlahUpdate, e.event_changes[0]?.change_no ?? 0) + 1,
+      };
       po = e.invoice_id ? `/tagihan/${e.invoice_id}/dapur` : e.quotation_id ? `/penawaran/${e.quotation_id}/dapur` : null;
     }
 
@@ -55,7 +69,7 @@ export async function dataPesan(idEvent: string | null, tanggal: string, jadwalM
         .map((r) => teksWa(r, hariIni))
         .join("\n\n");
     }
-    return { data, po, tim };
+    return { data, po, tim, riwayat };
   });
 }
 
@@ -154,7 +168,7 @@ export async function simpanOrang(masuk: z.input<typeof IsiOrang>): Promise<Hasi
     const r = IsiOrang.safeParse(masuk);
     if (!r.success) throw new Error(r.error.issues[0]?.message ?? "Isian tidak sah.");
     const { id, nama, hp, peran, catatan } = r.data;
-    const kolom = { name: nama.replace(/\s+/g, " "), phone: hp || null, usual_role: peran || null, note: catatan || null, active: true, updated_at: new Date() };
+    const kolom = { name: nama.replace(/\s+/g, " "), phone: rapikanHp(hp).replace(/(\d{4})(?=\d)/g, "$1-") || null, usual_role: peran || null, note: catatan || null, active: true, updated_at: new Date() };
     let kunci = id;
     if (id.startsWith("u:")) {
       const userId = BigInt(id.slice(2));
@@ -182,5 +196,64 @@ export async function hapusOrang(id: string): Promise<HasilAksi<void>> {
     else if (/^u:\d{1,18}$/.test(id)) await prisma.team_contacts.deleteMany({ where: { user_id: BigInt(id.slice(2)) } });
     else throw new Error("Orang tidak dikenal.");
     revalidatePath("/pesan-grup", "layout");
+  });
+}
+
+/* ---------- Riwayat & draf (docs/28 M3) ---------- */
+
+const IsiCatat = z.object({
+  /** Kunci template bawaan, "t:<id>" buatan sendiri, atau "update" (Jadikan UPDATE). */
+  jenis: z.string().regex(/^([a-z_-]{1,40}|t:\d{1,18})$/),
+  nama: z.string().trim().min(1).max(80),
+  emoji: z.string().trim().min(1).max(16),
+  idEvent: IdEvent.nullable(),
+  tanggal: Tanggal.nullable(),
+  grup: z.string().trim().max(120),
+  teks: z.string().trim().min(1, "Pesannya masih kosong.").max(20000),
+  cara: z.enum(["salin", "hp", "aplikasi", "web"]),
+  po: z.boolean(),
+});
+
+/** Catat pesan yang disalin / dibuka di WhatsApp. Teks yang sama dari orang yang sama dalam 3 jam = satu baris. Draf dibuang. */
+export async function catatPesan(masuk: z.input<typeof IsiCatat>): Promise<HasilAksi<string>> {
+  return jagaAksi(async () => {
+    const sesi = await pastikanIzin("pesan-grup");
+    const r = IsiCatat.safeParse(masuk);
+    if (!r.success) throw new Error(r.error.issues[0]?.message ?? "Pesan tidak sah.");
+    const { jenis, nama, emoji, idEvent, tanggal, grup, teks, cara, po } = r.data;
+    const oleh = BigInt(sesi.id);
+    const event = idEvent ? BigInt(idEvent) : null;
+    if (event && !(await prisma.events.findFirst({ where: { id: event, ...eventMiliknya(sesi) }, select: { id: true } }))) throw new Error("Order tidak ditemukan atau bukan milik Anda.");
+    const kembar = await prisma.group_messages.findFirst({
+      where: { sent_by: oleh, event_id: event, body: teks, sent_at: { gte: new Date(Date.now() - 3 * 3_600_000) } },
+      orderBy: { sent_at: "desc" },
+      select: { id: true },
+    });
+    const kolom = { method: cara, with_po: po, sent_at: new Date() };
+    const id = kembar
+      ? (await prisma.group_messages.update({ where: { id: kembar.id }, data: kolom, select: { id: true } })).id
+      : (
+          await prisma.group_messages.create({
+            data: { ...kolom, kind: jenis, template_name: nama, emoji, event_id: event, target_date: tanggal ? new Date(`${tanggal}T00:00:00Z`) : null, target_group: grup || null, body: teks, sent_by: oleh },
+            select: { id: true },
+          })
+        ).id;
+    await prisma.message_drafts.deleteMany({ where: { user_id: oleh } });
+    revalidatePath("/pesan-grup", "layout");
+    return id.toString();
+  });
+}
+
+/** Simpan (atau buang, bila null) draf pengguna ini. */
+export async function simpanDraf(draf: Omit<DrafPesan, "waktu"> | null): Promise<HasilAksi<void>> {
+  return jagaAksi(async () => {
+    const oleh = BigInt((await pastikanIzin("pesan-grup")).id);
+    if (!draf) {
+      await prisma.message_drafts.deleteMany({ where: { user_id: oleh } });
+      return;
+    }
+    if (JSON.stringify(draf).length > 60_000) throw new Error("Draf terlalu panjang untuk disimpan.");
+    const body = { ...draf, waktu: new Date().toISOString() };
+    await prisma.message_drafts.upsert({ where: { user_id: oleh }, create: { user_id: oleh, body, updated_at: new Date() }, update: { body, updated_at: new Date() } });
   });
 }
