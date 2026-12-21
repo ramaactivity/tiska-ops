@@ -336,3 +336,19 @@ menerima pesannya di grup (dan tugasnya di halaman Tim HP). Hak akses mengikuti 
 - Tulisan PO lebih besar supaya gambarnya terbaca di grup: dasar 13 px, nama menu & jumlah 15 px, isi paket 14 px.
 - Batas: gambar tetap selebar A4 (D-112) — di HP tetap perlu dibuka/diperbesar untuk detail. PO gabungan menampilkan
   semua pesanan tanggal itu (seperti TV dapur), termasuk milik sales lain; tanpa harga.
+
+## 17. Pilih order lintas tanggal + impor pesan lama (D-273)
+
+- **Cari order di tanggal lain** (langkah 2): ketik nama pemesan, acara, atau nomor invoice/quotation. Daftar berisi
+  event, invoice, dan quotation dari 14 hari lalu sampai 4 bulan ke depan; sebelum mengetik tampil 8 order terdekat.
+  Memilih → halaman pindah ke tanggal order itu dan order langsung terpilih.
+- Daftar order per tanggal kini juga memuat **invoice / quotation yang belum jadi event** (keterangan "belum jadi
+  event"). Dipilih → event dibuat otomatis (jalur sama dengan tombol "Buat event"; perlu peran yang boleh mengubah
+  event, selain itu muncul pesan minta sales/admin). Quotation yang **belum disetujui** tampil tapi tidak bisa dipakai:
+  muncul pesan + tombol "Buka quotation".
+- **Pesan lama dari grup WA**: 12 pesan (14–21 Des 2026) dari screenshot grup "NEW Tim Captain TISKA" ada di Riwayat
+  dengan keterangan "Diimpor dari screenshot grup WA". Pesan yang terpotong di screenshot diakhiri
+  "(…sisa pesan terpotong di screenshot)"; jam kirim yang tidak terlihat (Test food, Konfirmasi dadakan Ibu Yanne)
+  adalah perkiraan dan ditandai di nama pesannya.
+- **Template dari format grup**: Konfirmasi dadakan, Jadwal persiapan (ketik sendiri), Jadwal service (ketik tim),
+  Delivery singkat — ada di "Template saya", bisa diubah/dihapus seperti template buatan sendiri.

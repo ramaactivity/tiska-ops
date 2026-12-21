@@ -7,6 +7,7 @@ import { type HasilAksi, jagaAksi } from "@/lib/aksi";
 import { PILIH_BRIEF, timEvent, variabelEvent } from "@/lib/brief-event";
 import type { AnggotaTim } from "@/lib/buku-orang";
 import type { DrafPesan } from "@/lib/riwayat-pesan";
+import { simpanEventBaru } from "@/lib/event";
 import { eventMiliknya } from "@/lib/event-akses";
 import { jadwalTanggal } from "@/lib/jadwal-masak";
 import { rapikanHp } from "@/lib/hitung/ikut-menu-pesta";
@@ -14,7 +15,8 @@ import { PERAN_TUGAS } from "@/lib/hitung/penugasan";
 import { hariIniWib } from "@/lib/kalender";
 import { TEMPLATE_BAWAAN } from "@/lib/pesan-grup";
 import { prisma } from "@/lib/prisma";
-import { pastikanIzin } from "@/lib/rbac";
+import { bolehUbahEvent } from "@/lib/peran";
+import { hanyaMiliknya, pastikanIzin } from "@/lib/rbac";
 import { teksWa } from "@/lib/rencana-masak";
 
 /* Pusat Pesan Grup WA (docs/28 M1–M2). Izin "pesan-grup". Tidak ada angka uang yang keluar dari sini.
@@ -95,6 +97,49 @@ export async function dataPesan(idEvent: string | null, tanggal: string, jadwalM
       if (pesanan.length) poGabungan = `/pesan-grup/po/${t}`;
     }
     return { data, po, tim, riwayat, catatanDapur, poGabungan };
+  });
+}
+
+/**
+ * Order yang baru berupa invoice / quotation disetujui (belum jadi event) dipilih di langkah 2 →
+ * event-nya dibuat lewat jalur yang sama dengan tombol "Buat event" (lib/event simpanEventBaru, D-257):
+ * invoice ber-quotation memakai jalur quotation supaya satu order tetap satu event. Mengembalikan id event.
+ */
+export async function jadikanEvent(id: string): Promise<HasilAksi<string>> {
+  return jagaAksi(async () => {
+    const sesi = await pastikanIzin("pesan-grup");
+    const m = /^([iq]):(\d{1,18})$/.exec(id);
+    if (!m) throw new Error("Order tidak dikenal.");
+    const oleh = BigInt(sesi.id);
+    let idQuotation: bigint | null = null;
+    let idInvoice: bigint | null = null;
+    let pembuat: bigint | null = null;
+    if (m[1] === "q") {
+      const q = await prisma.quotations.findFirst({
+        where: { id: BigInt(m[2]), cancelled_at: null, ...hanyaMiliknya(sesi) },
+        select: { id: true, status: true, created_by: true },
+      });
+      if (!q) throw new Error("Quotation tidak ditemukan.");
+      if (q.status !== "approved") throw new Error("Quotation ini belum disetujui klien. Ubah statusnya dulu di halaman Quotation.");
+      [idQuotation, pembuat] = [q.id, q.created_by];
+    } else {
+      const t = await prisma.invoices.findFirst({
+        where: { id: BigInt(m[2]), ...hanyaMiliknya(sesi) },
+        select: { id: true, status: true, quotation_id: true, created_by: true, events: { select: { id: true }, take: 1 } },
+      });
+      if (!t || t.status === "cancelled") throw new Error("Invoice tidak ditemukan atau dibatalkan.");
+      if (t.events[0]) return t.events[0].id.toString();
+      [idQuotation, idInvoice, pembuat] = [t.quotation_id, t.id, t.created_by];
+    }
+    if (idQuotation !== null) {
+      const ada = await prisma.events.findUnique({ where: { quotation_id: idQuotation }, select: { id: true } });
+      if (ada) return ada.id.toString();
+    }
+    if (!bolehUbahEvent(sesi.peran)) throw new Error("Order ini belum jadi event. Minta sales atau admin membuat eventnya dulu.");
+    const baru = await simpanEventBaru(idQuotation !== null ? { quotation: idQuotation } : { invoice: idInvoice! }, oleh, pembuat ?? oleh);
+    revalidatePath("/event");
+    revalidatePath("/pesan-grup");
+    return baru.toString();
   });
 }
 

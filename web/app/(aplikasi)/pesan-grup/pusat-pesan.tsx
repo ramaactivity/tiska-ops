@@ -8,6 +8,7 @@ import { toast } from "sonner";
 
 import { DialogHapus } from "@/components/dialog-hapus";
 import { InputSaran } from "@/components/input-saran";
+import { type OpsiCari, PilihCari } from "@/components/pilih-cari";
 import { PilihOrang } from "@/components/pilih-orang";
 import { PilihTanggal } from "@/components/pilih-tanggal";
 import { TeksWa } from "@/components/pratinjau-wa";
@@ -23,7 +24,7 @@ import { EMOJI_TISKA, isiTemplate, kapan, perluOrder, POTONGAN, SARAN_GRUP, tang
 import { cn } from "@/lib/utils";
 
 import { simpanTimTanggal } from "../event/actions";
-import { catatPesan, dataPesan, type DataPesan, hapusTemplate, kembalikanBawaan, simpanCatatanDapur, simpanDraf, simpanOrang, simpanTemplate, tampilkanLagi } from "./actions";
+import { catatPesan, dataPesan, type DataPesan, hapusTemplate, jadikanEvent, kembalikanBawaan, simpanCatatanDapur, simpanDraf, simpanOrang, simpanTemplate, tampilkanLagi } from "./actions";
 import { PanelTim } from "./panel-tim";
 
 export type OrderPilihan = {
@@ -37,7 +38,12 @@ export type OrderPilihan = {
   berangkat: boolean;
   ringkas: string[];
   lebih: number;
+  /** Order yang baru berupa invoice/quotation (belum jadi event): dipilih → event dibuat (jadikanEvent). */
+  dokumen?: { disetujui: boolean; href: string };
 };
+
+/** Pilihan kotak "Cari order" lintas tanggal; id event, atau "i:<id>"/"q:<id>" untuk dokumen tanpa event. */
+export type OrderCari = OpsiCari & { tanggal: string };
 
 type Draf = { id: string; nama: string; emoji: string; grup: string; isi: string };
 type Cara = "aplikasi" | "web";
@@ -86,6 +92,7 @@ export function PusatPesan({
   tanggal,
   hariIni,
   order,
+  cari,
   template,
   tersembunyi,
   orang,
@@ -99,6 +106,7 @@ export function PusatPesan({
   tanggal: string;
   hariIni: string;
   order: OrderPilihan[];
+  cari: OrderCari[];
   template: Template[];
   tersembunyi: Template[];
   orang: Orang[];
@@ -165,7 +173,7 @@ export function PusatPesan({
         .filter((x): x is NonNullable<typeof x> => Boolean(x))
     : [];
 
-  const belumKonfirmasi = order.filter((o) => !dikabari[o.id]?.includes("konfirmasi")).length;
+  const belumKonfirmasi = order.filter((o) => o.dokumen?.disetujui !== false && !dikabari[o.id]?.includes("konfirmasi")).length;
   const labelJenis = (j: string) => (j === "update" ? "Update" : (template.find((x) => x.kunci === j || x.id === j)?.nama ?? j));
   // Jadikan UPDATE (M3): konfirmasi order ini sudah tercatat → bandingkan dengan isi sekarang.
   const riwayatKonfirmasi = !draf && isi.includes("{konfirmasi}") && orderAktif ? (data?.riwayat?.konfirmasi ?? null) : null;
@@ -265,7 +273,31 @@ export function PusatPesan({
     setPilihId(id);
   }
 
-  function pilihOrder(id: string | null) {
+  /** Pilih order; invoice/quotation tanpa event dijadikan event dulu. `ke` = pindah ke tanggal lain (kotak Cari order). */
+  function pilihOrder(id: string | null, ke?: string) {
+    const pindah = () => ke && ke !== tanggal && router.push(`/pesan-grup?tgl=${ke}`, { scroll: false });
+    if (id && /^[iq]:/.test(id)) {
+      const dok = order.find((o) => o.id === id)?.dokumen;
+      if (dok && !dok.disetujui)
+        return void toast.error("Quotation ini belum disetujui klien, jadi belum bisa dikabari ke tim.", {
+          action: { label: "Buka quotation", onClick: () => router.push(dok.href) },
+        });
+      return mulaiSimpan(async () => {
+        try {
+          const idEvent = bukaHasil(await jadikanEvent(id));
+          gantiOrder(idEvent);
+          toast.success("Order ini sekarang sudah jadi event.");
+          if (!pindah()) router.refresh();
+        } catch (e) {
+          toast.error(e instanceof Error ? e.message : "Event belum bisa dibuat.");
+        }
+      });
+    }
+    gantiOrder(id);
+    pindah();
+  }
+
+  function gantiOrder(id: string | null) {
     if (id === idOrder) return;
     buangManual();
     setIdOrder(id);
@@ -649,6 +681,19 @@ export function PusatPesan({
               <PilihTanggal value={tanggal} onChange={(v) => v && router.push(`/pesan-grup?tgl=${v}`, { scroll: false })} className="w-[11.5rem]" />
             </div>
           </div>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="cari-order" className="text-sm font-medium">
+              Cari order di tanggal lain
+            </label>
+            <PilihCari
+              id="cari-order"
+              subBawah
+              pilihan={cari}
+              saatKosong={cari.filter((o) => o.tanggal >= hariIni).slice(0, 8)}
+              onPilih={(o) => pilihOrder(o.id, (o as OrderCari).tanggal)}
+              placeholder="Ketik nama pemesan, acara, atau nomor invoice/quotation"
+            />
+          </div>
           <p className="text-sm text-muted-foreground">{tanggalGrup(tanggal)} · {order.length ? `${order.length} order` : "belum ada order"}</p>
           {belumKonfirmasi ? (
             <p className="flex items-center gap-2 rounded-[12px] bg-perhatian-halus px-3.5 py-2.5 text-sm text-perhatian">
@@ -712,7 +757,7 @@ export function PusatPesan({
                             <Check className="size-3" /> {labelJenis(j)}
                           </span>
                         ))}
-                        {!dikabari[o.id]?.includes("konfirmasi") ? <span className="rounded-full bg-perhatian-halus px-2 py-0.5 text-xs text-perhatian">Belum dikonfirmasi ke grup</span> : null}
+                        {o.dokumen && !o.dokumen.disetujui ? null : !dikabari[o.id]?.includes("konfirmasi") ? <span className="rounded-full bg-perhatian-halus px-2 py-0.5 text-xs text-perhatian">Belum dikonfirmasi ke grup</span> : null}
                       </span>
                     </span>
                     {aktif ? <Check className="mt-1 size-4 shrink-0 text-primary" /> : null}

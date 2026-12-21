@@ -12,7 +12,7 @@ import { DaftarRiwayat, type BarisRiwayat } from "./daftar-riwayat";
 export const metadata: Metadata = { title: "Riwayat Pesan Grup" };
 export const dynamic = "force-dynamic";
 
-const CARA: Record<string, string> = { salin: "Disalin", hp: "Dibagikan dari HP", aplikasi: "Lewat WhatsApp", web: "Lewat WhatsApp Web" };
+const CARA: Record<string, string> = { salin: "Disalin", hp: "Dibagikan dari HP", aplikasi: "Lewat WhatsApp", web: "Lewat WhatsApp Web", impor: "Diimpor dari screenshot grup WA" };
 
 /* Riwayat Pesan Grup (docs/28 M3): pesan yang disalin/dikirim dari Pesan Grup, per hari kirim (WIB). */
 export default async function HalamanRiwayat({ searchParams }: PageProps<"/pesan-grup/riwayat">) {
@@ -44,7 +44,8 @@ export default async function HalamanRiwayat({ searchParams }: PageProps<"/pesan
   const baris: BarisRiwayat[] = pesan.map((m) => ({
     id: m.id.toString(),
     jam: new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(m.sent_at),
-    pengirim: m.users?.name ?? "—",
+    // Pesan lama yang diimpor (docs/28 §17) tanpa akun pengirim = dikirim dari HP "Admin Tiska".
+    pengirim: m.users?.name ?? (m.method === "impor" ? "Admin Tiska" : "—"),
     nama: m.template_name,
     emoji: m.emoji,
     order: m.event_id && m.events ? { id: m.event_id.toString(), label: [m.events.customers.name, m.events.name && m.events.name !== "Event" ? m.events.name : null].filter(Boolean).join(" · ") } : null,
@@ -59,7 +60,7 @@ export default async function HalamanRiwayat({ searchParams }: PageProps<"/pesan
       <KepalaHalaman
         judul="Riwayat Pesan Grup"
         ikon={History}
-        keterangan="Pesan yang sudah disalin atau dikirim dari Pesan Grup. Tercatat saat tombol ditekan — belum tentu sudah ditempel di grup."
+        keterangan="Pesan yang sudah disalin atau dikirim dari Pesan Grup, ditambah pesan lama dari grup WA. Tercatat saat tombol ditekan — belum tentu sudah ditempel di grup."
       />
       <DaftarRiwayat tanggal={tanggal} hariIni={hariIni} baris={baris} />
     </Halaman>

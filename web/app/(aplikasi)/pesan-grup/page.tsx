@@ -13,14 +13,15 @@ import { bolehUbahEvent } from "@/lib/peran";
 import { type DrafPesan, sudahDikabari } from "@/lib/riwayat-pesan";
 import { gabungTemplate } from "@/lib/pesan-grup";
 import { prisma } from "@/lib/prisma";
-import { wajibIzin } from "@/lib/rbac";
+import { hanyaMiliknya, wajibIzin } from "@/lib/rbac";
 import { teksJumlahBaris } from "@/lib/uang";
 
-import { PusatPesan, type OrderPilihan } from "./pusat-pesan";
+import { type OrderCari, PusatPesan, type OrderPilihan } from "./pusat-pesan";
 
 export const metadata: Metadata = { title: "Pesan Grup" };
 export const dynamic = "force-dynamic";
 
+const TGL_PENDEK = new Intl.DateTimeFormat("id-ID", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 const CARA: Record<string, string> = { antar: "Diantar", ambil: "Diambil", setup_service: "Set-up & service" };
 
 /* Pusat Pesan Grup WA (docs/28 M1–M3): pilih template → (opsional) order → pratinjau → salin / kirim ke grup. */
@@ -40,8 +41,10 @@ export default async function HalamanPesanGrup({ searchParams }: PageProps<"/pes
   const tanggal =
     typeof tgl === "string" && /^\d{4}-\d{2}-\d{2}$/.test(tgl) ? tgl : lama?.event_id && lama.target_date ? lama.target_date.toISOString().slice(0, 10) : besok;
   const d = new Date(`${tanggal}T00:00:00Z`);
+  // Kotak "Cari order" (lintas tanggal): 2 minggu ke belakang sampai 4 bulan ke depan.
+  const sekitar = { gte: new Date(Date.parse(`${hariIni}T00:00:00Z`) - 14 * 86_400_000), lte: new Date(Date.parse(`${hariIni}T00:00:00Z`) + 120 * 86_400_000) };
 
-  const [event, baris, orang, kendaraan, hariItu, izin, drafServer] = await Promise.all([
+  const [event, baris, orang, kendaraan, hariItu, izin, drafServer, semuaEvent, invoiceSaja, quotationSaja] = await Promise.all([
     prisma.events.findMany({
       where: {
         ...eventMiliknya(sesi),
@@ -67,6 +70,51 @@ export default async function HalamanPesanGrup({ searchParams }: PageProps<"/pes
     tugasHariItu(tanggal),
     bacaIzin(),
     prisma.message_drafts.findUnique({ where: { user_id: BigInt(sesi.id) }, select: { body: true } }),
+    prisma.events.findMany({
+      where: { ...eventMiliknya(sesi), status: { not: "batal" }, first_date: sekitar },
+      select: {
+        id: true,
+        name: true,
+        first_date: true,
+        customers: { select: { name: true } },
+        invoices: { select: { invoice_number: true } },
+        quotations: { select: { quotation_number: true } },
+      },
+    }),
+    // Order yang belum jadi event (docs/28 §17): dipilih → event dibuat lewat jadikanEvent.
+    prisma.invoices.findMany({
+      where: {
+        ...hanyaMiliknya(sesi),
+        cancelled_at: null,
+        status: { not: "cancelled" },
+        retail_orders: { none: {} },
+        events: { none: {} },
+        OR: [{ quotation_id: null }, { quotations: { is: { events: { is: null } } } }],
+        invoice_event_dates: { some: { event_date: sekitar } },
+      },
+      select: { id: true, invoice_number: true, event_type: true, venue: true, event_time: true, customers: { select: { name: true } }, invoice_event_dates: { select: { event_date: true } } },
+    }),
+    prisma.quotations.findMany({
+      where: {
+        ...hanyaMiliknya(sesi),
+        cancelled_at: null,
+        status: { in: ["approved", "sent", "draft"] },
+        events: { is: null },
+        invoices: { none: { status: { not: "cancelled" } } },
+        OR: [{ quotation_event_dates: { some: { event_date: sekitar } } }, { event_date: sekitar }],
+      },
+      select: {
+        id: true,
+        quotation_number: true,
+        status: true,
+        event_type: true,
+        venue: true,
+        event_time: true,
+        event_date: true,
+        customers: { select: { name: true } },
+        quotation_event_dates: { select: { event_date: true } },
+      },
+    }),
   ]);
   const terkirim = event.length
     ? await prisma.group_messages.findMany({ where: { event_id: { in: event.map((e) => e.id) } }, select: { event_id: true, kind: true, target_date: true } })
@@ -91,8 +139,68 @@ export default async function HalamanPesanGrup({ searchParams }: PageProps<"/pes
         ringkas: (isi.length ? isi : e.event_items).slice(0, 3).map((i) => `${i.item_name} · ${teksJumlahBaris({ qty: i.qty, pax: i.pax ?? undefined, unit: i.unit || "pax" })}`),
         lebih: Math.max(0, (isi.length ? isi : e.event_items).length - 3),
       };
-    })
-    .sort((a, b) => (a.jam ?? "99").localeCompare(b.jam ?? "99"));
+    });
+
+  // Invoice & quotation yang belum jadi event: satu kartu per tanggal acara.
+  const dokumen = [
+    ...invoiceSaja.map((i) => ({
+      id: `i:${i.id}`,
+      nomor: i.invoice_number,
+      disetujui: true,
+      href: `/tagihan/${i.id}`,
+      pemesan: i.customers.name,
+      acara: i.event_type?.trim() || null,
+      tempat: i.venue,
+      jam: i.event_time?.trim() || null,
+      tanggal: i.invoice_event_dates.map((t) => t.event_date.toISOString().slice(0, 10)),
+    })),
+    ...quotationSaja.map((q) => ({
+      id: `q:${q.id}`,
+      nomor: q.quotation_number,
+      disetujui: q.status === "approved",
+      href: `/penawaran/${q.id}`,
+      pemesan: q.customers.name,
+      acara: q.event_type?.trim() || null,
+      tempat: q.venue,
+      jam: q.event_time?.trim() || null,
+      tanggal: q.quotation_event_dates.length
+        ? q.quotation_event_dates.map((t) => t.event_date.toISOString().slice(0, 10))
+        : q.event_date
+          ? [q.event_date.toISOString().slice(0, 10)]
+          : [],
+    })),
+  ];
+  const keteranganDok = (x: (typeof dokumen)[number]) => `${x.nomor} · ${x.disetujui ? "belum jadi event" : "quotation belum disetujui"}`;
+  for (const x of dokumen.filter((x) => x.tanggal.includes(tanggal)))
+    order.push({
+      id: x.id,
+      pemesan: x.pemesan,
+      acara: x.acara,
+      cara: keteranganDok(x),
+      tempat: x.tempat,
+      jam: x.jam,
+      berangkat: false,
+      ringkas: [],
+      lebih: 0,
+      dokumen: { disetujui: x.disetujui, href: x.href },
+    });
+  order.sort((a, b) => (a.jam ?? "99").localeCompare(b.jam ?? "99"));
+  const cari: OrderCari[] = [
+    ...semuaEvent.map((e) => ({
+      id: e.id.toString(),
+      tanggal: e.first_date!.toISOString().slice(0, 10),
+      label: `${e.customers.name}${e.name && e.name !== "Event" ? ` · ${e.name}` : ""}`,
+      nomor: e.invoices?.invoice_number ?? e.quotations?.quotation_number ?? "",
+    })),
+    // Satu baris per dokumen (id unik): tanggal acara terdekat mulai hari ini, atau yang terakhir bila sudah lewat.
+    ...dokumen.flatMap((x) => {
+      const urut = [...x.tanggal].sort();
+      const t = urut.find((t) => t >= hariIni) ?? urut.at(-1);
+      return t ? [{ id: x.id, tanggal: t, label: `${x.pemesan}${x.acara ? ` · ${x.acara}` : ""}`, nomor: `${x.nomor}${x.disetujui ? "" : " · belum disetujui"}` }] : [];
+    }),
+  ]
+    .sort((a, b) => a.tanggal.localeCompare(b.tanggal))
+    .map((o) => ({ ...o, sub: `${TGL_PENDEK.format(new Date(`${o.tanggal}T00:00:00Z`))}${o.nomor ? ` · ${o.nomor}` : ""}` }));
 
   const { aktif, tersembunyi } = gabungTemplate(baris);
 
@@ -117,6 +225,7 @@ export default async function HalamanPesanGrup({ searchParams }: PageProps<"/pes
         tanggal={tanggal}
         hariIni={hariIni}
         order={order}
+        cari={cari}
         template={aktif}
         tersembunyi={tersembunyi}
         orang={orang}

@@ -28,7 +28,10 @@ export function PilihCari({
   onTulisBaru,
   saatKosong,
   teksBaru = "Ditulis sendiri, belum masuk daftar menu",
+  subBawah = false,
 }: {
+  /** Keterangan (sub) di baris kedua, supaya label panjang tidak terpotong di HP. */
+  subBawah?: boolean;
   /** Keterangan di bawah pilihan "Pakai nama baru". */
   teksBaru?: string;
   /** Daftar yang ditawarkan sebelum mengetik (mis. customer yang masih berpiutang). */
@@ -160,8 +163,17 @@ export function PilihCari({
                   p.id === nilai?.id && "font-medium text-primary-strong",
                 )}
               >
-                <span className="min-w-0 flex-1 truncate">{p.label}</span>
-                {p.sub ? <span className="shrink-0 text-xs font-normal text-muted-foreground">{p.sub}</span> : null}
+                {subBawah ? (
+                  <span className="flex min-w-0 flex-1 flex-col py-1.5">
+                    <span className="truncate">{p.label}</span>
+                    {p.sub ? <span className="text-xs font-normal text-muted-foreground">{p.sub}</span> : null}
+                  </span>
+                ) : (
+                  <>
+                    <span className="min-w-0 flex-1 truncate">{p.label}</span>
+                    {p.sub ? <span className="shrink-0 text-xs font-normal text-muted-foreground">{p.sub}</span> : null}
+                  </>
+                )}
                 {p.id === nilai?.id ? <Check className="size-4 shrink-0 text-primary" /> : null}
               </button>
             </li>
