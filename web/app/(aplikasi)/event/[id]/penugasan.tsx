@@ -42,9 +42,9 @@ function useAksi() {
   return { menunggu, jalan };
 }
 
-function TambahAnggota({ idKloter, orang, kendaraan }: { idKloter: string; orang: { id: string; label: string }[]; kendaraan: { nilai: string; label: string }[] }) {
+function TambahAnggota({ idKloter, orang, kendaraan }: { idKloter: string; orang: { id: string; label: string; sub?: string }[]; kendaraan: { nilai: string; label: string }[] }) {
   const { menunggu, jalan } = useAksi();
-  const [pilih, setPilih] = useState<{ id: string; label: string } | undefined>();
+  const [pilih, setPilih] = useState<{ id: string; label: string; sub?: string } | undefined>();
   const [nama, setNama] = useState("");
   const [peran, setPeran] = useState("crew");
   const [mobil, setMobil] = useState("");
@@ -52,7 +52,7 @@ function TambahAnggota({ idKloter, orang, kendaraan }: { idKloter: string; orang
   return (
     <div className="flex flex-col gap-2 rounded-xl bg-muted/40 p-3">
       <div className="grid gap-2 sm:grid-cols-2">
-        <PilihCari nilai={pilih} pilihan={orang} onPilih={(o) => { setPilih(o); setNama(""); }} placeholder="Pilih anggota tim…" />
+        <PilihCari nilai={pilih} pilihan={orang} onPilih={(o) => { setPilih(o); setNama(""); }} placeholder="Pilih anggota tim / Buku Orang…" />
         <Input value={nama} onChange={(e) => { setNama(e.target.value); setPilih(undefined); }} placeholder="…atau tulis nama DW" aria-label="Nama DW" />
       </div>
       <PilihanChip kecil label="Peran" nilai={peran} onPilih={setPeran} pilihan={Object.entries(PERAN_TUGAS).map(([nilai, label]) => ({ nilai, label }))} />
@@ -65,7 +65,9 @@ function TambahAnggota({ idKloter, orang, kendaraan }: { idKloter: string; orang
           disabled={menunggu || (!pilih && !nama.trim())}
           onClick={() =>
             jalan(async () => {
-              await tambahAnggota(idKloter, { userId: pilih?.id ?? null, nama, peran, kendaraanId: mobil || null, tugas });
+              // "c:<id>" = orang tanpa akun dari Buku Orang (docs/28 M2) → dicatat sebagai nama DW.
+              const kontak = pilih?.id.startsWith("c:");
+              await tambahAnggota(idKloter, { userId: pilih && !kontak ? pilih.id : null, nama: kontak ? pilih!.label : nama, peran, kendaraanId: mobil || null, tugas });
               setPilih(undefined);
               setNama("");
               setTugas("");
@@ -98,7 +100,7 @@ export function PenugasanEvent({
   /** H-1 acara set-up & service: kloter loading set-up (docs/25 #4). */
   tanggalSetup?: string | null;
   kloter: KloterTampil[];
-  orang: { id: string; label: string }[];
+  orang: { id: string; label: string; sub?: string }[];
   kendaraan: { nilai: string; label: string }[];
   ubah: boolean;
 }) {

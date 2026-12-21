@@ -27,7 +27,10 @@ export function PilihCari({
   id,
   onTulisBaru,
   saatKosong,
+  teksBaru = "Ditulis sendiri, belum masuk daftar menu",
 }: {
+  /** Keterangan di bawah pilihan "Pakai nama baru". */
+  teksBaru?: string;
   /** Daftar yang ditawarkan sebelum mengetik (mis. customer yang masih berpiutang). */
   saatKosong?: OpsiCari[];
   nilai?: OpsiCari;
@@ -175,7 +178,7 @@ export function PilihCari({
                 <span>
                   Belum ada? Pakai nama baru <b className="font-semibold">“{baru}”</b>
                 </span>
-                <span className="text-xs text-muted-foreground">Ditulis sendiri, belum masuk daftar menu</span>
+                <span className="text-xs text-muted-foreground">{teksBaru}</span>
               </button>
             </li>
           ) : null}

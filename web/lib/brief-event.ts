@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 
 import { briefDelivery, briefJadwalTim, briefKonfirmasi, briefUpdate, emoji } from "@/lib/brief";
+import { type AnggotaTim, namaGrup } from "@/lib/buku-orang";
 import { namaTempat } from "@/lib/dapur-layar";
 import { teksJumlahBaris } from "@/lib/uang";
 
@@ -20,14 +21,14 @@ export const PILIH_BRIEF = {
     // Kloter antar Ikut Menu Pesta dikelola di halaman programnya (D-117).
     where: { program_id: null },
     orderBy: [{ date: "asc" }, { no: "asc" }],
-    include: { event_assignments: { orderBy: { sort: "asc" }, include: { users: { select: { name: true } }, vehicles: { select: { name: true } } } } },
+    include: { event_assignments: { orderBy: { sort: "asc" }, include: { users: { select: { name: true, team_contacts: { select: { name: true, active: true } } } }, vehicles: { select: { name: true } } } } },
   },
 } satisfies Prisma.eventsInclude;
 
 export type EventBrief = Prisma.eventsGetPayload<{ include: typeof PILIH_BRIEF }>;
 
 const tgl = (t: Date) => t.toISOString().slice(0, 10);
-const namaAnggota = (a: EventBrief["event_kloters"][number]["event_assignments"][number]) => a.users?.name ?? a.person_name ?? "?";
+const namaAnggota = (a: EventBrief["event_kloters"][number]["event_assignments"][number]) => (a.users ? namaGrup(a.users) : (a.person_name ?? "?"));
 const tanggalItem = (e: EventBrief, it: EventBrief["event_items"][number]) =>
   it.session_date ? tgl(it.session_date) : e.first_date ? tgl(e.first_date) : null;
 
@@ -117,7 +118,6 @@ export function variabelEvent(e: EventBrief, tanggal: string): Record<string, st
   const kloter = e.event_kloters.filter((k) => tgl(k.date) === tanggal);
   const tim = briefTimEvent(e);
   const update = e.event_changes[0];
-  const daftarTim = kloter.flatMap((k) => k.event_assignments.map((a) => `${namaAnggota(a)}${a.task_note ? ` 👉🏻 ${a.task_note}` : ""}`));
   return {
     pemesan: e.customers.name,
     pic: e.pic_name ?? "",
@@ -136,10 +136,29 @@ export function variabelEvent(e: EventBrief, tanggal: string): Record<string, st
         ].join("\n"),
       )
       .join("\n\n"),
-    tim: daftarTim.map((x, n) => `${n + 1}. ${x}`).join("\n"),
     konfirmasi: briefKonfirmasiEvent(e),
     jadwal_tim: (tim.find((x) => x.tanggal === tanggal) ?? tim[0])?.teks ?? "",
     delivery: briefDeliveryEvent(e, kloter.length ? tanggal : undefined) ?? "",
     update: update ? briefUpdate({ ke: update.change_no, pemesan: e.customers.name, acara: e.name === "Event" ? null : e.name, perubahan: update.summary }) : "",
+  };
+}
+
+/** Kloter & tim yang sudah tersimpan di event pada satu tanggal (panel Tim di Pesan Grup). */
+export function timEvent(e: EventBrief, tanggal: string): { kloter: { id: string; no: number; jam: string }[]; anggota: AnggotaTim[] } {
+  const kloter = e.event_kloters.filter((k) => tgl(k.date) === tanggal);
+  return {
+    kloter: kloter.map((k) => ({ id: k.id.toString(), no: k.no, jam: k.depart_time })),
+    anggota: kloter.flatMap((k) =>
+      k.event_assignments.map((a) => ({
+        kunci: `a:${a.id}`,
+        userId: a.user_id?.toString() ?? null,
+        nama: namaAnggota(a),
+        peran: a.role,
+        tugas: a.task_note ?? "",
+        kendaraanId: a.vehicle_id?.toString() ?? null,
+        kendaraan: a.vehicles?.name ?? null,
+        tersimpan: true,
+      })),
+    ),
   };
 }

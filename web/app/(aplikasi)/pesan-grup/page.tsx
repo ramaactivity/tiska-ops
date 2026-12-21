@@ -1,9 +1,15 @@
-import { MessagesSquare } from "lucide-react";
+import { BookUser, MessagesSquare } from "lucide-react";
 import type { Metadata } from "next";
 
 import { Halaman, KepalaHalaman } from "@/components/halaman";
+import { Button } from "@/components/ui/button";
+import Link from "@/components/ui/intent-link";
+import { daftarOrang, tugasHariItu } from "@/lib/buku-orang-data";
 import { eventMiliknya } from "@/lib/event-akses";
+import { bacaIzin } from "@/lib/izin";
 import { hariIniWib } from "@/lib/kalender";
+import { bolehBuka } from "@/lib/navigasi";
+import { bolehUbahEvent } from "@/lib/peran";
 import { gabungTemplate } from "@/lib/pesan-grup";
 import { prisma } from "@/lib/prisma";
 import { wajibIzin } from "@/lib/rbac";
@@ -16,7 +22,7 @@ export const dynamic = "force-dynamic";
 
 const CARA: Record<string, string> = { antar: "Diantar", ambil: "Diambil", setup_service: "Set-up & service" };
 
-/* Pusat Pesan Grup WA (docs/28 M1): pilih template → (opsional) order → pratinjau → salin / kirim ke grup. */
+/* Pusat Pesan Grup WA (docs/28 M1–M2): pilih template → (opsional) order → pratinjau → salin / kirim ke grup. */
 export default async function HalamanPesanGrup({ searchParams }: PageProps<"/pesan-grup">) {
   const sesi = await wajibIzin("pesan-grup");
   const { tgl } = await searchParams;
@@ -25,7 +31,7 @@ export default async function HalamanPesanGrup({ searchParams }: PageProps<"/pes
   const tanggal = typeof tgl === "string" && /^\d{4}-\d{2}-\d{2}$/.test(tgl) ? tgl : besok;
   const d = new Date(`${tanggal}T00:00:00Z`);
 
-  const [event, baris] = await Promise.all([
+  const [event, baris, orang, kendaraan, hariItu, izin] = await Promise.all([
     prisma.events.findMany({
       where: {
         ...eventMiliknya(sesi),
@@ -46,6 +52,10 @@ export default async function HalamanPesanGrup({ searchParams }: PageProps<"/pes
       },
     }),
     prisma.message_templates.findMany({ orderBy: { id: "asc" } }),
+    daftarOrang(),
+    prisma.vehicles.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    tugasHariItu(tanggal),
+    bacaIzin(),
   ]);
 
   const order: OrderPilihan[] = event
@@ -74,8 +84,23 @@ export default async function HalamanPesanGrup({ searchParams }: PageProps<"/pes
         judul="Pesan Grup"
         ikon={MessagesSquare}
         keterangan="Susun pesan untuk grup WA tim dari template: konfirmasi order, jadwal, penugasan, pengumuman. Data order terisi sendiri, tinggal cek lalu kirim."
+        aksi={
+          <Button variant="outline" className="rounded-full" render={<Link href="/pesan-grup/orang" />}>
+            <BookUser className="size-4" /> Buku Orang
+          </Button>
+        }
       />
-      <PusatPesan tanggal={tanggal} hariIni={hariIni} order={order} template={aktif} tersembunyi={tersembunyi} />
+      <PusatPesan
+        tanggal={tanggal}
+        hariIni={hariIni}
+        order={order}
+        template={aktif}
+        tersembunyi={tersembunyi}
+        orang={orang}
+        kendaraan={kendaraan.map((k) => ({ nilai: k.id.toString(), label: k.name }))}
+        hariItu={hariItu}
+        bolehSimpanTim={bolehBuka(sesi.peran, "event", izin) && bolehUbahEvent(sesi.peran)}
+      />
     </Halaman>
   );
 }

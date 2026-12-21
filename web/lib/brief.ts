@@ -135,7 +135,7 @@ export type BriefJadwalTim = {
   }[];
 };
 
-const LABEL_PERAN_BRIEF: Record<string, string> = { captain: "PIC", steward: "Steward", delivery_lauk: "Delivery Lauk", dw: "DW" };
+export const LABEL_PERAN_BRIEF: Record<string, string> = { captain: "PIC", steward: "Steward", delivery_lauk: "Delivery Lauk", dw: "DW" };
 
 /** Judul pesan menurut harinya (grup "NEW Tim Captain TISKA", Mbak Ari Nov 2026). */
 export function judulJadwalTim(b: Pick<BriefJadwalTim, "acara" | "tempat" | "hariKe" | "setup" | "adaSetupSebelumnya">): string {

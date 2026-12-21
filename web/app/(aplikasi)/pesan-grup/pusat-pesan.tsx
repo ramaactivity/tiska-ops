@@ -1,6 +1,6 @@
 "use client";
 
-import { AppWindow, Bold, Check, Copy, Eye, Globe, ImageIcon, Italic, LoaderCircle, Pencil, Plus, RotateCcw, Send, Strikethrough, Trash2, TriangleAlert } from "lucide-react";
+import { AppWindow, Bold, Check, Copy, Eye, Globe, ImageIcon, Italic, LoaderCircle, Pencil, Plus, RotateCcw, Send, Strikethrough, Trash2, TriangleAlert, UserPlus } from "lucide-react";
 import Link from "@/components/ui/intent-link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
@@ -8,6 +8,7 @@ import { toast } from "sonner";
 
 import { DialogHapus } from "@/components/dialog-hapus";
 import { InputSaran } from "@/components/input-saran";
+import { PilihOrang } from "@/components/pilih-orang";
 import { PilihTanggal } from "@/components/pilih-tanggal";
 import { TeksWa } from "@/components/pratinjau-wa";
 import { Button } from "@/components/ui/button";
@@ -15,10 +16,14 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
+import { bukaHasil } from "@/lib/aksi";
+import { type AnggotaTim, bentrokTim, type Orang, samaOrang, teksTim, type TugasHariItu } from "@/lib/buku-orang";
 import { EMOJI_TISKA, isiTemplate, kapan, perluOrder, POTONGAN, SARAN_GRUP, tanggalGrup, type Template, VARIABEL, variabelDipakai } from "@/lib/pesan-grup";
 import { cn } from "@/lib/utils";
 
-import { dataPesan, type DataPesan, hapusTemplate, kembalikanBawaan, simpanTemplate, tampilkanLagi } from "./actions";
+import { simpanTimTanggal } from "../event/actions";
+import { dataPesan, type DataPesan, hapusTemplate, kembalikanBawaan, simpanOrang, simpanTemplate, tampilkanLagi } from "./actions";
+import { PanelTim } from "./panel-tim";
 
 export type OrderPilihan = {
   id: string;
@@ -79,12 +84,22 @@ export function PusatPesan({
   order,
   template,
   tersembunyi,
+  orang,
+  kendaraan,
+  hariItu,
+  bolehSimpanTim,
 }: {
   tanggal: string;
   hariIni: string;
   order: OrderPilihan[];
   template: Template[];
   tersembunyi: Template[];
+  orang: Orang[];
+  kendaraan: { nilai: string; label: string }[];
+  /** Semua penugasan di tanggal ini (cek bentrok). */
+  hariItu: TugasHariItu[];
+  /** Peran pengguna boleh mengubah tim event. */
+  bolehSimpanTim: boolean;
 }) {
   const router = useRouter();
   const hp = useSyncExternalStore(diam, () => matchMedia("(pointer: coarse)").matches, () => false);
@@ -100,6 +115,11 @@ export function PusatPesan({
   const [cara, setCara] = useState<Cara | null>(null);
   const [tanyaCara, setTanyaCara] = useState(false);
   const [hapus, setHapus] = useState(false);
+  const [timBaru, setTimBaru] = useState<AnggotaTim[]>([]);
+  const [idKloter, setIdKloter] = useState("");
+  const [jamKloter, setJamKloter] = useState("");
+  const [muatUlang, setMuatUlang] = useState(0);
+  const [sisipNama, setSisipNama] = useState(false);
   const kotak = useRef<HTMLTextAreaElement>(null);
 
   const t = template.find((x) => x.id === pilihId) ?? template[0];
@@ -108,7 +128,10 @@ export function PusatPesan({
   const isi = draf ? draf.isi : (t?.isi ?? "");
   const butuhOrder = perluOrder(isi);
   const butuhMasak = isi.includes("{jadwal_masak}");
-  const vars = { tanggal: tanggalGrup(tanggal), kapan: kapan(tanggal, hariIni), ...(data?.data ?? {}) };
+  const tim = [...(data?.tim?.anggota ?? []), ...timBaru];
+  const pakaiTim = isi.includes("{tim}") && !draf;
+  const bentrok = pakaiTim ? bentrokTim(tim, hariItu, idAktif) : {};
+  const vars = { tanggal: tanggalGrup(tanggal), kapan: kapan(tanggal, hariIni), ...(data?.data ?? {}), tim: teksTim(tim) };
   const hasil = isiTemplate(isi, vars);
   const teks = !draf && manual ? manual.teks : hasil;
   const grup = draf ? draf.grup : (t?.grup ?? "");
@@ -130,7 +153,7 @@ export function PusatPesan({
     let batal = false;
     mulaiMuat(async () => {
       try {
-        const d = await dataPesan(idAktif, tanggal, butuhMasak);
+        const d = bukaHasil(await dataPesan(idAktif, tanggal, butuhMasak));
         if (!batal) setData(d);
       } catch (e) {
         if (!batal) toast.error(e instanceof Error ? e.message : "Data order gagal dimuat.");
@@ -139,7 +162,7 @@ export function PusatPesan({
     return () => {
       batal = true;
     };
-  }, [idAktif, tanggal, butuhMasak]);
+  }, [idAktif, tanggal, butuhMasak, muatUlang]);
 
   // Gambar PO to Kitchen disiapkan lebih dulu, supaya tombol Kirim di HP langsung membuka lembar bagikan.
   const alamatPo = lampirPo ? (data?.po ?? null) : null;
@@ -191,6 +214,45 @@ export function PusatPesan({
     if (id === idOrder) return;
     buangManual();
     setIdOrder(id);
+    setIdKloter("");
+    if (timBaru.length) {
+      // Tim yang belum disimpan milik order sebelumnya — jangan sampai ikut tersimpan ke order lain.
+      const lama = timBaru;
+      setTimBaru([]);
+      toast("Tim yang belum disimpan dikosongkan.", { action: { label: "Kembalikan", onClick: () => setTimBaru(lama) } });
+    }
+  }
+
+  function tambahOrang(o: { kunci: string; userId: string | null; nama: string; peran: string | null }) {
+    if (tim.some((a) => samaOrang(a, o))) return void toast(`${o.nama} sudah ada di daftar.`);
+    setTimBaru((x) => [...x, { kunci: o.kunci, userId: o.userId, nama: o.nama, peran: o.peran, tugas: "", kendaraanId: null, kendaraan: null, tersimpan: false }]);
+  }
+
+  async function simpanOrangBaru(nama: string) {
+    bukaHasil(await simpanOrang({ id: "", nama, hp: "", peran: "", catatan: "" }));
+  }
+
+  function simpanTim() {
+    if (!idAktif || !timBaru.length) return;
+    mulaiSimpan(async () => {
+      try {
+        const n = bukaHasil(
+          await simpanTimTanggal(idAktif, {
+            tanggal,
+            idKloter: idKloter || data?.tim?.kloter[0]?.id || null,
+            jam: jamKloter,
+            anggota: timBaru.map((a) => ({ userId: a.userId, nama: a.nama, peran: a.peran, kendaraanId: a.kendaraanId, tugas: a.tugas })),
+          }),
+        );
+        setTimBaru([]);
+        setJamKloter("");
+        setMuatUlang((x) => x + 1);
+        router.refresh();
+        toast.success(n ? `${n} orang masuk tim event.` : "Semua orang ini sudah ada di tim event.");
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "Tim gagal disimpan.");
+      }
+    });
   }
 
   function ubahTeks(baru: string) {
@@ -219,7 +281,7 @@ export function PusatPesan({
     if (!draf) return;
     mulaiSimpan(async () => {
       try {
-        const id = await simpanTemplate({ ...draf, id: sebagaiBaru ? "" : draf.id });
+        const id = bukaHasil(await simpanTemplate({ ...draf, id: sebagaiBaru ? "" : draf.id }));
         setDraf(null);
         setManual(null);
         setPilihId(id);
@@ -425,7 +487,7 @@ export function PusatPesan({
                       <span className="text-sm">
                         {x.emoji} {x.nama}
                       </span>
-                      <Button size="sm" variant="outline" className="rounded-full" disabled={menyimpan} onClick={() => jalankan(() => tampilkanLagi(x.kunci!), `"${x.nama}" ditampilkan lagi.`)}>
+                      <Button size="sm" variant="outline" className="rounded-full" disabled={menyimpan} onClick={() => jalankan(async () => bukaHasil(await tampilkanLagi(x.kunci!)), `"${x.nama}" ditampilkan lagi.`)}>
                         Tampilkan
                       </Button>
                     </div>
@@ -602,6 +664,33 @@ export function PusatPesan({
             </p>
           ) : null}
 
+          {pakaiTim ? (
+            <PanelTim
+              orang={orang}
+              kendaraan={kendaraan}
+              anggota={tim}
+              bentrok={bentrok}
+              onTambah={tambahOrang}
+              onUbah={(kunci, ubah) => setTimBaru((x) => x.map((a) => (a.kunci === kunci ? { ...a, ...ubah } : a)))}
+              onHapus={(kunci) => setTimBaru((x) => x.filter((a) => a.kunci !== kunci))}
+              onSimpanBaru={simpanOrangBaru}
+              simpan={
+                orderAktif && data?.tim
+                  ? {
+                      kloter: data.tim.kloter,
+                      boleh: bolehSimpanTim,
+                      idKloter: idKloter || data.tim.kloter[0]?.id || "",
+                      onKloter: setIdKloter,
+                      jam: jamKloter,
+                      onJam: setJamKloter,
+                      onSimpan: simpanTim,
+                      menyimpan,
+                    }
+                  : null
+              }
+            />
+          ) : null}
+
           {/* Alat bantu: tebal/miring/coret, potongan, emoji Tiska, variabel (saat mengubah template). */}
           <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -620,6 +709,23 @@ export function PusatPesan({
                   {p.label}
                 </Button>
               ))}
+              <Popover open={sisipNama} onOpenChange={setSisipNama}>
+                <PopoverTrigger render={<Button type="button" variant="outline" size="sm" className="rounded-full" />}>
+                  <UserPlus className="size-4" /> Nama
+                </PopoverTrigger>
+                <PopoverContent align="start" className="w-[320px] gap-2 p-3">
+                  <p className="text-sm font-medium">Sisipkan nama di posisi kursor</p>
+                  <PilihOrang
+                    autoFocus
+                    orang={orang}
+                    onSimpanBaru={simpanOrangBaru}
+                    onPilih={(o) => {
+                      setSisipNama(false);
+                      sisip(o.nama);
+                    }}
+                  />
+                </PopoverContent>
+              </Popover>
             </div>
             <div className="flex flex-wrap gap-0.5" role="group" aria-label="Emoji">
               {EMOJI_TISKA.map((em) => (
@@ -681,7 +787,7 @@ export function PusatPesan({
                   disabled={menyimpan}
                   onClick={() =>
                     jalankan(async () => {
-                      await kembalikanBawaan(t.kunci!);
+                      bukaHasil(await kembalikanBawaan(t.kunci!));
                       setDraf(null);
                     }, `"${t.nama}" kembali seperti bawaan.`)
                   }
@@ -771,7 +877,7 @@ export function PusatPesan({
           judul={draf.id.startsWith("b:") ? `Sembunyikan "${draf.nama}"?` : `Hapus template "${draf.nama}"?`}
           labelTombol={draf.id.startsWith("b:") ? "Sembunyikan" : "Hapus permanen"}
           onHapus={async () => {
-            await hapusTemplate(draf.id);
+            bukaHasil(await hapusTemplate(draf.id));
             setHapus(false);
             setDraf(null);
             setPilihId(template.find((x) => x.id !== draf.id)?.id ?? "");

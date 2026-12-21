@@ -510,6 +510,7 @@ model users {
   pin_hash                                                  String?                 @db.VarChar(100)
   gender                                                    String?                 @db.VarChar(1)
   notif_finance                                             Boolean                 @default(false)
+  team_contacts                                             team_contacts?
   basts                                                     basts[]
   bill_payments                                             bill_payments[]
   bills_bills_created_byTousers                             bills[]                 @relation("bills_created_byTousers")
@@ -2403,4 +2404,21 @@ model message_templates {
   updated_by   BigInt?
   created_at   DateTime @default(now()) @db.Timestamptz(6)
   updated_at   DateTime @default(now()) @db.Timestamptz(6)
+}
+
+/// Buku Orang (docs/28 M2). user_id kosong = orang tanpa akun (DW, freelance, vendor); terisi = nama panggilan staf di grup.
+/// Indeks unik lower(name) WHERE user_id IS NULL ada di DB (scripts/tambah-buku-orang.mjs).
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model team_contacts {
+  id         BigInt   @id @default(autoincrement())
+  user_id    BigInt?  @unique
+  name       String   @db.VarChar(100)
+  phone      String?  @db.VarChar(30)
+  usual_role String?  @db.VarChar(20)
+  note       String?  @db.VarChar(120)
+  active     Boolean  @default(true)
+  created_by BigInt?
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  users      users?   @relation(fields: [user_id], references: [id], onUpdate: NoAction)
 }

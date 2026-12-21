@@ -17,6 +17,8 @@ describe("pesan grup", () => {
   it("mengisi variabel, membiarkan yang tidak dikenal, dan tidak meninggalkan celah berlapis", () => {
     expect(isiTemplate("‼️ *Dadakan*\n\n{konfirmasi}\n\n\n{menu}\n{salah}", { konfirmasi: "ISI", menu: "" })).toBe("‼️ *Dadakan*\n\nISI\n\n{salah}");
     expect(isiTemplate("Halo {pemesan}", {})).toBe("Halo");
+    expect(isiTemplate("👉🏻 *PENUGASAN {kapan}*\n📆 *{tanggal}*", { kapan: "", tanggal: "Senin" })).toBe("👉🏻 *PENUGASAN*\n📆 *Senin*");
+    expect(isiTemplate("👉🏻 *PENUGASAN {kapan}*", { kapan: "BESOK" })).toBe("👉🏻 *PENUGASAN BESOK*");
   });
 
   it("bawaan ditimpa baris pengganti, disembunyikan, dan buatan sendiri di akhir", () => {

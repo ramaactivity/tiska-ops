@@ -1,7 +1,7 @@
 # 28 — Pusat Pesan Grup WA (konsep)
 
-Status: **M1 jalan** (21 Des 2026, D-268): menu **Pesan Grup** (`/pesan-grup`) + template yang bisa dibuat, disimpan,
-dan diubah (termasuk template bawaan). M2–M5 belum. Kelanjutan `docs/07`
+Status: **M1 + M2 jalan** (21 Des 2026, D-268, D-269): menu **Pesan Grup** (`/pesan-grup`) + template yang bisa dibuat,
+disimpan, dan diubah + **Buku Orang** (`/pesan-grup/orang`), panel Tim dengan cek bentrok & simpan ke event. M3–M5 belum. Kelanjutan `docs/07`
 (format brief) dan `docs/25` (pola pesan Mbak Ari).
 
 ## 1. Kenapa
@@ -246,7 +246,7 @@ menerima pesannya di grup (dan tugasnya di halaman Tim HP). Hak akses mengikuti 
 | M | Isi | Hasil yang bisa dicoba |
 |---|---|---|
 | **M1 ✅** | Menu **Pesan Grup** + template dari order (Konfirmasi + PO to Kitchen terlampir, Jadwal persiapan, Loading & service, Delivery, Update) + kerangka Penugasan, Belanja, Pengumuman/Meeting, Test Food + Pesan bebas + pratinjau WA + palet emoji + Salin / Kirim (HP & laptop) + **Template saya**: buat, simpan, ubah, sembunyikan; template bawaan juga bisa diubah dan dikembalikan | Atasan bisa mengabari order besok dari satu menu |
-| **M2** | Buku Orang + pemilih nama + cek bentrok + blok Pinjem alat & Kartu ucapan + simpan penugasan ke event | Semua pesan di screenshot bisa dibuat tanpa mengetik ulang |
+| **M2 ✅** | Buku Orang + pemilih nama + cek bentrok + potongan Pinjem alat & Kartu ucapan + simpan penugasan ke event | Semua pesan di screenshot bisa dibuat tanpa mengetik ulang |
 | **M3** | Riwayat + saran "belum dikabari" + Jadikan UPDATE + draf otomatis | Tidak ada order yang lupa dikabari |
 | **M4** | Upgrade PO to Kitchen: isi ikut pesan, gabungan per tanggal, tanda REVISI | Satu sumber untuk teks, gambar PO, dan TV dapur |
 | M5 (opsional) | Bot kirim otomatis + mention beneran | Perlu keputusan §8 |
@@ -273,3 +273,25 @@ menerima pesannya di grup (dan tugasnya di halaman Tim HP). Hak akses mengikuti 
   dengan teks terisi; gambar PO masuk papan klip, tempel (Ctrl/⌘+V) setelah pesan terkirim. Pilihan aplikasi/web
   diingat (`cara-wa`, sama dengan tombol WA lain).
 - Yang boleh pakai: sales, finance, bizdev, kepala dapur (+ admin/owner). Bisa diatur di Peran & akses.
+
+## 14. Cara kerja M2 (Buku Orang & panel Tim)
+
+- **Buku Orang** (`team_contacts`, menu Pesan Grup → tombol Buku Orang): orang tanpa akun (DW, freelance, driver luar,
+  vendor) + **nama panggilan grup** untuk staf ber-akun ("Pak Agil"). Nama panggilan dipakai di semua teks WA (brief
+  Loading & Service, Delivery, `{tim}`) dan tab Tim event. Hapus = disembunyikan (riwayat penugasan tetap); staf →
+  kembali ke nama akun.
+- **Pemilih nama**: ketik 1–2 huruf → staf + Buku Orang; nama baru langsung dipakai, toast menawarkan "Simpan ke Buku
+  Orang". Tombol **Nama** di bilah alat menyisipkan nama di posisi kursor (untuk sebut/ingatkan orang di pesan apa pun).
+- **Panel Tim** muncul di template yang memuat `{tim}` (Penugasan, Belanja, Pengumuman/meeting → peserta): orang +
+  peran (opsional) + tugas + kendaraan bila driver. Format baris sama dengan brief: `1. Pak Mul (Avanza) 👉🏻 tugas`.
+  `{tim}` tidak butuh order.
+- **Cek bentrok**: orang yang sama (akun yang sama / nama tanpa akun yang sama) sudah ada di kloter acara lain pada
+  tanggal itu → peringatan kuning (tidak memblokir).
+- **Simpan ke tim event** (bila order dipilih & peran boleh mengubah event): masuk kloter yang ada (pilih bila lebih dari
+  satu) atau kloter baru dengan jam berangkat; orang yang sudah ada tidak dobel; peran kosong = Crew; staf ber-akun
+  dapat notifikasi seperti biasa. Hasilnya langsung mengisi template Loading & Service / Delivery.
+- Tab Tim event: pemilih anggota juga menawarkan nama Buku Orang (dicatat sebagai nama DW).
+- Potongan baru: 🪺 Pinjem alat, 🏷️ Kartu ucapan. Variabel kosong ikut membuang spasi di depannya (`*PENUGASAN*`, bukan
+  `*PENUGASAN *` yang tidak tebal di WA).
+- Galat aksi Pesan Grup & Buku Orang dikembalikan sebagai nilai (`lib/aksi.ts`) karena di produksi pesan Error yang
+  dilempar server action disembunyikan ("Minified React error #441").

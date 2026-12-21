@@ -29,6 +29,7 @@ import { wajibIzin } from "@/lib/rbac";
 
 import { briefUpdate } from "@/lib/brief";
 import { briefKonfirmasiEvent, briefTimEvent } from "@/lib/brief-event";
+import { namaGrup } from "@/lib/buku-orang";
 import { drafPersiapan, Persiapan } from "@/lib/persiapan";
 import { PersiapanEvent } from "./persiapan-event";
 import { cariBentrok } from "@/lib/hitung/penugasan";
@@ -131,7 +132,7 @@ export default async function HalamanDetailEvent({ params, searchParams }: PageP
         where: { program_id: null },
         orderBy: [{ date: "asc" }, { no: "asc" }],
         include: {
-          event_assignments: { orderBy: { sort: "asc" }, include: { users: { select: { name: true } }, vehicles: { select: { name: true } } } },
+          event_assignments: { orderBy: { sort: "asc" }, include: { users: { select: { name: true, team_contacts: { select: { name: true, active: true } } } }, vehicles: { select: { name: true } } } },
           kloter_tracking: { orderBy: { at: "asc" }, include: { users: { select: { name: true } } } },
         },
       },
@@ -185,7 +186,7 @@ export default async function HalamanDetailEvent({ params, searchParams }: PageP
 
   // Penugasan (D-051): tanggal event, kloter, orang & kendaraan, bentrok.
   const tanggalEvent = [...new Set([...e.event_items.map((i) => (i.session_date ? tgl(i.session_date) : null)), e.first_date ? tgl(e.first_date) : null].filter((x): x is string => Boolean(x)))].sort();
-  const namaAnggota = (a: (typeof e.event_kloters)[number]["event_assignments"][number]) => a.users?.name ?? a.person_name ?? "?";
+  const namaAnggota = (a: (typeof e.event_kloters)[number]["event_assignments"][number]) => (a.users ? namaGrup(a.users) : (a.person_name ?? "?"));
   const kloter: KloterTampil[] = e.event_kloters.map((k) => ({
     id: k.id.toString(),
     tanggal: tgl(k.date),
@@ -195,8 +196,9 @@ export default async function HalamanDetailEvent({ params, searchParams }: PageP
     lacak: k.kloter_tracking.map((x) => ({ id: x.id.toString(), status: x.status, jam: jamWib.format(x.at), foto: Boolean(x.photo_path), oleh: x.users?.name ?? null })),
     anggota: k.event_assignments.map((a) => ({ id: a.id.toString(), nama: namaAnggota(a), peran: a.role, kendaraan: a.vehicles?.name ?? null, tugas: a.task_note, siap: Boolean(a.confirmed_at) })),
   }));
-  const [orang, kendaraan, tugasLain] = await Promise.all([
+  const [orang, bukuOrang, kendaraan, tugasLain] = await Promise.all([
     prisma.users.findMany({ where: { is_active: true, role: { in: ["captain", "driver", "field", "dapur", "kepala_dapur", "gudang"] } }, orderBy: { name: "asc" }, select: { id: true, name: true, role: true } }),
+    prisma.team_contacts.findMany({ where: { user_id: null, active: true }, orderBy: { name: "asc" }, select: { id: true, name: true, note: true } }),
     prisma.vehicles.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     tanggalEvent.length
       ? prisma.event_kloters.findMany({
@@ -556,7 +558,10 @@ export default async function HalamanDetailEvent({ params, searchParams }: PageP
               tanggal={tanggalEvent}
               tanggalSetup={tanggalSetup}
               kloter={kloter}
-              orang={orang.map((o) => ({ id: o.id.toString(), label: `${o.name} · ${o.role}` }))}
+              orang={[
+                ...orang.map((o) => ({ id: o.id.toString(), label: `${o.name} · ${o.role}` })),
+                ...bukuOrang.map((c) => ({ id: `c:${c.id}`, label: c.name, sub: c.note ?? "Buku Orang" })),
+              ]}
               kendaraan={kendaraan.map((k) => ({ nilai: k.id.toString(), label: k.name }))}
               ubah={ubah}
             />

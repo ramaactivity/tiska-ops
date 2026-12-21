@@ -26,7 +26,7 @@ export const VARIABEL: readonly Variabel[] = [
   { kunci: "alamat", label: "Alamat", order: true },
   { kunci: "jumlah", label: "Jumlah tamu", order: true },
   { kunci: "menu", label: "Menu", order: true },
-  { kunci: "tim", label: "Tim", order: true },
+  { kunci: "tim", label: "Tim / orang", order: false },
   { kunci: "konfirmasi", label: "Blok Konfirmasi Order", order: true },
   { kunci: "jadwal_tim", label: "Blok Loading & Service", order: true },
   { kunci: "delivery", label: "Blok Delivery", order: true },
@@ -66,14 +66,14 @@ export const TEMPLATE_BAWAAN: readonly Bawaan[] = [
     nama: "Penugasan",
     emoji: "👉🏻",
     grup: GRUP_CAPTAIN,
-    isi: ["👉🏻 *PENUGASAN {kapan}*", "📆 *{tanggal}*", "", "1. *Nama:* tugas 👉🏻 jam", "2. *Nama:* tugas 👉🏻 jam"].join("\n"),
+    isi: ["👉🏻 *PENUGASAN {kapan}*", "📆 *{tanggal}*", "", "{tim}"].join("\n"),
   },
   {
     kunci: "belanja",
     nama: "Belanja",
     emoji: "🛒",
     grup: GRUP_KITCHEN,
-    isi: ["🛒 *TUGAS BELANJA {kapan}*", "📆 *{tanggal}*", "", "1. *Nama:* beli … di … 👉🏻 sebelum … WIB", "2. *Nama:* beli … di …"].join("\n"),
+    isi: ["🛒 *TUGAS BELANJA {kapan}*", "📆 *{tanggal}*", "", "{tim}"].join("\n"),
   },
   {
     kunci: "meeting",
@@ -87,8 +87,7 @@ export const TEMPLATE_BAWAAN: readonly Bawaan[] = [
       "⏰ *10.00 WIB-selesai*",
       "🛖 *Dapur TC*",
       "💁🏻‍♂️💁🏻‍♀️ *Peserta:*",
-      "1. ",
-      "2. ",
+      "{tim}",
       "",
       "📝 *Agenda:*",
       "1. ",
@@ -156,7 +155,11 @@ export const perluOrder = (isi: string) => variabelDipakai(isi).some((k) => KUNC
 export function isiTemplate(isi: string, data: Record<string, string>): string {
   const dikenal = new Set(VARIABEL.map((v) => v.kunci));
   return isi
-    .replace(/\{([a-z_]+)\}/g, (asli, k: string) => (k in data ? data[k] : dikenal.has(k) ? "" : asli))
+    // Variabel kosong ikut membuang spasi di depannya: "*PENUGASAN {kapan}*" → "*PENUGASAN*" (WA tidak menebalkan "*… *").
+    .replace(/([ \t]*)\{([a-z_]+)\}/g, (asli, spasi: string, k: string) => {
+      const nilai = k in data ? data[k] : dikenal.has(k) ? "" : null;
+      return nilai === null ? asli : nilai ? spasi + nilai : "";
+    })
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
@@ -186,4 +189,6 @@ export const POTONGAN = [
   { label: "‼️ Dadakan", teks: "‼️ *Dadakan sore ini*\n\n" },
   { label: "Garis", teks: "———————————————\n" },
   { label: "👉🏻 Catatan", teks: "👉🏻 _catatan_" },
+  { label: "🪺 Pinjem alat", teks: "🪺 *Pinjem Alat:* … = … set\n" },
+  { label: "🏷️ Kartu ucapan", teks: "🏷️ *Isi Kartu Ucapan:*\n" },
 ] as const;

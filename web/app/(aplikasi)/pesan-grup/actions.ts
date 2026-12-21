@@ -3,16 +3,20 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { PILIH_BRIEF, variabelEvent } from "@/lib/brief-event";
+import { type HasilAksi, jagaAksi } from "@/lib/aksi";
+import { PILIH_BRIEF, timEvent, variabelEvent } from "@/lib/brief-event";
+import type { AnggotaTim } from "@/lib/buku-orang";
 import { eventMiliknya } from "@/lib/event-akses";
 import { jadwalTanggal } from "@/lib/jadwal-masak";
+import { PERAN_TUGAS } from "@/lib/hitung/penugasan";
 import { hariIniWib } from "@/lib/kalender";
 import { TEMPLATE_BAWAAN } from "@/lib/pesan-grup";
 import { prisma } from "@/lib/prisma";
 import { pastikanIzin } from "@/lib/rbac";
 import { teksWa } from "@/lib/rencana-masak";
 
-/* Pusat Pesan Grup WA (docs/28 M1). Izin "pesan-grup". Tidak ada angka uang yang keluar dari sini. */
+/* Pusat Pesan Grup WA (docs/28 M1–M2). Izin "pesan-grup". Tidak ada angka uang yang keluar dari sini.
+   Galat untuk pengguna dikembalikan lewat jagaAksi (lib/aksi): pesan Error yang dilempar disembunyikan di produksi. */
 
 const Tanggal = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const IdEvent = z.string().regex(/^\d{1,18}$/);
@@ -21,32 +25,38 @@ export type DataPesan = {
   data: Record<string, string>;
   /** Lembar PO to Kitchen (tanpa harga) untuk dilampirkan; null bila order belum punya quotation/invoice. */
   po: string | null;
+  /** Kloter & tim order ini pada tanggal itu (panel Tim); null tanpa order. */
+  tim: { kloter: { id: string; no: number; jam: string }[]; anggota: AnggotaTim[] } | null;
 };
 
 /** Variabel template untuk satu order (boleh tanpa order) pada satu tanggal. */
-export async function dataPesan(idEvent: string | null, tanggal: string, jadwalMasak: boolean): Promise<DataPesan> {
-  const sesi = await pastikanIzin("pesan-grup");
-  const t = Tanggal.parse(tanggal);
-  const data: Record<string, string> = {};
-  let po: string | null = null;
+export async function dataPesan(idEvent: string | null, tanggal: string, jadwalMasak: boolean): Promise<HasilAksi<DataPesan>> {
+  return jagaAksi(async () => {
+    const sesi = await pastikanIzin("pesan-grup");
+    const t = Tanggal.parse(tanggal);
+    const data: Record<string, string> = {};
+    let po: string | null = null;
+    let tim: DataPesan["tim"] = null;
 
-  if (idEvent) {
-    const e = await prisma.events.findFirst({ where: { id: BigInt(IdEvent.parse(idEvent)), ...eventMiliknya(sesi) }, include: PILIH_BRIEF });
-    if (!e) throw new Error("Order tidak ditemukan atau bukan milik Anda.");
-    Object.assign(data, variabelEvent(e, t));
-    po = e.invoice_id ? `/tagihan/${e.invoice_id}/dapur` : e.quotation_id ? `/penawaran/${e.quotation_id}/dapur` : null;
-  }
+    if (idEvent) {
+      const e = await prisma.events.findFirst({ where: { id: BigInt(IdEvent.parse(idEvent)), ...eventMiliknya(sesi) }, include: PILIH_BRIEF });
+      if (!e) throw new Error("Order tidak ditemukan atau bukan milik Anda.");
+      Object.assign(data, variabelEvent(e, t));
+      tim = timEvent(e, t);
+      po = e.invoice_id ? `/tagihan/${e.invoice_id}/dapur` : e.quotation_id ? `/penawaran/${e.quotation_id}/dapur` : null;
+    }
 
-  if (jadwalMasak) {
-    // Jadwal yang tersimpan di Jadwal Masak (docs/24): gabungan dulu, lalu jadwal per pesanan besar.
-    const { pesanan, gabungan } = await jadwalTanggal(t);
-    const hariIni = hariIniWib();
-    data.jadwal_masak = [gabungan.rencana, ...pesanan.map((p) => p.rencana)]
-      .filter((r): r is NonNullable<typeof r> => Boolean(r))
-      .map((r) => teksWa(r, hariIni))
-      .join("\n\n");
-  }
-  return { data, po };
+    if (jadwalMasak) {
+      // Jadwal yang tersimpan di Jadwal Masak (docs/24): gabungan dulu, lalu jadwal per pesanan besar.
+      const { pesanan, gabungan } = await jadwalTanggal(t);
+      const hariIni = hariIniWib();
+      data.jadwal_masak = [gabungan.rencana, ...pesanan.map((p) => p.rencana)]
+        .filter((r): r is NonNullable<typeof r> => Boolean(r))
+        .map((r) => teksWa(r, hariIni))
+        .join("\n\n");
+    }
+    return { data, po, tim };
+  });
 }
 
 const IsiTemplate = z.object({
@@ -65,51 +75,112 @@ const bawaan = (kunci: string) => {
 };
 
 /** Simpan template; mengembalikan id template yang tersimpan. Bawaan yang diubah disimpan sebagai baris pengganti. */
-export async function simpanTemplate(masuk: z.input<typeof IsiTemplate>): Promise<string> {
-  const oleh = BigInt((await pastikanIzin("pesan-grup")).id);
-  const r = IsiTemplate.safeParse(masuk);
-  if (!r.success) throw new Error(r.error.issues[0]?.message ?? "Isi template tidak sah.");
-  const { id, nama, emoji, grup, isi } = r.data;
-  const kolom = { name: nama, emoji, target_group: grup || null, body: isi, updated_by: oleh, updated_at: new Date() };
-  let hasil = id;
-  if (id.startsWith("b:")) {
-    const kunci = bawaan(id.slice(2)).kunci;
-    await prisma.message_templates.upsert({ where: { template_key: kunci }, create: { ...kolom, template_key: kunci }, update: { ...kolom, hidden: false } });
-  } else if (id.startsWith("t:")) {
-    await prisma.message_templates.update({ where: { id: BigInt(id.slice(2)) }, data: kolom });
-  } else {
-    hasil = `t:${(await prisma.message_templates.create({ data: kolom, select: { id: true } })).id}`;
-  }
-  revalidatePath("/pesan-grup");
-  return hasil;
+export async function simpanTemplate(masuk: z.input<typeof IsiTemplate>): Promise<HasilAksi<string>> {
+  return jagaAksi(async () => {
+    const oleh = BigInt((await pastikanIzin("pesan-grup")).id);
+    const r = IsiTemplate.safeParse(masuk);
+    if (!r.success) throw new Error(r.error.issues[0]?.message ?? "Isi template tidak sah.");
+    const { id, nama, emoji, grup, isi } = r.data;
+    const kolom = { name: nama, emoji, target_group: grup || null, body: isi, updated_by: oleh, updated_at: new Date() };
+    let hasil = id;
+    if (id.startsWith("b:")) {
+      const kunci = bawaan(id.slice(2)).kunci;
+      await prisma.message_templates.upsert({ where: { template_key: kunci }, create: { ...kolom, template_key: kunci }, update: { ...kolom, hidden: false } });
+    } else if (id.startsWith("t:")) {
+      await prisma.message_templates.update({ where: { id: BigInt(id.slice(2)) }, data: kolom });
+    } else {
+      hasil = `t:${(await prisma.message_templates.create({ data: kolom, select: { id: true } })).id}`;
+    }
+    revalidatePath("/pesan-grup");
+    return hasil;
+  });
 }
 
 /** Buatan sendiri dihapus; bawaan disembunyikan (bisa ditampilkan lagi). */
-export async function hapusTemplate(id: string) {
-  await pastikanIzin("pesan-grup");
-  if (id.startsWith("b:")) {
-    const b = bawaan(id.slice(2));
-    await prisma.message_templates.upsert({
-      where: { template_key: b.kunci },
-      create: { template_key: b.kunci, name: b.nama, emoji: b.emoji, target_group: b.grup || null, body: b.isi, hidden: true },
-      update: { hidden: true },
-    });
-  } else if (/^t:\d{1,18}$/.test(id)) {
-    await prisma.message_templates.deleteMany({ where: { id: BigInt(id.slice(2)), template_key: null } });
-  } else throw new Error("Template tidak dikenal.");
-  revalidatePath("/pesan-grup");
+export async function hapusTemplate(id: string): Promise<HasilAksi<void>> {
+  return jagaAksi(async () => {
+    await pastikanIzin("pesan-grup");
+    if (id.startsWith("b:")) {
+      const b = bawaan(id.slice(2));
+      await prisma.message_templates.upsert({
+        where: { template_key: b.kunci },
+        create: { template_key: b.kunci, name: b.nama, emoji: b.emoji, target_group: b.grup || null, body: b.isi, hidden: true },
+        update: { hidden: true },
+      });
+    } else if (/^t:\d{1,18}$/.test(id)) {
+      await prisma.message_templates.deleteMany({ where: { id: BigInt(id.slice(2)), template_key: null } });
+    } else throw new Error("Template tidak dikenal.");
+    revalidatePath("/pesan-grup");
+  });
 }
 
 /** Bawaan kembali seperti semula (perubahan & status sembunyi dibuang). */
-export async function kembalikanBawaan(kunci: string) {
-  await pastikanIzin("pesan-grup");
-  await prisma.message_templates.deleteMany({ where: { template_key: bawaan(kunci).kunci } });
-  revalidatePath("/pesan-grup");
+export async function kembalikanBawaan(kunci: string): Promise<HasilAksi<void>> {
+  return jagaAksi(async () => {
+    await pastikanIzin("pesan-grup");
+    await prisma.message_templates.deleteMany({ where: { template_key: bawaan(kunci).kunci } });
+    revalidatePath("/pesan-grup");
+  });
 }
 
 /** Bawaan yang disembunyikan ditampilkan lagi (perubahannya tetap). */
-export async function tampilkanLagi(kunci: string) {
-  await pastikanIzin("pesan-grup");
-  await prisma.message_templates.updateMany({ where: { template_key: bawaan(kunci).kunci }, data: { hidden: false } });
-  revalidatePath("/pesan-grup");
+export async function tampilkanLagi(kunci: string): Promise<HasilAksi<void>> {
+  return jagaAksi(async () => {
+    await pastikanIzin("pesan-grup");
+    await prisma.message_templates.updateMany({ where: { template_key: bawaan(kunci).kunci }, data: { hidden: false } });
+    revalidatePath("/pesan-grup");
+  });
+}
+
+/* ---------- Buku Orang (docs/28 M2) ---------- */
+
+const IsiOrang = z.object({
+  /** "" = orang baru tanpa akun, "c:<id>" = orang tanpa akun, "u:<id>" = nama panggilan staf ber-akun. */
+  id: z.string().regex(/^(c:\d{1,18}|u:\d{1,18}|)$/),
+  nama: z.string().trim().min(2, "Tulis namanya (minimal 2 huruf).").max(100),
+  hp: z
+    .string()
+    .trim()
+    .max(30)
+    .regex(/^[\d+\s-]*$/, "Nomor HP hanya angka."),
+  peran: z.string().refine((p) => p === "" || Object.hasOwn(PERAN_TUGAS, p), "Peran tidak dikenal."),
+  catatan: z.string().trim().max(120),
+});
+
+/** Simpan satu nama ke Buku Orang; mengembalikan kuncinya ("c:<id>" / "u:<id>"). */
+export async function simpanOrang(masuk: z.input<typeof IsiOrang>): Promise<HasilAksi<string>> {
+  return jagaAksi(async () => {
+    const oleh = BigInt((await pastikanIzin("pesan-grup")).id);
+    const r = IsiOrang.safeParse(masuk);
+    if (!r.success) throw new Error(r.error.issues[0]?.message ?? "Isian tidak sah.");
+    const { id, nama, hp, peran, catatan } = r.data;
+    const kolom = { name: nama.replace(/\s+/g, " "), phone: hp || null, usual_role: peran || null, note: catatan || null, active: true, updated_at: new Date() };
+    let kunci = id;
+    if (id.startsWith("u:")) {
+      const userId = BigInt(id.slice(2));
+      if (!(await prisma.users.findUnique({ where: { id: userId }, select: { id: true } }))) throw new Error("Akun tidak ditemukan.");
+      await prisma.team_contacts.upsert({ where: { user_id: userId }, create: { ...kolom, user_id: userId, created_by: oleh }, update: kolom });
+    } else {
+      const kembar = await prisma.team_contacts.findFirst({ where: { user_id: null, name: { equals: kolom.name, mode: "insensitive" } }, select: { id: true, active: true } });
+      if (kembar && kembar.active && `c:${kembar.id}` !== id) throw new Error(`"${kolom.name}" sudah ada di Buku Orang.`);
+      if (kembar && id && `c:${kembar.id}` !== id) throw new Error(`"${kolom.name}" pernah dihapus — tambahkan sebagai orang baru untuk memakainya lagi.`);
+      if (id.startsWith("c:")) {
+        if (!(await prisma.team_contacts.updateMany({ where: { id: BigInt(id.slice(2)), user_id: null }, data: kolom })).count) throw new Error("Orang tidak ditemukan.");
+      } else if (kembar) await prisma.team_contacts.update({ where: { id: kembar.id }, data: kolom }); // pernah dihapus → aktif lagi
+      kunci = id || `c:${kembar?.id ?? (await prisma.team_contacts.create({ data: { ...kolom, created_by: oleh }, select: { id: true } })).id}`;
+    }
+    revalidatePath("/pesan-grup", "layout");
+    return kunci;
+  });
+}
+
+/** Orang tanpa akun disembunyikan (riwayat penugasan tetap); staf kembali memakai nama akunnya. */
+export async function hapusOrang(id: string): Promise<HasilAksi<void>> {
+  return jagaAksi(async () => {
+    await pastikanIzin("pesan-grup");
+    if (/^c:\d{1,18}$/.test(id)) await prisma.team_contacts.updateMany({ where: { id: BigInt(id.slice(2)), user_id: null }, data: { active: false, updated_at: new Date() } });
+    else if (/^u:\d{1,18}$/.test(id)) await prisma.team_contacts.deleteMany({ where: { user_id: BigInt(id.slice(2)) } });
+    else throw new Error("Orang tidak dikenal.");
+    revalidatePath("/pesan-grup", "layout");
+  });
 }

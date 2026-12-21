@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
+import { type HasilAksi, jagaAksi } from "@/lib/aksi";
 import { eventMiliknya } from "@/lib/event-akses";
 import { perbaruiIsiEvent, simpanEventBaru } from "@/lib/event";
 import { CARA_LAYANAN, STATUS_EVENT } from "@/lib/hitung/event";
@@ -240,6 +241,75 @@ export async function salinTim(idKloter: string, dariKloter: string): Promise<nu
   });
   revalidatePath(`/event/${k.event_id}`);
   return baru.length;
+}
+
+/**
+ * Simpan tim dari Pesan Grup ke event (docs/28 M2): kloter yang dipilih, atau kloter baru di tanggal itu bila belum ada.
+ * Orang yang sudah ada di kloter itu tidak diduplikasi; peran kosong dicatat sebagai Crew. Mengembalikan jumlah yang ditambah.
+ */
+export async function simpanTimTanggal(
+  idEvent: string,
+  isian: {
+    tanggal: string;
+    idKloter: string | null;
+    jam: string;
+    anggota: { userId: string | null; nama: string; peran: string | null; kendaraanId: string | null; tugas: string }[];
+  },
+): Promise<HasilAksi<number>> {
+  return jagaAksi(async () => {
+    const { e } = await eventSaya(idEvent);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(isian.tanggal)) throw new Error("Tanggal tidak dikenal.");
+    const tanggal = new Date(`${isian.tanggal}T00:00:00Z`);
+    const anggota = isian.anggota.map((a) => {
+      const peran = a.peran || "crew";
+      const nama = a.nama.trim().slice(0, 100);
+      if (!Object.hasOwn(PERAN_TUGAS, peran)) throw new Error("Peran tidak dikenal.");
+      if (a.userId && !/^\d+$/.test(a.userId)) throw new Error("Orang tidak dikenal.");
+      if (!a.userId && !nama) throw new Error("Ada baris tim tanpa nama.");
+      if (a.kendaraanId && !/^\d+$/.test(a.kendaraanId)) throw new Error("Kendaraan tidak dikenal.");
+      return { ...a, peran, nama };
+    });
+    if (!anggota.length) return 0;
+
+    let kloter: { id: bigint; depart_time: string };
+    if (isian.idKloter) {
+      if (!/^\d+$/.test(isian.idKloter)) throw new Error("Kloter tidak dikenal.");
+      const k = await prisma.event_kloters.findFirst({ where: { id: BigInt(isian.idKloter), event_id: e.id, date: tanggal, program_id: null }, select: { id: true, depart_time: true } });
+      if (!k) throw new Error("Kloter tidak ditemukan di tanggal ini.");
+      kloter = k;
+    } else {
+      const jam = isian.jam.trim().replace(":", ".");
+      if (!/^\d{1,2}\.\d{2}$/.test(jam)) throw new Error("Isi jam berangkat dulu, mis. 05.00.");
+      const terakhir = await prisma.event_kloters.aggregate({ where: { event_id: e.id, date: tanggal }, _max: { no: true } });
+      kloter = await prisma.event_kloters.create({
+        data: { event_id: e.id, date: tanggal, no: (terakhir._max.no ?? 0) + 1, depart_time: jam.padStart(5, "0") },
+        select: { id: true, depart_time: true },
+      });
+    }
+
+    const ada = await prisma.event_assignments.findMany({ where: { kloter_id: kloter.id }, select: { user_id: true, person_name: true } });
+    const kunci = (a: { userId: string | null; nama: string }) => (a.userId ? `u${a.userId}` : `n${a.nama.trim().toLowerCase()}`);
+    const sudah = new Set(ada.map((a) => kunci({ userId: a.user_id?.toString() ?? null, nama: a.person_name ?? "" })));
+    const baru = anggota.filter((a) => !sudah.has(kunci(a)) && sudah.add(kunci(a)));
+    await prisma.event_assignments.createMany({
+      data: baru.map((a, n) => ({
+        kloter_id: kloter.id,
+        user_id: a.userId ? BigInt(a.userId) : null,
+        person_name: a.userId ? null : a.nama,
+        role: a.peran,
+        vehicle_id: a.kendaraanId ? BigInt(a.kendaraanId) : null,
+        task_note: a.tugas.trim().slice(0, 255) || null,
+        sort: ada.length + n,
+      })),
+    });
+    // Push ke orangnya (D-096) — hanya akun.
+    for (const a of baru)
+      if (a.userId)
+        kirimNanti([BigInt(a.userId)], pesanDitugaskan({ event: e.name, tanggal: isian.tanggal, jam: kloter.depart_time, peran: PERAN_TUGAS[a.peran as keyof typeof PERAN_TUGAS] }));
+    revalidatePath(`/event/${e.id}`);
+    revalidatePath("/pesan-grup");
+    return baru.length;
+  });
 }
 
 export async function hapusAnggota(idAnggota: string): Promise<void> {
