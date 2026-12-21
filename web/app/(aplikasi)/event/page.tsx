@@ -1,4 +1,4 @@
-import { CalendarCheck, CalendarPlus, ChevronDown, ChevronRight } from "lucide-react";
+import { CalendarCheck, CalendarDays, CalendarPlus, ChevronDown, ChevronRight, List } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "@/components/ui/intent-link";
 
@@ -19,6 +19,7 @@ import { wajibIzin } from "@/lib/rbac";
 
 import { TombolBuatEvent } from "../penawaran/[id]/aksi-status";
 import { JUDUL, KARTU } from "./[id]/gaya";
+import { KalenderPesanan } from "./kalender-pesanan";
 
 export const metadata: Metadata = { title: "Pesanan & Event" };
 export const dynamic = "force-dynamic";
@@ -28,18 +29,21 @@ const tanggal = new Intl.DateTimeFormat("id-ID", { weekday: "short", day: "numer
 /* Pesanan & Event (D-049, D-171): pusat operasional — bawaan mendatang, terdekat dulu, dengan progres tiap pesanan. */
 export default async function HalamanEvent({ searchParams }: PageProps<"/event">) {
   const sesi = await wajibIzin("event");
-  const { lihat, siapa } = await searchParams;
+  const { lihat, siapa, tampilan, bulan, hari } = await searchParams;
+  // Tampilan kalender (D-275): sebulan penuh + mobil terpakai per hari.
+  const kalender = tampilan === "kalender";
   // "Pesanan saya" (D-175): yang penanggung jawabnya akun ini.
   const saya = siapa === "saya";
   const mode = lihat === "lalu" || lihat === "semua" ? lihat : "mendatang";
   const tglHariIni = hariIniWib();
   const hariIni = new Date(`${tglHariIni}T00:00:00Z`);
-  const uang = bolehBuka(sesi.peran, "tagihan", await bacaIzin());
+  const izin = await bacaIzin();
+  const uang = bolehBuka(sesi.peran, "tagihan", izin);
 
   // Quotation disetujui yang acaranya belum lewat tapi event-nya belum dibuat:
   // pesanan jadi yang belum masuk pusat operasional (pola Kebutuhan Bahan).
   const belumEvent =
-    mode === "lalu"
+    mode === "lalu" || kalender
       ? []
       : await prisma.quotations.findMany({
           where: {
@@ -52,7 +56,9 @@ export default async function HalamanEvent({ searchParams }: PageProps<"/event">
           select: { id: true, quotation_number: true, order_type: true, event_date: true, customers: { select: { name: true } } },
         });
 
-  const daftar = await prisma.events.findMany({
+  const daftar = kalender
+    ? []
+    : await prisma.events.findMany({
     where: {
       ...eventMiliknya(sesi),
       ...(saya ? { pic_user_id: BigInt(sesi.id) } : {}),
@@ -118,13 +124,22 @@ export default async function HalamanEvent({ searchParams }: PageProps<"/event">
       ) : null}
       <div className="flex flex-wrap items-center gap-3 pb-6">
         <SaringStatus
-          parameter="lihat"
+          parameter="tampilan"
           pilihan={[
-            { nilai: "", label: "Mendatang" },
-            { nilai: "lalu", label: "Sudah lewat" },
-            { nilai: "semua", label: "Semua" },
+            { nilai: "", label: "Daftar", ikon: <List className="size-4" aria-hidden="true" /> },
+            { nilai: "kalender", label: "Kalender", ikon: <CalendarDays className="size-4" aria-hidden="true" /> },
           ]}
         />
+        {kalender ? null : (
+          <SaringStatus
+            parameter="lihat"
+            pilihan={[
+              { nilai: "", label: "Mendatang" },
+              { nilai: "lalu", label: "Sudah lewat" },
+              { nilai: "semua", label: "Semua" },
+            ]}
+          />
+        )}
         <SaringStatus
           parameter="siapa"
           pilihan={[
@@ -133,7 +148,17 @@ export default async function HalamanEvent({ searchParams }: PageProps<"/event">
           ]}
         />
       </div>
-      {daftar.length === 0 ? (
+      {kalender ? (
+        <KalenderPesanan
+          sesi={sesi}
+          saya={saya}
+          uang={uang}
+          lihatProgram={bolehBuka(sesi.peran, "ikut-menu-pesta", izin)}
+          bulan={typeof bulan === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(bulan) ? bulan : tglHariIni.slice(0, 7)}
+          hari={typeof hari === "string" && /^\d{4}-\d{2}-\d{2}$/.test(hari) ? hari : null}
+          hariIni={tglHariIni}
+        />
+      ) : daftar.length === 0 ? (
         <div className={KARTU}>
           <KeadaanKosong
             judul={saya ? "Belum ada pesanan yang dipegang akun ini." : mode === "lalu" ? "Belum ada pesanan yang sudah lewat." : "Belum ada pesanan mendatang."}
