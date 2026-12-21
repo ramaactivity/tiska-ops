@@ -1097,6 +1097,7 @@ model events {
   /// Dekor & perlengkapan per area + denah (D-276).
   event_decor                            event_decor[]
   event_floorplans                       event_floorplans[]
+  event_setup_photos                     event_setup_photos[]
   /// Tema/warna dekor ("Putih-Hijau-Kuning", "BEBAS") + kapan bunga diambil dari florist — judul PO vendor (D-276).
   decor_theme                            String?              @db.VarChar(120)
   decor_pickup_date                      DateTime?            @db.Date
@@ -2518,6 +2519,21 @@ model event_decor {
 
   @@index([event_id, sort], map: "event_decor_event_idx")
   @@index([equipment_id], map: "event_decor_alat_idx")
+}
+
+/// Foto hasil setup dekor per area (docs/29 M4, D-281): dari HP kapten lewat link checklist (uploaded_name) atau tab Dekor (uploaded_by).
+model event_setup_photos {
+  id            BigInt   @id @default(autoincrement())
+  event_id      BigInt
+  area          String   @default("") @db.VarChar(80)
+  file_key      String   @unique @db.VarChar(200)
+  size_bytes    Int
+  uploaded_name String?  @db.VarChar(100)
+  uploaded_by   BigInt?
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+  events        events   @relation(fields: [event_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([event_id], map: "event_setup_photos_event_idx")
 }
 
 /// Denah / floor plan event (D-276): gambar atau PDF di R2 (kunci acak).

@@ -103,8 +103,21 @@ Risiko yang diterima: siapa pun yang memegang link bisa mengisi atas nama orang 
 hanya mengubah isian checklist event itu, tanpa harga). Kalau kloter & PIN sudah dipakai, checklist bisa pindah ke
 beranda kapten.
 
+## M4 — foto hasil setup & pakai dekor event lain (D-281)
+
+1. **Foto hasil setup per area**: link checklist kapten kini tiga langkah **Muat → Setup → Pulang**. Di Setup ada satu
+   kotak **Foto** per area dekor (Area VIP, Area Reg. Buffet, Stall, …); tiap foto dikecilkan di HP (1600 px) lalu langsung
+   tersimpan ke R2 `setup/<event>/` (tanpa tombol Simpan). Nama pengisi wajib dipilih dulu. Halaman terbuka di Setup bila
+   barang sudah dimuat tapi belum ada foto.
+2. Tab Dekor punya kartu **Foto hasil setup** (per area, berdampingan di laptop): kantor bisa menambah foto (mis. kiriman
+   WA kapten) dan menghapus. Tabel `event_setup_photos` (`scripts/tambah-foto-setup.mjs`), maks 60 foto per event.
+3. **Pakai dekor event lain** (tombol di Dekor & perlengkapan, juga saat dekor masih kosong): daftar 60 event terakhir yang
+   punya dekor, dengan 3 foto setup, tanggal, tema, dan jumlah barang per area; bisa dicari (klien, acara, tema, barang).
+   Dipilih → daftar barang, jumlah, sumber, vendor, alat milik, catatan, dan tema disalin ke form **belum tersimpan**
+   (ganti isi yang ada). Harga vendor memakai daftar harga terbaru vendor bila ada; harga hanya terkirim ke peran biaya.
+   Isian checklist & foto tidak ikut disalin.
+
 ## Berikutnya
 
-- **M4**: foto hasil setup per event → "Pakai dekor event lain".
 - Tenda, panggung, pager: tinggal tambah vendornya di Vendor & Supplier (kategori sewa alat) — daftar harganya terisi
   sendiri saat harga diketik di tab Dekor.

@@ -17,9 +17,10 @@ import { SalinTeks } from "@/components/salin-teks";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { bukaHasil } from "@/lib/aksi";
-import { AREA_DEKOR, type BarisDekor, cekStokAlat, perArea, SUMBER_DEKOR, type SaranDekor, type SumberDekor } from "@/lib/dekor";
+import { AREA_DEKOR, type BarisDekor, cekStokAlat, type DekorLain, perArea, SUMBER_DEKOR, type SaranDekor, type SumberDekor } from "@/lib/dekor";
 
 import { simpanDekor } from "./aksi-dekor";
+import { DekorLainDialog } from "./dekor-lain";
 import { JUDUL, KARTU } from "./gaya";
 
 /** idAlat = alat di halaman Peralatan (baris Milik Tiska) → stoknya dicek; "" = tidak tertaut. */
@@ -66,6 +67,7 @@ export function FormDekor({
   const [ambilJam, setAmbilJam] = useState(awal.ambilJam);
   const [baris, setBaris] = useState<Baris[]>(() => awal.baris.map((b) => ({ ...b, kunci: kunciBaru() })));
   const [menyimpan, mulai] = useTransition();
+  const [bukaLain, setBukaLain] = useState(false);
 
   const diubah =
     tema !== awal.tema || ambilTanggal !== awal.ambilTanggal || ambilJam !== awal.ambilJam || JSON.stringify(bersih(baris)) !== JSON.stringify(awal.baris);
@@ -128,6 +130,22 @@ export function FormDekor({
     if (!ambilJam) setAmbilJam(bawaanAmbil.jam);
   }
 
+  /** Dekor event lain disalin ke form (belum tersimpan). Harga vendor memakai daftar harga terbaru bila ada. */
+  function pakaiDekor(d: DekorLain) {
+    const aktif = new Set(vendor.map((v) => v.id));
+    setBaris(
+      d.baris.map((b) => {
+        const idVendor = b.sumber === "vendor" ? (aktif.has(b.idVendor) ? b.idVendor : vendorBawaan) : "";
+        const k = idVendor ? katalog.find((c) => c.idVendor === idVendor && c.nama.toLowerCase() === b.nama.toLowerCase()) : undefined;
+        return barisBaru(b.area, { nama: b.nama, qty: b.qty, satuan: b.satuan, sumber: b.sumber, idVendor, biaya: k?.biaya ?? b.biaya, catatan: b.catatan, idAlat: b.idAlat });
+      }),
+    );
+    if (d.tema) setTema(d.tema);
+    if (!ambilTanggal && bawaanAmbil.tanggal) setAmbilTanggal(bawaanAmbil.tanggal);
+    if (!ambilJam) setAmbilJam(bawaanAmbil.jam);
+    toast.success(`Dekor ${d.pemesan} disalin. Cek jumlahnya, lalu Simpan dekor.`);
+  }
+
   function tambahArea() {
     const pakai = new Set(baris.map((b) => b.area));
     setBaris((x) => [...x, barisBaru(AREA_DEKOR.find((a) => !pakai.has(a)) ?? "")]);
@@ -173,10 +191,15 @@ export function FormDekor({
             <h2 className={JUDUL}>Dekor &amp; perlengkapan</h2>
             <p className="pt-1 text-sm text-muted-foreground">Bunga, taplak, kursi, meja, dan perlengkapan lain per area. Barang milik Tiska dicek stoknya di tanggal acara. Ikut di pesan Loading untuk tim, tanpa harga.</p>
           </div>
-          {bolehUbah && saran.length && baris.length ? (
-            <Button variant="outline" size="sm" className="rounded-full pointer-coarse:h-11" onClick={isiStandar}>
-              <Sparkles className="size-4" /> Tambah dekor standar
-            </Button>
+          {bolehUbah && baris.length ? (
+            <div className="flex flex-wrap gap-2">
+              <DekorLainDialog idEvent={idEvent} buka={bukaLain} onBuka={setBukaLain} adaIsi kecil onPakai={pakaiDekor} />
+              {saran.length ? (
+                <Button variant="outline" size="sm" className="rounded-full pointer-coarse:h-11" onClick={isiStandar}>
+                  <Sparkles className="size-4" /> Tambah dekor standar
+                </Button>
+              ) : null}
+            </div>
           ) : null}
         </div>
 
@@ -208,6 +231,7 @@ export function FormDekor({
                     <Button className="rounded-full pointer-coarse:h-11" onClick={isiStandar}>
                       <Sparkles className="size-4" /> Isi dekor standar
                     </Button>
+                    <DekorLainDialog idEvent={idEvent} buka={bukaLain} onBuka={setBukaLain} adaIsi={false} onPakai={pakaiDekor} />
                     <Button variant="outline" className="rounded-full pointer-coarse:h-11" onClick={tambahArea}>
                       <Plus className="size-4" /> Isi sendiri
                     </Button>
@@ -218,9 +242,12 @@ export function FormDekor({
               <>
                 <p className="text-sm text-muted-foreground">Belum ada dekor untuk event ini.</p>
                 {bolehUbah ? (
-                  <Button variant="outline" className="rounded-full pointer-coarse:h-11" onClick={tambahArea}>
-                    <Plus className="size-4" /> Tambah area dekor
-                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    <DekorLainDialog idEvent={idEvent} buka={bukaLain} onBuka={setBukaLain} adaIsi={false} onPakai={pakaiDekor} />
+                    <Button variant="outline" className="rounded-full pointer-coarse:h-11" onClick={tambahArea}>
+                      <Plus className="size-4" /> Tambah area dekor
+                    </Button>
+                  </div>
                 ) : null}
               </>
             )}

@@ -9,6 +9,7 @@ import { type HasilAksi, jagaAksi } from "@/lib/aksi";
 import { checklistBerlaku, cekPulang, namaAcaraDekor } from "@/lib/dekor";
 import { hariIniWib } from "@/lib/kalender";
 import { prisma } from "@/lib/prisma";
+import { buangFotoSetup, catatFotoSetup, tautanFotoSetup } from "@/lib/foto-setup";
 import { kirimNanti } from "@/lib/push";
 import { hapusBerkas, tautanUnggah, ukuranBerkas } from "@/lib/r2";
 
@@ -126,6 +127,29 @@ export async function simpanPulang(token: string, oleh: string, isi: { id: strin
         tag: `pulang-${e.id}`,
       });
     revalidatePath(`/muat/${token}`);
+    revalidatePath(`/event/${e.id}`);
+  });
+}
+
+/* Foto hasil setup per area (docs/29 M4, D-281) — langsung tersimpan per foto, tanpa tombol Simpan. */
+
+export async function mintaUnggahFotoSetup(token: string, ukuran: number): Promise<HasilAksi<{ url: string; kunci: string }>> {
+  return jagaAksi(async () => tautanFotoSetup((await eventDariToken(token)).id, ukuran));
+}
+
+export async function simpanFotoSetup(token: string, oleh: string, isi: { kunci: string; area: string }): Promise<HasilAksi<string>> {
+  return jagaAksi(async () => {
+    const e = await eventDariToken(token);
+    const id = await catatFotoSetup(e.id, { kunci: isi.kunci, area: isi.area, nama: Oleh.parse(oleh) });
+    revalidatePath(`/event/${e.id}`);
+    return id;
+  });
+}
+
+export async function hapusFotoSetup(token: string, idFoto: string): Promise<HasilAksi<void>> {
+  return jagaAksi(async () => {
+    const e = await eventDariToken(token);
+    await buangFotoSetup(e.id, idFoto);
     revalidatePath(`/event/${e.id}`);
   });
 }

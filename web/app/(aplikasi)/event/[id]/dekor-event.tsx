@@ -11,6 +11,7 @@ import { alatDipakaiLain } from "@/lib/stok-alat";
 
 import { DenahEvent } from "./denah-event";
 import { FormDekor, type PoVendor } from "./form-dekor";
+import { FotoSetupEvent } from "./foto-setup-event";
 import { MuatEvent } from "./muat-event";
 
 const KATEGORI_VENDOR_DEKOR = ["dekorasi", "sewa_alat"];
@@ -47,6 +48,7 @@ export async function DekorEvent({ idEvent, sesi }: { idEvent: bigint; sesi: Ses
         event_kloters: { where: { program_id: null }, orderBy: [{ date: "asc" }, { depart_time: "asc" }], take: 1, select: { depart_time: true } },
         event_decor: { orderBy: { sort: "asc" } },
         event_floorplans: { orderBy: { id: "asc" } },
+        event_setup_photos: { orderBy: { id: "asc" }, select: { id: true, area: true, file_key: true, uploaded_name: true } },
       },
     }),
     prisma.suppliers.findMany({
@@ -178,6 +180,14 @@ export async function DekorEvent({ idEvent, sesi }: { idEvent: bigint; sesi: Ses
             hilang: Number(b.qty_lost),
             foto: (Array.isArray(b.return_photos) ? (b.return_photos as string[]) : []).map(alamatPublik),
           }))}
+        />
+      ) : null}
+      {e.event_decor.length || e.event_setup_photos.length ? (
+        <FotoSetupEvent
+          idEvent={e.id.toString()}
+          bolehUbah={ubah && e.status !== "batal"}
+          area={[...new Set(e.event_decor.map((b) => b.area))]}
+          foto={e.event_setup_photos.map((f) => ({ id: f.id.toString(), area: f.area, url: alamatPublik(f.file_key), oleh: f.uploaded_name }))}
         />
       ) : null}
       <DenahEvent

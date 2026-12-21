@@ -6,10 +6,12 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { type HasilAksi, jagaAksi } from "@/lib/aksi";
+import type { DekorLain } from "@/lib/dekor";
 import { eventMiliknya } from "@/lib/event-akses";
+import { buangFotoSetup, catatFotoSetup, tautanFotoSetup } from "@/lib/foto-setup";
 import { bolehLihatBiaya, bolehUbahEvent } from "@/lib/peran";
 import { prisma } from "@/lib/prisma";
-import { hapusBerkas, tautanUnggah, ukuranBerkas } from "@/lib/r2";
+import { alamatPublik, hapusBerkas, tautanUnggah, ukuranBerkas } from "@/lib/r2";
 import { pastikanIzin } from "@/lib/rbac";
 
 /* Dekor & perlengkapan + denah event (docs/29 M1, D-276). Harga vendor = biaya → hanya bolehLihatBiaya yang
@@ -156,5 +158,69 @@ export async function hapusDenah(idEvent: string, idDenah: string): Promise<Hasi
     await prisma.event_floorplans.delete({ where: { id: d.id } });
     await hapusBerkas([d.file_key]);
     revalidatePath(`/event/${idEvent}`);
+  });
+}
+
+/* Foto hasil setup (docs/29 M4, D-281) — jalur kantor; kapten mengunggah lewat link checklist (app/muat). */
+
+export async function mintaUnggahFotoSetup(idEvent: string, ukuran: number): Promise<HasilAksi<{ url: string; kunci: string }>> {
+  return jagaAksi(async () => tautanFotoSetup((await eventBolehUbah(idEvent)).e.id, ukuran));
+}
+
+export async function simpanFotoSetup(idEvent: string, isi: { kunci: string; area: string }): Promise<HasilAksi<string>> {
+  return jagaAksi(async () => {
+    const { sesi, e } = await eventBolehUbah(idEvent);
+    const id = await catatFotoSetup(e.id, { kunci: isi.kunci, area: isi.area, idUser: BigInt(sesi.id) });
+    revalidatePath(`/event/${idEvent}`);
+    return id;
+  });
+}
+
+export async function hapusFotoSetup(idEvent: string, idFoto: string): Promise<HasilAksi<void>> {
+  return jagaAksi(async () => {
+    const { e } = await eventBolehUbah(idEvent);
+    await buangFotoSetup(e.id, idFoto);
+    revalidatePath(`/event/${idEvent}`);
+  });
+}
+
+/** Event lain yang sudah punya dekor (terbaru dulu) + foto setupnya, untuk "Pakai dekor event lain". Harga hanya peran biaya. */
+export async function daftarDekorLain(idEvent: string): Promise<HasilAksi<DekorLain[]>> {
+  return jagaAksi(async () => {
+    const { sesi, e } = await eventBolehUbah(idEvent);
+    const lihat = bolehLihatBiaya(sesi.peran);
+    const daftar = await prisma.events.findMany({
+      where: { id: { not: e.id }, status: { not: "batal" }, event_decor: { some: {} }, ...eventMiliknya(sesi) },
+      orderBy: [{ first_date: { sort: "desc", nulls: "last" } }, { id: "desc" }],
+      take: 60,
+      select: {
+        id: true,
+        name: true,
+        first_date: true,
+        decor_theme: true,
+        customers: { select: { name: true } },
+        event_decor: { orderBy: { sort: "asc" } },
+        event_setup_photos: { orderBy: { id: "asc" }, take: 3, select: { file_key: true, area: true } },
+      },
+    });
+    return daftar.map((x) => ({
+      id: x.id.toString(),
+      pemesan: x.customers.name,
+      acara: x.name && x.name !== "Event" ? x.name : null,
+      tanggal: x.first_date?.toISOString().slice(0, 10) ?? null,
+      tema: x.decor_theme ?? "",
+      foto: x.event_setup_photos.map((f) => ({ url: alamatPublik(f.file_key), area: f.area })),
+      baris: x.event_decor.map((b) => ({
+        area: b.area,
+        nama: b.item_name,
+        qty: Number(b.qty),
+        satuan: b.unit,
+        sumber: b.source as DekorLain["baris"][number]["sumber"],
+        idVendor: b.source === "vendor" ? (b.supplier_id?.toString() ?? "") : "",
+        biaya: lihat && b.source === "vendor" && b.unit_cost !== null ? Number(b.unit_cost) : null,
+        catatan: b.note ?? "",
+        idAlat: b.source === "milik" ? (b.equipment_id?.toString() ?? "") : "",
+      })),
+    }));
   });
 }

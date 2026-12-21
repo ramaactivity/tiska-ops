@@ -234,3 +234,14 @@ export function ringkasChecklist(baris: { sumber: SumberDekor; dibawa: number | 
     hilang: baris.reduce((t, b) => t + b.hilang, 0),
   };
 }
+
+/** Dekor event lain yang bisa disalin ("Pakai dekor event lain", docs/29 M4). biaya null bila peran tidak boleh melihat. */
+export type DekorLain = {
+  id: string;
+  pemesan: string;
+  acara: string | null;
+  tanggal: string | null;
+  tema: string;
+  foto: { url: string; area: string }[];
+  baris: (BarisDekor & { idVendor: string; idAlat: string })[];
+};

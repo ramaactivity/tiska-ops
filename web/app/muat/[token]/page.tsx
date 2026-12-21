@@ -17,7 +17,7 @@ const tanggalPanjang = new Intl.DateTimeFormat("id-ID", { weekday: "long", day: 
 const jam = new Intl.DateTimeFormat("id-ID", { weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" });
 
 /**
- * Checklist muat & pulang perlengkapan (docs/29 M3, D-280): dibuka kapten dari link di pesan Loading grup WA, tanpa
+ * Checklist muat, foto setup & pulang perlengkapan (docs/29 M3–M4, D-280/D-281): dibuka kapten dari link di pesan Loading grup WA, tanpa
  * login. Tanpa harga dan tanpa nama vendor — hanya barang, jumlah, dan isian muat/pulang.
  */
 export default async function HalamanChecklistMuat({ params }: PageProps<"/muat/[token]">) {
@@ -53,6 +53,7 @@ export default async function HalamanChecklistMuat({ params }: PageProps<"/muat/
           return_photos: true,
         },
       },
+      event_setup_photos: { orderBy: { id: "asc" }, select: { id: true, area: true, file_key: true, uploaded_name: true } },
     },
   });
   if (!e || e.status === "batal") notFound();
@@ -79,6 +80,8 @@ export default async function HalamanChecklistMuat({ params }: PageProps<"/muat/
           berlaku={checklistBerlaku(tanggal, hariIni)}
           sudahAcara={Boolean(tanggal && tanggal <= hariIni)}
           orang={[...new Set(orang.map((o) => o.employee_profiles?.nickname || o.name))]}
+          area={[...new Set(e.event_decor.map((b) => b.area))]}
+          fotoSetup={e.event_setup_photos.map((f) => ({ id: f.id.toString(), area: f.area, url: alamatPublik(f.file_key), oleh: f.uploaded_name }))}
           baris={e.event_decor.map((b) => ({
             id: b.id.toString(),
             area: b.area,

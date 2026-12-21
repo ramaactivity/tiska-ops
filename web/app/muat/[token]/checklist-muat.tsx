@@ -1,10 +1,11 @@
 "use client";
 
-import { AlertTriangle, Camera, Check, CircleCheck, Home, Minus, Plus, Truck, UserRound, X } from "lucide-react";
+import { AlertTriangle, Camera, Check, CircleCheck, Flower2, Home, Minus, Plus, Truck, UserRound, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { toast } from "sonner";
 
+import { type FotoSetup, GaleriFotoSetup } from "@/components/foto-setup";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { bukaHasil } from "@/lib/aksi";
@@ -12,7 +13,7 @@ import { cekPulang, perArea, perluPulang, type SumberDekor } from "@/lib/dekor";
 import { kecilkanFoto } from "@/lib/foto";
 import { cn } from "@/lib/utils";
 
-import { mintaUnggahFotoPulang, simpanMuat, simpanPulang } from "./actions";
+import { hapusFotoSetup, mintaUnggahFotoPulang, mintaUnggahFotoSetup, simpanFotoSetup, simpanMuat, simpanPulang } from "./actions";
 
 type Foto = { kunci: string; url: string };
 type Baris = {
@@ -40,8 +41,8 @@ const dengarSimpanan = (ubah: () => void) => {
 const angka = (n: number) => String(n).replace(".", ",");
 
 /**
- * Checklist kapten (docs/29 M3, docs/08: pengguna 50+, tanpa mengetik, tombol besar). Dua langkah: Muat (berangkat) dan
- * Pulang (kembali / rusak / hilang + foto). Nama pengisi dipilih sekali lalu diingat di HP ini.
+ * Checklist kapten (docs/29 M3–M4, docs/08: pengguna 50+, tanpa mengetik, tombol besar). Tiga langkah: Muat (berangkat),
+ * Setup (foto hasil tata per area), Pulang (kembali / rusak / hilang + foto). Nama pengisi dipilih sekali lalu diingat.
  */
 export function ChecklistMuat({
   token,
@@ -53,6 +54,8 @@ export function ChecklistMuat({
   sudahAcara,
   orang,
   baris,
+  area,
+  fotoSetup,
 }: {
   token: string;
   acara: string;
@@ -63,6 +66,8 @@ export function ChecklistMuat({
   sudahAcara: boolean;
   orang: string[];
   baris: Baris[];
+  area: string[];
+  fotoSetup: FotoSetup[];
 }) {
   const router = useRouter();
   // Nama pengisi diingat di HP ini (kapten yang sama biasanya mengisi muat & pulang); null = pakai yang tersimpan.
@@ -70,7 +75,10 @@ export function ChecklistMuat({
   const [ketikan, setOleh] = useState<string | null>(null);
   const oleh = ketikan ?? simpanan;
   const [ketikNama, setKetikNama] = useState(false);
-  const [langkah, setLangkah] = useState<"muat" | "pulang">(() => (sudahAcara && baris.some((b) => b.dibawa !== null) ? "pulang" : "muat"));
+  // Belum dimuat → Muat; sudah dimuat → Setup sampai ada foto; hari acara lewat → Pulang.
+  const [langkah, setLangkah] = useState<"muat" | "setup" | "pulang">(() =>
+    !baris.some((b) => b.dibawa !== null) ? "muat" : !fotoSetup.length ? "setup" : sudahAcara ? "pulang" : "setup",
+  );
   const [muat, setMuat] = useState<Record<string, number | null>>(() => Object.fromEntries(baris.map((b) => [b.id, b.dibawa])));
   const [kurang, setKurang] = useState<Set<string>>(() => new Set(baris.filter((b) => b.dibawa !== null && b.dibawa < b.qty).map((b) => b.id)));
   const [pulang, setPulang] = useState<Record<string, Pulang>>(() =>
@@ -166,10 +174,11 @@ export function ChecklistMuat({
         )}
       </section>
 
-      <div role="tablist" aria-label="Langkah" className="grid grid-cols-2 gap-2 rounded-full bg-muted p-1.5">
+      <div role="tablist" aria-label="Langkah" className="grid grid-cols-3 gap-1.5 rounded-[22px] bg-muted p-1.5">
         {(
           [
             ["muat", Truck, "Muat", `${dicentang}/${baris.length}`],
+            ["setup", Flower2, "Setup", String(fotoSetup.length)],
             ["pulang", Home, "Pulang", `${dicekPulang}/${daftarPulang.length}`],
           ] as const
         ).map(([nilai, Ikon, label, hitung]) => (
@@ -179,12 +188,14 @@ export function ChecklistMuat({
             aria-selected={langkah === nilai}
             onClick={() => setLangkah(nilai)}
             className={cn(
-              "flex h-12 items-center justify-center gap-2 rounded-full text-base font-medium transition-colors",
+              "flex h-14 flex-col items-center justify-center rounded-[18px] text-base leading-tight font-medium transition-colors",
               langkah === nilai ? "bg-card text-foreground shadow-sm" : "text-muted-foreground",
             )}
           >
-            <Ikon className="size-5" /> {label}
-            <span className="text-sm tabular-nums opacity-70">{hitung}</span>
+            <span className="flex items-center gap-1.5">
+              <Ikon className="size-5" /> {label}
+            </span>
+            <span className="text-xs tabular-nums opacity-70">{hitung}</span>
           </button>
         ))}
       </div>
@@ -234,6 +245,20 @@ export function ChecklistMuat({
             </div>
           ))}
         </section>
+      ) : langkah === "setup" ? (
+        <section className="flex flex-col gap-4">
+          <p className="text-base text-muted-foreground">Sudah selesai ditata? Foto tiap area dari depan, terang, semua meja kelihatan. Foto langsung tersimpan.</p>
+          <GaleriFotoSetup
+            area={area}
+            foto={fotoSetup}
+            bolehUbah
+            besar
+            belumSiap={oleh ? null : "Pilih nama kamu dulu di atas."}
+            minta={(n) => mintaUnggahFotoSetup(token, n)}
+            simpan={(kunci, a) => simpanFotoSetup(token, oleh, { kunci, area: a })}
+            hapus={(id) => hapusFotoSetup(token, id)}
+          />
+        </section>
       ) : (
         <section className="flex flex-col gap-3">
           {daftarPulang.length ? (
@@ -247,12 +272,14 @@ export function ChecklistMuat({
         </section>
       )}
 
-      <div className="fixed inset-x-0 bottom-0 z-10 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
-        <Button className="mx-auto flex h-14 w-full max-w-[480px] rounded-full text-base" onClick={simpan} disabled={menyimpan || (langkah === "pulang" && !daftarPulang.length)}>
-          <CircleCheck className="size-5" />
-          {menyimpan ? "Menyimpan…" : langkah === "muat" ? `Simpan muat · ${dicentang}/${baris.length}` : `Simpan pulang · ${dicekPulang}/${daftarPulang.length}`}
-        </Button>
-      </div>
+      {langkah === "setup" ? null : (
+        <div className="fixed inset-x-0 bottom-0 z-10 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
+          <Button className="mx-auto flex h-14 w-full max-w-[480px] rounded-full text-base" onClick={simpan} disabled={menyimpan || (langkah === "pulang" && !daftarPulang.length)}>
+            <CircleCheck className="size-5" />
+            {menyimpan ? "Menyimpan…" : langkah === "muat" ? `Simpan muat · ${dicentang}/${baris.length}` : `Simpan pulang · ${dicekPulang}/${daftarPulang.length}`}
+          </Button>
+        </div>
+      )}
     </>
   );
 }
