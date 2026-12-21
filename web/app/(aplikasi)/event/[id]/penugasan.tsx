@@ -1,6 +1,6 @@
 "use client";
 
-import { Car, Copy, Crown, FileText, LoaderCircle, Pencil, Plus, StickyNote, Trash2, TriangleAlert, UsersRound, X } from "lucide-react";
+import { Car, Check, Copy, CornerDownRight, Crown, FileText, LoaderCircle, Pencil, Plus, StickyNote, Trash2, TriangleAlert, UsersRound, X } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
@@ -130,9 +130,9 @@ function DrafTim({
   return (
     <div className="flex flex-col gap-3">
       {draf.length ? (
-        <ul className="flex flex-col gap-2">
+        <ul className="flex flex-col divide-y rounded-[12px] border bg-card">
           {draf.map((a) => (
-            <li key={a.kunci} className="flex flex-col gap-2.5 rounded-[12px] border bg-card p-3">
+            <li key={a.kunci} className="flex flex-col gap-2.5 px-3.5 py-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-medium">{a.nama}</span>
                 <Button type="button" variant="ghost" size="icon-sm" aria-label={`Batal tambah ${a.nama}`} onClick={() => setDraf(draf.filter((x) => x.kunci !== a.kunci))}>
@@ -181,7 +181,7 @@ function BarisAnggota({ a, kendaraan, ubah }: { a: KloterTampil["anggota"][numbe
   const [edit, setEdit] = useState<{ peran: string; kendaraanId: string | null; tugas: string } | null>(null);
   const pic = a.peran === "captain";
   return (
-    <li className={cn("rounded-[12px] border px-3 py-2.5", pic ? "border-primary/30 bg-primary/[0.04]" : "bg-card")}>
+    <li className="py-3 first:pt-0 last:pb-0">
       <div className="flex items-center gap-3">
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -195,9 +195,17 @@ function BarisAnggota({ a, kendaraan, ubah }: { a: KloterTampil["anggota"][numbe
                 <Car className="size-3.5" aria-hidden="true" /> {a.kendaraan}
               </span>
             ) : null}
-            <span className={cn("text-xs", a.siap ? "text-lunas" : "text-subtle-foreground")}>{a.siap ? "✓ sudah konfirmasi" : "belum konfirmasi"}</span>
+            <span className={cn("inline-flex items-center gap-1 text-xs", a.siap ? "text-lunas" : "text-subtle-foreground")}>
+              {a.siap ? <Check className="size-3.5" aria-hidden="true" /> : null}
+              {a.siap ? "sudah konfirmasi" : "belum konfirmasi"}
+            </span>
           </span>
-          {a.tugas ? <span className="mt-0.5 block text-[13px] text-muted-foreground">👉🏻 {a.tugas}</span> : null}
+          {a.tugas ? (
+            <span className="mt-1 flex items-start gap-1.5 text-[13px] text-muted-foreground">
+              <CornerDownRight className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+              {a.tugas}
+            </span>
+          ) : null}
         </span>
         {ubah && !a.terkunci && !edit ? (
           <span className="flex shrink-0 items-center">
@@ -263,9 +271,9 @@ function KartuKloter({
     <article className="rounded-[16px] border bg-card p-4 shadow-[0_1px_2px_rgb(31_42_92/0.04)] sm:p-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[1.0625rem] font-semibold text-primary-strong">
+          <h3 className="text-[1.0625rem] font-semibold text-primary-strong">
             Kloter {k.no} · {tanggalSesiPendek(k.tanggal)}
-          </p>
+          </h3>
           <p className="text-sm text-muted-foreground">
             Berangkat <span className="font-mono tabular-nums">{k.jam}</span> dari Julang
           </p>
@@ -294,7 +302,7 @@ function KartuKloter({
           <div className="flex items-center gap-1.5 text-muted-foreground">
             <Car className="size-4" aria-hidden="true" />
             <dt className="sr-only">Kendaraan</dt>
-            <dd>{mobil.length ? mobil.join(", ") : "Mobil belum dipilih"}</dd>
+            <dd>{mobil.length ? mobil.join(", ") : kendaraan.length ? "Mobil belum dipilih" : "Mobil belum terdaftar"}</dd>
           </div>
           <div className="flex items-center gap-1.5 text-muted-foreground">
             <UsersRound className="size-4" aria-hidden="true" />
@@ -345,7 +353,7 @@ function KartuKloter({
       ) : null}
 
       {k.anggota.length ? (
-        <ul className="mt-4 flex flex-col gap-2">
+        <ul className="mt-4 flex flex-col divide-y">
           {k.anggota.map((a) => (
             <BarisAnggota key={a.id} a={a} kendaraan={kendaraan} ubah={ubah} />
           ))}
@@ -428,11 +436,11 @@ function KloterBaru({
   const pilihanTanggal = [...(tanggalSetup ? [{ nilai: tanggalSetup, label: `${tanggalSesiPendek(tanggalSetup)} · H-1 loading set-up` }] : []), ...tanggal.map((t) => ({ nilai: t, label: tanggalSesiPendek(t) }))];
   const kurang = !tgl ? "Pilih tanggalnya" : !jam ? "Isi jam berangkat" : null;
   return (
-    <div className="flex flex-col gap-5 rounded-[16px] border border-primary/25 bg-primary/[0.03] p-4 sm:p-5">
+    <div className="flex flex-col gap-6 rounded-[16px] bg-primary/[0.04] p-3.5 sm:p-5">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <p className="text-[1.0625rem] font-semibold text-primary-strong">{pertama ? "Susun tim berangkat" : "Kloter baru"}</p>
-          <p className="text-sm text-muted-foreground">Isi jam berangkat, lalu pilih orangnya — peran, mobil, dan tugas diatur di tempat. Satu kali simpan.</p>
+          <h3 className="text-[1.0625rem] font-semibold text-primary-strong">{pertama ? "Susun tim berangkat" : "Kloter baru"}</h3>
+          <p className="text-sm text-muted-foreground">Jam berangkat dan orangnya diisi di sini, lalu disimpan sekali.</p>
         </div>
         {onTutup ? (
           <Button variant="ghost" size="icon-sm" aria-label="Tutup kloter baru" onClick={onTutup}>
@@ -442,7 +450,7 @@ function KloterBaru({
       </div>
 
       <section className="flex flex-col gap-3">
-        <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">1 · Kapan berangkat</p>
+        <h4 className="text-[0.9375rem] font-semibold text-foreground">Kapan berangkat</h4>
         {pilihanTanggal.length > 1 ? <PilihanChip kecil label="Tanggal kloter" nilai={tgl} onPilih={setTgl} pilihan={pilihanTanggal} /> : null}
         <div className="grid gap-2 sm:grid-cols-[11rem_minmax(0,1fr)]">
           <PilihJam value={jam} onChange={setJam} placeholder="Jam berangkat" aria-label="Jam berangkat" />
@@ -459,12 +467,12 @@ function KloterBaru({
       </section>
 
       <section className="flex flex-col gap-3">
-        <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">2 · Siapa ikut</p>
+        <h4 className="text-[0.9375rem] font-semibold text-foreground">Siapa ikut</h4>
         <DrafTim draf={draf} setDraf={setDraf} sudahAda={[]} orang={orang} kendaraan={kendaraan} hariItu={hariItu[tgl] ?? []} idEvent={idEvent} bolehBukuOrang={bolehBukuOrang} />
         {draf.length && !draf.some((a) => a.peran === "captain") ? <p className="text-[13px] text-perhatian">Belum ada yang jadi Captain (PIC) — pilih satu supaya tim tahu siapa yang memimpin.</p> : null}
       </section>
 
-      <div className="flex flex-wrap items-center justify-end gap-3 border-t border-primary/15 pt-4">
+      <div className="flex flex-wrap items-center justify-end gap-3 border-t border-primary/10 pt-4">
         {kurang ? <span className="text-sm text-muted-foreground">{kurang}</span> : null}
         <Button
           className="rounded-full"
