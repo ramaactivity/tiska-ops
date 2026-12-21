@@ -275,8 +275,8 @@ export function draftKonfirmasi(d: {
   ].join("\n");
 }
 
-/** Nomor WA admin Tiska (sama dengan link pricelist /pl) — dipakai bila kontak program tidak berisi nomor. */
-const WA_ADMIN = "6281383108103";
+/** Nomor WA resmi Tiska (sama dengan link pricelist /pl) — dipakai bila kontak program tidak berisi nomor, dan di PO vendor dekor (D-282). */
+export const WA_ADMIN = "6281383108103";
 
 /** Link wa.me: "Ida 0812-…" → 62812…; tanpa nomor → admin Tiska. Teks hanya draf — pengirim tetap menekan kirim sendiri. */
 export function tautanWa(nomor: string | null, teks?: string): string {

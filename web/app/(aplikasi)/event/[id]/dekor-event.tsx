@@ -6,6 +6,8 @@ import { bolehLihatBiaya, bolehUbahEvent } from "@/lib/peran";
 import { prisma } from "@/lib/prisma";
 import { alamatPublik } from "@/lib/r2";
 import { hariIniWib } from "@/lib/kalender";
+import { WA_ADMIN } from "@/lib/hitung/ikut-menu-pesta";
+import { rapikanNomorHp } from "@/lib/hitung/penagihan";
 import { alatTersedia } from "@/lib/hitung/peralatan";
 import { alatDipakaiLain } from "@/lib/stok-alat";
 
@@ -87,8 +89,9 @@ export async function DekorEvent({ idEvent, sesi }: { idEvent: bigint; sesi: Ses
   // PO per vendor × tanggal ambil: dekor event lain yang ambil di vendor & tanggal yang sama ikut satu PO.
   const po: PoVendor[] = [];
   if (lihat && e.decor_pickup_date) {
-    const profil = await prisma.employee_profiles.findUnique({ where: { user_id: BigInt(sesi.id) }, select: { nickname: true, phone: true } });
-    const pemesan = { nama: profil?.nickname || sesi.nama, hp: profil?.phone ?? null };
+    // Nama pembuat PO dari profil Tim; nomor yang dihubungi vendor = WA resmi Tiska, bukan HP pribadi (Rama 21 Des, D-282).
+    const profil = await prisma.employee_profiles.findUnique({ where: { user_id: BigInt(sesi.id) }, select: { nickname: true } });
+    const pemesan = { nama: profil?.nickname || sesi.nama, hp: rapikanNomorHp(WA_ADMIN) };
     const idVendor = [...new Set(e.event_decor.flatMap((b) => (b.source === "vendor" && b.supplier_id ? [b.supplier_id] : [])))];
     for (const id of idVendor) {
       const v = vendor.find((x) => x.id === id);

@@ -34,7 +34,7 @@ Tab **Dekor & denah** di halaman event (`/event/<id>?tab=dekor`):
 3. **PO ke vendor** (hanya peran biaya): satu PO per vendor × tanggal ambil, menggabungkan semua event yang ambil di
    vendor & tanggal itu, format persis PO Mbak Ari (`teksPoVendor`). Tombol Salin + Kirim ke WhatsApp (wa.me; tanpa nomor
    vendor = pilih kontak). Aplikasi tidak mengirim apa pun sendiri. "Pesanan an" = orang yang membuka PO (nama panggilan +
-   HP dari profil Tim); nomor HP & rekening tidak ditulis di kode.
+   nomor WA resmi Tiska, D-282); nomor HP pribadi & rekening tidak ditulis di kode.
 4. **Daftar harga vendor** (`supplier_items`) terisi sendiri: harga yang diketik peran biaya disimpan sebagai harga
    terbaru barang itu. Peran tanpa izin biaya (sales) tetap bisa menyusun dekor; harganya diambil dari daftar harga /
    harga lama di server.
@@ -68,8 +68,8 @@ membuat stok baru.
    dari `data/vendor-sewa-alat/jc-equipment.csv` (`supplier_items.replacement_price`) — `scripts/tambah-sewa-perlengkapan.mjs`.
    PO-nya otomatis berjudul **SEWA PERLENGKAPAN**; PO tanpa harga sama sekali tidak menulis baris Total.
 4. Label "Bunga diambil tanggal" → **Diambil dari vendor** (satu tanggal ambil per event untuk semua vendor).
-5. PO ke vendor: "Pesanan an" = nama panggilan pembuka PO dibuat resmi (Mbak → Ibu, Mas → Bapak) + HP dari profil Tim.
-   Profil Mbak Ari diisi (Mbak Ari, HP pribadinya) sesuai Rama.
+5. PO ke vendor: "Pesanan an" = nama panggilan pembuka PO dibuat resmi (Mbak → Ibu, Mas → Bapak) + **nomor WA resmi
+   Tiska** (`WA_ADMIN`, sama dengan link pricelist), bukan HP pribadi pembuat PO (Rama 21 Des, D-282).
 
 Dilewati: peringatan "dekor tambahan belum ditagih" — perlengkapan selama ini tidak ditagih per barang, jadi
 pembandingnya belum ada.
