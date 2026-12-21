@@ -10,6 +10,7 @@ Diperbarui: 14 Okt 2026 (sesi perancangan di claude.ai, belum ada kode yang diub
 - ⏳ Persetujuan konsep dari atasan.
 - ⏳ Pertanyaan terbuka: `docs/13-PERTANYAAN-TERBUKA.md` (paling mendesak: #8 harga box termasuk PBJT?, #6 pembulatan, #1 pricelist 02 versi mana).
 - ❌ Belum ada perubahan di repo `cateringtiska/Aplikasi-Penjualan-TC`.
+- ⏳ **Pusat Pesan Grup WA + upgrade PO to Kitchen** (21 Des 2026): konsep di `docs/28-PUSAT-PESAN-GRUP.md`, menunggu persetujuan Rama/atasan + jawaban §12. Belum ada kode; mulai dari M1.
 
 ## Update 14 Okt 2026 (sesi Claude Code pertama)
 - ✅ Paket kickoff + lampiran diamankan di repo private `ramaactivity/tiska-ops-arsip` (D-021). Lokal: `~/Proyek/TISKA OPS/tiska-ops-arsip`.

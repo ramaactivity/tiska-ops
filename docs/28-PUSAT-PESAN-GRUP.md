@@ -1,0 +1,257 @@
+# 28 — Pusat Pesan Grup WA (konsep)
+
+Status: **konsep, menunggu persetujuan Rama & atasan** (21 Des 2026). Belum ada kode. Kelanjutan `docs/07`
+(format brief) dan `docs/25` (pola pesan Mbak Ari).
+
+## 1. Kenapa
+
+Permintaan atasan lewat Rama (21 Des 2026): bikin pengumuman, penugasan, penjadwalan, dan kabar order ke grup WA
+masih diketik manual dan makan waktu. Fitur kirim WA yang ada sekarang hanya muncul **di dalam** invoice / event /
+jadwal masak, jadi harus mencari ordernya dulu. Atasan mau **satu menu khusus** untuk menyusun pesan grup: bisa dari
+order tertentu atau tanpa order, ada template yang gampang diubah, nama tinggal dipilih (atau diketik dan disimpan),
+tetap ada emoji, enak di laptop dan HP, bisa disalin atau langsung dikirim. PO to Kitchen ikut di-upgrade.
+
+## 2. Yang sudah ada (dipakai ulang, bukan dibuat ulang)
+
+| Sudah ada | Tempatnya sekarang | Dipakai di Pusat Pesan |
+|---|---|---|
+| Teks 🛎️ Konfirmasi New Order (format admin Okt 2026, dites persis) | Detail event → Brief grup | Template "Konfirmasi Order" |
+| Teks ‼️ UPDATE ke-n (perubahan saja) | Detail event | Template "Update Order" |
+| ⚙️ Jadwal Loading Set-up / Service per kloter + tim + perlengkapan | Detail event → Tim & kendaraan | Template "Jadwal Loading & Service" |
+| 🚚 Delivery order + driver | Pengiriman → Tugaskan driver | Template "Delivery / Driver" |
+| JADWAL PERSIAPAN ORDER BESOK (gabungan, Sesi Masak) | Operasional + Jadwal Masak | Template "Jadwal Persiapan" |
+| Penugasan tim per kloter (akun **atau** nama ketik bebas), kendaraan, peran | Event → Tim & kendaraan | Pemilih nama + simpan balik ke event |
+| PO to Kitchen (lembar tanpa harga) + tombol JPG/PNG + Kirim ke WA (berkas) | Halaman cetak invoice/penawaran | Lampiran otomatis Konfirmasi Order |
+| Tombol Kirim WA yang ingat "Aplikasi / WhatsApp Web" per laptop | `components/kirim-wa.tsx` | Tombol kirim di Pusat Pesan |
+
+Jadi kerja besarnya bukan bikin format baru, tapi **mengumpulkan semua jadi satu tempat** + menambah jenis pesan
+yang belum ada (pengumuman, meeting, penugasan, belanja, test food).
+
+## 3. Jenis pesan yang ditemukan di grup (screenshot 15–21 Des 2026)
+
+| Pesan | Contoh di grup | Sudah ada? |
+|---|---|---|
+| 🛎️ KONFIRMASI NEW ORDER (+ gambar PO to Kitchen) | Ibu Yanne-Bima Arya, Ibu Beby Silvia (Tumpeng + isi kartu ucapan), Santunan Anak Yatim | ✅ (belum: **Pinjem Alat**, **Isi Kartu Ucapan**, catatan miring 👉🏻 "Pake mika bening sekat 4") |
+| ‼️ "Dadakan sore ini" (penanda mendesak di atas pesan) | Ibu Yanne Meeting 19 Des | ❌ tinggal jadi pilihan label |
+| JADWAL PERSIAPAN ORDER BESOK + Sesi Masak-1/-2 + daftar box per order | 19 & 20 Des | ✅ |
+| ⚙️ JADWAL LOADING SET-UP & SERVICE @tempat, KLOTER, Tim, Catatan Perlengkapan Alat | Bima Arya Residence, Executive Center, PORCHE Central | ✅ (belum: tim per kloter berisi nama non-akun yang tersimpan) |
+| ⚙️ JADWAL SERVICE [Event …] + Tim Servis | RAKERCAB X IWAPI | ✅ |
+| 🚚 Delivery order + driver + jam | Ibu Elly (Snack Tampah): Pak Mul 08.00 | ✅ |
+| 📌 JADWAL MEETING INTERNAL (tanggal, jam, tempat, peserta, agenda) | Koordinasi Pre-Event Wedding Denise & Faisal | ❌ |
+| 🍱 FINAL TEST FOOD / Food Tasting (tanggal, jam, jumlah, tempat, daftar menu per kelompok) | Wedding 10 Jan 2027 @Outentika | ❌ |
+| 📣 Persiapan H-n / target harian / tugas Bapak-bapak & Ibu-ibu | UNPAK (docs/25 #5) | ❌ |
+| 🛒 Siapa beli apa | (permintaan atasan) | ❌ |
+
+Pola: satu acara = 4–6 pesan, sering diedit larut malam, dan pesan jadwal **membalas** pesan konfirmasinya.
+
+## 4. Konsepnya dalam satu kalimat
+
+Menu baru **"Pesan Grup"** di sidebar: pilih *mau ngabarin apa* → (opsional) pilih *order/event-nya* → kolom terisi
+sendiri dari data → ubah seperlunya dengan pemilih nama, jam, dan emoji → lihat pratinjau persis seperti di WhatsApp →
+**Salin** atau **Kirim ke grup**. Semua pesan tersimpan, bisa dikirim ulang atau dijadikan UPDATE.
+
+## 5. Alur layar
+
+### Langkah 1 — Mau ngabarin apa? (satu ketukan)
+
+Kartu besar berikon, urut dari yang paling sering dipakai (Hukum Hick: satu rekomendasi menonjol, sisanya rapi):
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│ Pesan Grup                                   [ Riwayat ]      │
+│                                                              │
+│ Order besok: 4  ·  2 belum dikabari ke grup  [ Kabari semua ]│  ← saran cerdas
+│                                                              │
+│ ORDER & JADWAL                                               │
+│ [🛎️ Konfirmasi order] [📌 Jadwal persiapan] [⚙️ Loading &    │
+│  service] [🚚 Delivery / driver] [‼️ Update order]           │
+│                                                              │
+│ TIM & KANTOR                                                 │
+│ [👉🏻 Penugasan] [🛒 Belanja] [📣 Pengumuman / meeting]        │
+│ [🍱 Test food] [✍️ Pesan bebas] [⭐ Template saya…]           │
+└──────────────────────────────────────────────────────────────┘
+```
+
+Tiap template sudah tahu grup tujuannya (Konfirmasi → Captain + Kitchen, Jadwal persiapan → Kitchen, Loading →
+Captain), bisa diganti.
+
+### Langkah 2 — Dari order mana? (boleh dilewati)
+
+- Chip tanggal: **Hari ini · Besok · Minggu ini · Pilih tanggal**, lalu daftar order/event (nama pemesan, acara,
+  jam, jumlah). Kotak cari untuk nama.
+- Jadwal persiapan & pengumuman boleh pilih **beberapa order** sekaligus (gabungan, seperti "Ibu Yanne · Ibu Maera ·
+  Ibu Adel · Test Food").
+- **"Tanpa order"** selalu ada → kolom kosong, isi sendiri (meeting, belanja, pengumuman).
+- Order yang hanya ada di WA dan belum masuk aplikasi: tombol "Order belum ada di aplikasi?" → buka form invoice
+  (supaya dapur, TV, dan laporan ikut tahu — docs/25 #5).
+
+### Langkah 3 — Susun pesan (dua kolom di laptop, dua tab di HP)
+
+```
+Laptop                                         
+┌───────────────── ISI ─────────────────┬──────── PRATINJAU WA ────────┐
+│ Label atas: [‼️ Dadakan sore ini ▾]    │ ‼️ *Dadakan sore ini*         │
+│                                       │                              │
+│ ⚙️ Judul  JADWAL LOADING SET-UP &     │ ⚙️ *JADWAL LOADING SET-UP &   │
+│          SERVICE @Bima Arya Residence │ SERVICE @Bima Arya Residence* │
+│ 📆 Tanggal [Sabtu, 19 Des 2026]       │ 📆 *Sabtu, 19 Des 2026*       │
+│                                       │ ⏰ *[KLOTER-1]: 15.00 WIB …*  │
+│ KLOTER-1  ⏰ [15.00] brkt dr Julang    │ 💁🏻‍♂️ *Tim:*                   │
+│  Tim: (Pak Agil ×)(Pak Mul ×)         │ 1. Pak Agil                  │
+│       (Asep · PIC ×)(Pak Sukir ×)     │ 2. Pak Mul                   │
+│       [+ pilih / ketik nama]          │ 3. Asep (PIC)                │
+│  ⚠ Pak Sukir juga di PORCHE 09.00     │ …                            │
+│                                       │                              │
+│ 📌 Catatan perlengkapan alat           │                              │
+│  1. Serelli & Es Dawet Botol …  [⋮]   │                              │
+│  [+ baris]                            │                              │
+│ [+ Tambah blok ▾]                     │ [ Ubah teks langsung ]        │
+├───────────────────────────────────────┴──────────────────────────────┤
+│ [ Salin ]   [ Kirim ke WhatsApp ▾ ]        ☐ Simpan penugasan ke event │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+**Isi = susunan blok.** Tiap template hanyalah susunan blok bawaan; blok bisa diubah, dihapus, digeser, atau
+ditambah lewat "+ Tambah blok":
+
+| Blok | Contoh hasil di WA |
+|---|---|
+| Label atas | ‼️ *Dadakan sore ini* |
+| Judul (emoji + teks tebal) | ⚙️ *JADWAL SERVICE [Event RAKERCAB X IWAPI 2026]* |
+| Info berlabel | *Nama Pemesan:* Ibu Yanne · *PIC:* Ibu Tinne · *HP:* 0877-… |
+| Tanggal (1 atau banyak) | 📆 *Senin, 21 Des 2026* |
+| Jam / jadwal (baris ⏰ terurut) | ⏰ *04.00-06.00:* Estafet masak + matang 100 Bakpao |
+| Kloter | ⏰ *[KLOTER-2] 13.30 WIB berangkat dr Julang:* Ari & Farrel 👉🏻 Delivery Lauk |
+| Orang (bernomor + peran) | 1. Pak Asep (PIC) |
+| Daftar bernomor | Agenda, menu, catatan perlengkapan, tugas |
+| Item order | 🍱 *LUNCH BOX 20x20 [Nasi Rendang] = 200 box* + isi bernomor + 👉🏻 _catatan_ |
+| Pinjam alat | 🪺 *Pinjem Alat: Sangkar Burung = 2 set* |
+| Kartu ucapan | 🏷️ *Isi Kartu Ucapan:* … |
+| Tugas (siapa → apa → kapan) | 👉🏻 *Pak Mul:* beli es batu 10 bal di Pasar Bogor, sebelum 05.00 |
+| Garis pemisah | ———————————— |
+| Catatan bebas | teks apa saja |
+
+**Pemilih nama (Buku Orang).** Satu kolom chip: ketik 2 huruf → muncul staf ber-akun + nama yang pernah disimpan
+(DW, freelance, driver, vendor), lengkap dengan sapaan ("Pak Agil", "Mbak Rakhma") dan peran yang biasa dipegang.
+Nama baru cukup diketik → tombol **"Simpan 'Asep' ke Buku Orang"**. Peran tinggal ketuk: PIC · Captain · Driver ·
+Masak · Steward · Belanja · Delivery Lauk · DW. Peringatan **bentrok** muncul kalau orang yang sama sudah ditugaskan
+di acara lain pada jam berdekatan (data penugasan yang sudah ada).
+
+**Jam** pakai pemilih jam yang sudah ada (tanpa ketik titik/titik dua), plus tombol cepat "+30 mnt" untuk baris
+berikutnya. Baris ⏰ otomatis terurut.
+
+**Emoji.** Pratinjau menampilkan emoji asli. Di atas kolom teks ada **palet emoji Tiska** — emoji yang memang dipakai
+di grup (⏰ 📆 🛎️ 🍱 🥐 🍲 👉🏻 ‼️ 📌 ⚙️ 🚚 💁🏻‍♂️ 👩🏻‍🍳 👨🏼‍🍳 🌻 🧺 📍 🎄 ❤️), sekali ketuk masuk. Emoji lain tetap
+bisa dari keyboard HP, atau di laptop Mac `Ctrl+Cmd+Spasi` / Windows `Win+.`. Ada juga tombol **B** (tebal `*…*`) dan
+*I* (miring `_…_`) supaya tidak perlu hafal tanda bintang.
+
+**Ubah teks langsung.** Untuk sentuhan terakhir ("Mbaa… nitiiip dimasak gurih yaa 😉"), pratinjau bisa diedit
+langsung. Kalau sesudah itu kolom di kiri diubah lagi, aplikasi bertanya dulu supaya editan manual tidak hilang.
+
+### Langkah 4 — Kirim
+
+| Di mana | Tombol | Yang terjadi |
+|---|---|---|
+| Semua | **Salin** | Teks tersalin → tempel di grup (selalu jalan, cadangan semua cara) |
+| HP | **Kirim ke WhatsApp** | Lembar bagikan HP → WhatsApp → pilih grup → kirim. Kalau ada lampiran (PO to Kitchen), teks + gambar ikut sekaligus |
+| Laptop (WhatsApp aplikasi / Web) | **Kirim ke WhatsApp** | WhatsApp terbuka dengan teks sudah terisi → pilih grup → Enter. Lampiran gambar diseret dari kartu (cara yang sudah ada) |
+| Nanti (Fase 2) | **Kirim otomatis** | Langsung masuk grup tanpa membuka WhatsApp (lihat §8) |
+
+Setelah dikirim/disalin, pesan masuk **Riwayat** (siapa, kapan, ke grup mana, untuk order apa).
+
+### Langkah 5 — Riwayat, UPDATE, dan template sendiri
+
+- **Riwayat** per hari dan per order: "Ibu Yanne — Konfirmasi ✓ · Jadwal persiapan ✓ · Loading ✓ · Delivery belum".
+  Inilah yang menjalankan saran di Langkah 1 ("2 order besok belum dikabari").
+- **Jadikan UPDATE**: buka pesan lama → ubah → aplikasi membuat "‼️ *UPDATE ke-2*" berisi baris yang berubah saja
+  (atau kirim versi penuh, pilihan).
+- **Kirim ulang / duplikat**: untuk pesan rutin ("Kajian Rutin Senin").
+- **Template saya**: pesan apa pun bisa disimpan jadi template ("Meeting Internal TC") untuk dipakai siapa saja.
+- **Draf tersimpan otomatis**: tutup laptop larut malam, besok pagi lanjut dari HP.
+
+## 6. Upgrade PO to Kitchen
+
+PO to Kitchen sekarang: lembar cetak per invoice (menu + jumlah + catatan dapur, tanpa harga), difoto jadi gambar,
+dikirim bareng teks Konfirmasi. Upgrade-nya:
+
+1. **Menempel otomatis ke Konfirmasi Order.** Pilih order → template Konfirmasi → kartu "📎 PO to Kitchen (gambar)"
+   sudah tercentang. Di HP teks + gambar terkirim sekali jalan; tidak perlu buka halaman cetak lagi.
+2. **Isinya sama dengan pesannya** (satu sumber): catatan per item ("Pake mika bening sekat 4", "dr MEY Bakery"),
+   **Pinjem alat**, **Isi kartu ucapan**, label **‼️ Dadakan**, dan jam berangkat/tiba ikut tercetak di lembar —
+   diisi sekali di Pusat Pesan, muncul di teks, gambar PO, dan TV dapur.
+3. **PO to Kitchen gabungan per tanggal**: satu lembar/gambar "PO TO KITCHEN — Minggu, 20 Des 2026" berisi semua
+   order hari itu (blok per pemesan + total masak bersama per menu, mis. "Bakpao = 125"). Pas untuk dikirim bareng
+   Jadwal Persiapan Order Besok.
+4. **Tanda REVISI**: kalau order berubah setelah PO dikirim, PO baru bertulisan "REVISI ke-n" dan baris yang berubah
+   disorot, sejalan dengan pesan ‼️ UPDATE.
+5. **Ukuran gambar pas untuk HP** (lebar A4 tetap, D-112) dan tulisan menu lebih besar supaya terbaca tanpa zoom di
+   grup.
+
+Aturan tetap: **tidak ada angka uang** di PO to Kitchen maupun pesan grup (disaring di server).
+
+## 7. Pintar tapi tidak ribet
+
+- Data diambil dari order, tim, kendaraan, peralatan event, dan jadwal masak yang sudah ada → yang diketik hanya
+  yang belum ada di sistem.
+- Penugasan yang dibuat di pesan bisa **disimpan balik ke event** (centang "Simpan penugasan ke event") → otomatis
+  dipakai Honor & DW, cek bentrok, halaman Tim di HP kru, dan TV dapur. Jadi WA keluar *dari* aplikasi, bukan
+  sebaliknya.
+- "BESOK" / "HARI INI" + nama hari ditulis sendiri sesuai tanggal.
+- Format pesan memakai fungsi yang sudah dites (lib/brief.ts, lib/rencana-masak.ts) → hasilnya sama persis dengan
+  kebiasaan grup, tim tidak perlu adaptasi.
+
+## 8. Batas yang perlu diketahui (jujur)
+
+1. **"Langsung masuk grup tanpa pilih grup" butuh bot WhatsApp.** Tanpa bot, jalurnya 2 ketukan: tombol Kirim →
+   pilih grup → kirim. Ini gratis dan bisa dipakai semua orang langsung.
+2. **Mention beneran (nama biru + notifikasi ke orangnya) tidak bisa lewat salin/tempel.** Teks "@Pak Agil" hasil
+   tempel hanya tulisan biasa. Mention beneran hanya bisa lewat bot (Fase 2) dan butuh nomor HP orangnya tersimpan
+   di Buku Orang.
+3. **Balas (reply) ke pesan tertentu** di grup tidak bisa dari luar WhatsApp. Gantinya, pesan diberi baris rujukan
+   ("↩️ lanjutan Konfirmasi Order Ibu Yanne"), atau setelah tombol Salin atasan menekan Balas di pesan lama lalu
+   menempel.
+4. Di iPhone, membagikan teks + gambar sekaligus kadang hanya mengirim gambarnya. Kalau terjadi: aplikasi mengirim
+   gambar dulu, teks disalin otomatis, tinggal tempel.
+5. Perilaku tombol "Kirim ke WhatsApp" di laptop atasan (aplikasi WhatsApp vs WhatsApp Web) wajib diuji di laptop
+   beliau sendiri sebelum dikenalkan.
+
+### Fase 2 — Kirim otomatis ke grup (perlu keputusan)
+
+| Pilihan | Biaya | Catatan |
+|---|---|---|
+| **A. Bot WA sendiri di VPS hermes** (perangkat tertaut, Baileys — rencana D-009) | Gratis (VPS sudah ada) | Butuh satu nomor (disarankan **nomor kedua** "Tiska Ops" yang dimasukkan ke grup; pakai nomor Admin juga bisa). Jalur tidak resmi: risiko blokir ada tapi kecil untuk volume grup internal. Bisa mention beneran |
+| B. Layanan gateway pihak ketiga | ± Rp 50–200 rb/bulan | Sama-sama jalur tidak resmi di belakangnya; tambah biaya bulanan |
+| C. API resmi WhatsApp (Meta) | Berbayar, proses verifikasi | Kirim ke grup sangat terbatas di API resmi — belum cocok |
+
+Rekomendasi: **Fase 1 dulu** (gratis, langsung kepakai), lalu putuskan Fase 2 setelah atasan terbiasa — kalau mau,
+pilihan A.
+
+## 9. Data yang ditambah (semua aditif, tidak mengubah data lama)
+
+- `team_contacts` (Buku Orang): nama, sapaan, HP (opsional), peran yang biasa dipegang, terhubung ke akun bila ada,
+  aktif/tidak.
+- `group_messages` (Riwayat): jenis template, order/event (boleh kosong), isi blok (JSON), teks akhir, grup tujuan,
+  cara kirim, pengirim, waktu, rujukan ke pesan sebelumnya (untuk UPDATE ke-n).
+- `message_templates` (Template saya): nama, emoji, susunan blok, grup tujuan bawaan.
+- Daftar grup tujuan (NEW Tim Captain TISKA, NEW Tim Kitchen TISKA, …) di pengaturan.
+
+## 10. Siapa yang boleh pakai
+
+Usulan: Owner, Admin, Kepala dapur, Sales (pemegang order). Tim lapangan tidak membuka halaman ini — mereka
+menerima pesannya di grup (dan tugasnya di halaman Tim HP). Hak akses mengikuti sistem izin yang sudah ada.
+
+## 11. Urutan kerja (1–2 milestone per sesi)
+
+| M | Isi | Hasil yang bisa dicoba |
+|---|---|---|
+| **M1** | Menu **Pesan Grup** + 5 template dari order yang sudah ada (Konfirmasi + PO to Kitchen terlampir, Jadwal persiapan, Loading & service, Delivery, Update) + Pesan bebas + pratinjau WA + palet emoji + Salin / Kirim (HP & laptop) | Atasan bisa mengabari order besok dari satu menu |
+| **M2** | Buku Orang + pemilih nama + cek bentrok + template baru: Penugasan, Belanja, Pengumuman/Meeting, Test Food + blok Pinjem alat & Kartu ucapan + simpan penugasan ke event | Semua pesan di screenshot bisa dibuat tanpa mengetik ulang |
+| **M3** | Riwayat + saran "belum dikabari" + Jadikan UPDATE + Template saya + draf otomatis | Tidak ada order yang lupa dikabari |
+| **M4** | Upgrade PO to Kitchen: isi ikut pesan, gabungan per tanggal, tanda REVISI | Satu sumber untuk teks, gambar PO, dan TV dapur |
+| M5 (opsional) | Bot kirim otomatis + mention beneran | Perlu keputusan §8 |
+
+## 12. Pertanyaan untuk Rama / atasan
+
+1. Siapa saja yang akan memakai menu ini selain atasan (Admin/Mbak Rakhma, kepala dapur, sales)?
+2. Grup tujuan selain "NEW Tim Captain TISKA" dan "NEW Tim Kitchen TISKA"? (mis. grup driver, grup belanja)
+3. Fase 2 nanti: pesan otomatis lebih baik terkirim atas nama nomor Admin Tiska, atau nomor khusus "Tiska Ops"?
