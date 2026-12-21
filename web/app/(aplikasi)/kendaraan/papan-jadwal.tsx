@@ -117,14 +117,14 @@ export function PapanMinggu({
                             {labelWaktu(p)} · {jenisPendek(p)}
                           </span>
                         </span>
-                        <span className="block truncate font-medium">{p.judul}</span>
-                      <TandaMemuat />
-</Link>
+                        <span className="line-clamp-2 font-medium">{p.judul}</span>
+                        <TandaMemuat />
+                      </Link>
                     ))}
                     <Link
                       href={alamat({ hari: t, jadwal: "baru", mobil: m.id, tanggal: t })}
                       scroll={false}
-                      className="mt-auto flex items-center justify-center gap-1 rounded-md py-1 text-xs text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-accent focus-visible:opacity-100"
+                      className="mt-auto flex items-center justify-center gap-1 rounded-md py-1 text-xs text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-accent focus-visible:opacity-100 pointer-coarse:opacity-100"
                       aria-label={`Jadwalkan ${m.nama}, ${labelTanggal(t)}`}
                     >
                       <Plus className="size-3.5" aria-hidden="true" />

@@ -21,6 +21,12 @@ import { KEPERLUAN, type Keperluan } from "@/lib/jadwal-mobil";
 
 import { hapusJadwal, type IsiJadwal, simpanJadwal } from "./actions";
 
+// Peringatan bentrok muncul di bawah isian: gulir ke sana supaya tidak luput (tombol berubah jadi "Tetap simpan").
+// Fungsi di level modul = ref stabil, jadi hanya jalan saat peringatan pertama kali muncul, bukan tiap ketik.
+function gulirKe(el: HTMLElement | null) {
+  el?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
+
 export type AwalJadwal = IsiJadwal & { supirLabel: string };
 export type OpsiEvent = { id: string; label: string; sub: string; tanggal: string | null };
 
@@ -208,7 +214,11 @@ export function FormJadwal({
             </label>
           </div>
           {bentrok.length ? (
-            <div role="alert" className="flex gap-3 rounded-[14px] bg-perhatian-halus p-4 text-sm text-perhatian">
+            <div
+              role="alert"
+              ref={gulirKe}
+              className="flex gap-3 rounded-[14px] bg-perhatian-halus p-4 text-sm text-perhatian"
+            >
               <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
               <div className="flex flex-col gap-1">
                 <p className="font-semibold">Mobil ini sudah dipakai di waktu itu:</p>

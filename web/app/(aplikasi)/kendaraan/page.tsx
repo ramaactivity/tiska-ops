@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 import { GulirRincian } from "../event/gulir-rincian";
 import { JUDUL, KARTU } from "../event/[id]/gaya";
 import { type AwalJadwal, FormJadwal, type OpsiEvent } from "./form-jadwal";
-import { FormKendaraan } from "./form-kendaraan";
+import { BarisKendaraan, FormKendaraan } from "./form-kendaraan";
 import { KalenderBulan, PapanMinggu, RincianHari } from "./papan-jadwal";
 
 export const metadata: Metadata = { title: "Kendaraan" };
@@ -188,8 +188,8 @@ export default async function HalamanKendaraan({ searchParams }: PageProps<"/ken
               <h2 className={cn(JUDUL, "pb-2")}>Mobil terdaftar</h2>
               <ul className="flex flex-col divide-y">
                 {semua.map((k) => (
-                  <li key={k.id.toString()} className="py-4 last:pb-0">
-                    <FormKendaraan k={{ id: k.id.toString(), name: k.name, plate: k.plate ?? "", capacity_note: k.capacity_note ?? "", active: k.active }} />
+                  <li key={k.id.toString()} className="py-3 last:pb-0">
+                    <BarisKendaraan k={{ id: k.id.toString(), name: k.name, plate: k.plate ?? "", capacity_note: k.capacity_note ?? "", active: k.active }} />
                   </li>
                 ))}
               </ul>
@@ -263,12 +263,13 @@ export default async function HalamanKendaraan({ searchParams }: PageProps<"/ken
                   </div>
                 </div>
                 {mobilSemua.length > 1 ? (
-                  <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Tampilkan mobil">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                  <div className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0" role="group" aria-label="Tampilkan mobil">
                     <Link
                       href={alamat({ saring: "" })}
                       scroll={false}
                       aria-pressed={!saring.length}
-                      className={cn(PIL, "border", !saring.length ? "border-primary bg-primary/[0.08] text-primary-strong" : "bg-card text-muted-foreground hover:text-foreground")}
+                      className={cn(PIL, "shrink-0 border", !saring.length ? "border-primary bg-primary/[0.08] text-primary-strong" : "bg-card text-muted-foreground hover:text-foreground")}
                     >
                       Semua mobil
                     </Link>
@@ -280,13 +281,14 @@ export default async function HalamanKendaraan({ searchParams }: PageProps<"/ken
                           href={ganti(v.id)}
                           scroll={false}
                           aria-pressed={aktif}
-                          className={cn(PIL, "border", aktif ? "border-primary bg-primary/[0.08] text-primary-strong" : "bg-card text-foreground hover:bg-accent")}
+                          className={cn(PIL, "shrink-0 border", aktif ? "border-primary bg-primary/[0.08] text-primary-strong" : "bg-card text-foreground hover:bg-accent")}
                         >
                           <Car className="size-4" aria-hidden="true" />
                           {v.nama}
                         </Link>
                       );
                     })}
+                  </div>
                     <span className="text-[13px] text-muted-foreground">
                       <span className="font-mono tabular-nums">{jumlahPakai}</span> pemakaian {bulanan ? "bulan" : "minggu"} ini
                     </span>
