@@ -2,11 +2,11 @@
  * Akun uji untuk tes browser oleh Claude (izin Rama 29 Okt 2026; 7 Des 2026: boleh
  * permanen, asal tidak tampil di aplikasi — disaring di lib/prisma.ts lewat awalan "ujitmp_").
  *
- *   node scripts/akun-uji.mjs buat <berkas-sandi.json>   membuat/mengaktifkan ujitmp_admin, ujitmp_finance, ujitmp_gudang, ujitmp_driver
- *   node scripts/akun-uji.mjs hapus                      menghapus keempatnya (dinonaktifkan bila sudah dipakai dokumen)
+ *   node scripts/akun-uji.mjs buat <berkas-sandi.json>   membuat/mengaktifkan akun ujitmp_* di daftar AKUN (satu per peran)
+ *   node scripts/akun-uji.mjs hapus                      menghapus semuanya (dinonaktifkan bila sudah dipakai dokumen)
  *
  * Sandi acak ditulis ke berkas (bukan dicetak) dan diganti setiap "buat".
- * Hanya empat nama di bawah yang pernah disentuh — akun lain tidak.
+ * Hanya nama di daftar AKUN yang pernah disentuh — akun lain tidak.
  */
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
@@ -21,6 +21,15 @@ const AKUN = [
   ["ujitmp_finance", "finance"],
   ["ujitmp_gudang", "gudang"],
   ["ujitmp_driver", "driver"],
+  // 21 Des 2026: Rama (owner) ingin melihat aplikasi dari sisi tiap karyawan.
+  ["ujitmp_captain", "captain"],
+  ["ujitmp_kepala_dapur", "kepala_dapur"],
+  ["ujitmp_dapur", "dapur"],
+  ["ujitmp_field", "field"],
+  ["ujitmp_sales", "sales"],
+  ["ujitmp_cost", "cost"],
+  ["ujitmp_bizdev", "bizdev"],
+  ["ujitmp_direksi", "direksi"],
 ];
 const [perintah, berkas] = process.argv.slice(2);
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DIRECT_DATABASE_URL, max: 1 }) });
