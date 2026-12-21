@@ -3,17 +3,19 @@
 import { useEffect, useRef } from "react";
 
 /**
- * HP: sesudah tanggal diketuk, gulir ke rincian hari itu — di layar sempit sel kalender hanya berisi titik,
- * jadi tanpa ini ketukan terasa tidak berbuat apa-apa. Layar lebar tidak digulir (nama acara sudah tampil di sel).
+ * Sesudah tanggal diketuk, bawa rincian hari itu ke layar bila masih di luar pandangan — tanpa ini ketukan terasa
+ * tidak berbuat apa-apa (HP: sel hanya berisi titik; laptop: rincian ada di bawah kalender). Digulir seperlunya
+ * ("nearest"), jadi kalender di atasnya sebisa mungkin tetap terlihat. Muat ulang halaman tidak ikut menggulir.
  */
 export function GulirRincian({ hari, target }: { hari: string | null; target: string }) {
   const awal = useRef(hari);
   useEffect(() => {
     if (!hari || hari === awal.current) return;
     awal.current = hari;
-    if (!window.matchMedia("(max-width: 767px)").matches) return;
+    const el = document.getElementById(target);
+    if (!el || el.getBoundingClientRect().top < window.innerHeight - 160) return;
     const halus = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    document.getElementById(target)?.scrollIntoView({ behavior: halus ? "smooth" : "auto", block: "start" });
+    el.scrollIntoView({ behavior: halus ? "smooth" : "auto", block: "nearest" });
   }, [hari, target]);
   return null;
 }

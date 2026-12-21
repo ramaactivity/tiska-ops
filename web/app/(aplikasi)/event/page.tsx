@@ -154,6 +154,7 @@ export default async function HalamanEvent({ searchParams }: PageProps<"/event">
           saya={saya}
           uang={uang}
           lihatProgram={bolehBuka(sesi.peran, "ikut-menu-pesta", izin)}
+          bolehJadwal={bolehBuka(sesi.peran, "kendaraan", izin)}
           bulan={typeof bulan === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(bulan) ? bulan : tglHariIni.slice(0, 7)}
           hari={typeof hari === "string" && /^\d{4}-\d{2}-\d{2}$/.test(hari) ? hari : null}
           hariIni={tglHariIni}

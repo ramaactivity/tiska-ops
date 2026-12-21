@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   type Agenda,
   jamAwal,
-  mobilPadaTanggal,
   perTanggal,
   tanggalAcara,
 } from "./kalender-pesanan";
@@ -52,46 +51,5 @@ describe("kalender pesanan", () => {
         )!,
       ].map((x) => x.kunci),
     ).toEqual(["a", "b", "c"]);
-  });
-
-  it("mobil: dipakai ke mana di tanggal itu, sisanya kosong", () => {
-    const hasil = mobilPadaTanggal(
-      [
-        { id: "1", nama: "Luxio", pelat: null },
-        { id: "2", nama: "Zenix", pelat: null },
-      ],
-      [
-        {
-          idMobil: "1",
-          tanggal: "2026-12-23",
-          jam: "10.00",
-          judul: "B",
-          kloter: 2,
-          href: "/",
-          supir: null,
-        },
-        {
-          idMobil: "1",
-          tanggal: "2026-12-23",
-          jam: "05.30",
-          judul: "A",
-          kloter: 1,
-          href: "/",
-          supir: "Pak Agil",
-        },
-        {
-          idMobil: "1",
-          tanggal: "2026-12-24",
-          jam: "05.30",
-          judul: "C",
-          kloter: 1,
-          href: "/",
-          supir: null,
-        },
-      ],
-      "2026-12-23",
-    );
-    expect(hasil[0].tugas.map((t) => t.judul)).toEqual(["A", "B"]);
-    expect(hasil[1].tugas).toEqual([]);
   });
 });

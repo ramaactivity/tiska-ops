@@ -19,17 +19,6 @@ export type Agenda = {
   idEvent: string | null;
 };
 
-/** Satu mobil dipakai satu kloter pada satu tanggal. */
-export type PakaiMobil = {
-  idMobil: string;
-  tanggal: string;
-  jam: string;
-  judul: string;
-  kloter: number;
-  href: string;
-  supir: string | null;
-};
-
 /** Jam pertama dari teks sesi ("11.00–13.00", "jam 9:30", "Makan siang 12.00") → "11.00"; tanpa jam → null. */
 export function jamAwal(teks: string | null | undefined): string | null {
   const c = teks ? /(\d{1,2})[.:](\d{2})/.exec(teks) : null;
@@ -81,18 +70,4 @@ export function perTanggal(agenda: Agenda[]): Map<string, Agenda[]> {
         a.judul.localeCompare(b.judul, "id"),
     );
   return peta;
-}
-
-/** Status tiap mobil pada satu tanggal: dipakai ke mana saja (urut jam), atau kosong. */
-export function mobilPadaTanggal(
-  mobil: { id: string; nama: string; pelat: string | null }[],
-  pakai: PakaiMobil[],
-  tanggal: string,
-) {
-  return mobil.map((m) => ({
-    ...m,
-    tugas: pakai
-      .filter((p) => p.idMobil === m.id && p.tanggal === tanggal)
-      .sort((a, b) => a.jam.localeCompare(b.jam)),
-  }));
 }

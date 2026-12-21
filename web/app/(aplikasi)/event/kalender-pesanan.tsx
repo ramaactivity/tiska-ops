@@ -1,17 +1,18 @@
-import { Car, ChevronLeft, ChevronRight, ExternalLink } from "lucide-react";
+import { Car, ChevronLeft, ChevronRight } from "lucide-react";
 
+import { MobilHari } from "@/components/mobil-hari";
+import { TandaMemuat } from "@/components/tanda-memuat";
 import { BilahProgres } from "@/components/progres-pesanan";
 import Link from "@/components/ui/intent-link";
-import { namaGrup } from "@/lib/buku-orang";
 import { semuaLibur } from "@/lib/cuti";
 import { eventMiliknya } from "@/lib/event-akses";
 import { CARA_LAYANAN } from "@/lib/hitung/event";
 import { progresEvent } from "@/lib/hitung/progres-event";
+import { padaTanggal } from "@/lib/jadwal-mobil";
+import { bacaPemakaian, daftarMobilAktif } from "@/lib/jadwal-mobil-data";
 import {
   type Agenda,
   type JenisAgenda,
-  mobilPadaTanggal,
-  type PakaiMobil,
   perTanggal,
   tanggalAcara,
 } from "@/lib/kalender-pesanan";
@@ -57,17 +58,19 @@ const teks = (d: Date) => d.toISOString().slice(0, 10);
 
 /**
  * Kalender Pesanan & Event (D-275): sebulan penuh — event, pesanan disetujui yang belum jadi event, antar Ikut Menu
- * Pesta, tanggal merah — lalu rincian hari terpilih beserta mobil yang terpakai/kosong (dari kloter tab Tim & kirim).
+ * Pesta, tanggal merah — lalu rincian hari terpilih beserta mobil yang terpakai/kosong (D-277: kloter tab Tim & kirim + jadwal halaman Kendaraan).
  */
 export async function KalenderPesanan({
   sesi,
   saya,
   uang,
   lihatProgram,
+  bolehJadwal,
   bulan,
   hari,
   hariIni,
 }: {
+  bolehJadwal: boolean;
   sesi: Sesi;
   saya: boolean;
   uang: boolean;
@@ -90,7 +93,7 @@ export async function KalenderPesanan({
   const rentang = { gte: dari, lte: sampai };
   const milikSaya = BigInt(sesi.id);
 
-  const [event, belum, program, mobil, kloter, libur] = await Promise.all([
+  const [event, belum, program, mobil, pakai, libur] = await Promise.all([
     prisma.events.findMany({
       where: {
         ...eventMiliknya(sesi),
@@ -139,48 +142,8 @@ export async function KalenderPesanan({
           },
         })
       : Promise.resolve([]),
-    prisma.vehicles.findMany({
-      where: { active: true },
-      orderBy: { name: "asc" },
-      select: { id: true, name: true, plate: true },
-    }),
-    // Mobil dilihat lintas semua acara (bukan hanya milik sales ini): yang penting tahu mobilnya sudah terpakai.
-    prisma.event_kloters.findMany({
-      where: {
-        date: rentang,
-        events: { status: { not: "batal" } },
-        event_assignments: { some: { vehicle_id: { not: null } } },
-      },
-      select: {
-        date: true,
-        no: true,
-        depart_time: true,
-        program_id: true,
-        retail_programs: { select: { id: true } },
-        events: {
-          select: {
-            id: true,
-            name: true,
-            customers: { select: { name: true } },
-          },
-        },
-        event_assignments: {
-          where: { vehicle_id: { not: null } },
-          orderBy: { sort: "asc" },
-          select: {
-            vehicle_id: true,
-            role: true,
-            person_name: true,
-            users: {
-              select: {
-                name: true,
-                team_contacts: { select: { name: true, active: true } },
-              },
-            },
-          },
-        },
-      },
-    }),
+    daftarMobilAktif(),
+    bacaPemakaian(grid[0].tanggal, grid[grid.length - 1].tanggal),
     semuaLibur(),
   ]);
 
@@ -232,36 +195,6 @@ export async function KalenderPesanan({
     })),
   ];
   const peta = perTanggal(agenda);
-  const pakai: PakaiMobil[] = kloter.flatMap((k) => {
-    const sudah = new Set<string>();
-    return k.event_assignments.flatMap((a) => {
-      const id = a.vehicle_id!.toString();
-      if (sudah.has(id)) return [];
-      sudah.add(id);
-      // Penanggung mobil: driver di mobil itu bila ada, selain itu orang pertama yang naik.
-      const supir =
-        k.event_assignments.find(
-          (x) => x.vehicle_id === a.vehicle_id && x.role === "driver",
-        ) ?? a;
-      return [
-        {
-          idMobil: id,
-          tanggal: teks(k.date),
-          jam: k.depart_time,
-          kloter: k.no,
-          judul: k.program_id
-            ? "Antar Ikut Menu Pesta"
-            : k.events.name && k.events.name !== "Event"
-              ? `${k.events.customers.name} · ${k.events.name}`
-              : k.events.customers.name,
-          href: k.retail_programs
-            ? `/ikut-menu-pesta/${k.retail_programs.id}`
-            : `/event/${k.events.id}?tab=tim`,
-          supir: supir.users ? namaGrup(supir.users) : supir.person_name,
-        },
-      ];
-    });
-  });
   const merah = new Map(libur.map((l) => [l.tanggal, l.nama]));
   const progres = new Map(
     event.map((e) => [
@@ -283,13 +216,9 @@ export async function KalenderPesanan({
     teks(new Date(Date.UTC(y, m + n, 1))).slice(0, 7);
   const agendaHari = peta.get(pilih) ?? [];
   const adaJam = agendaHari.some((a) => a.jam);
-  const mobilHari = mobilPadaTanggal(
-    mobil.map((v) => ({ id: v.id.toString(), nama: v.name, pelat: v.plate })),
-    pakai,
-    pilih,
-  );
   const terpakai = (t: string) =>
-    new Set(pakai.filter((p) => p.tanggal === t).map((p) => p.idMobil)).size;
+    new Set(pakai.filter((p) => padaTanggal(p, t)).map((p) => p.idMobil))
+      .size;
   const jumlahBulan = diBulan.reduce(
     (n, g) => n + (peta.get(g.tanggal)?.length ?? 0),
     0,
@@ -373,7 +302,7 @@ export async function KalenderPesanan({
               <div
                 key={g.tanggal}
                 className={cn(
-                  "relative flex min-h-16 flex-col border-r border-b border-border-row p-1.5 [&:nth-child(7n)]:border-r-0 md:min-h-[120px] md:p-2",
+                  "group relative flex min-h-16 flex-col border-r border-b border-border-row p-1.5 [&:nth-child(7n)]:border-r-0 md:min-h-[120px] md:p-2",
                   !g.diBulanIni && "bg-muted/30",
                   dipilih && "bg-primary/[0.05]",
                 )}
@@ -383,8 +312,10 @@ export async function KalenderPesanan({
                   scroll={false}
                   aria-label={`${hariPanjang.format(keDb(g.tanggal))}: ${isi.length ? `${isi.length} agenda` : "kosong"}${libur ? `, ${libur}` : ""}`}
                   aria-current={dipilih ? "date" : undefined}
-                  className="absolute inset-0 rounded-none outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-inset"
-                />
+                  className="absolute inset-0 rounded-none outline-none transition-colors hover:bg-primary/[0.05] focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-inset"
+                >
+                  <TandaMemuat />
+                </Link>
                 <div className="pointer-events-none relative flex items-center justify-between gap-1">
                   <span
                     className={cn(
@@ -393,7 +324,7 @@ export async function KalenderPesanan({
                         ? "bg-primary font-semibold text-primary-foreground"
                         : dipilih
                           ? "font-semibold text-primary-strong ring-2 ring-primary"
-                          : "",
+                          : "transition-shadow group-hover:ring-1 group-hover:ring-primary/40",
                       !g.diBulanIni &&
                         g.tanggal !== hariIni &&
                         "text-subtle-foreground",
@@ -443,7 +374,7 @@ export async function KalenderPesanan({
                       <Link
                         href={a.href}
                         className={cn(
-                          "block truncate rounded-md px-1.5 py-0.5 text-xs font-medium transition-colors",
+                          "relative block truncate rounded-md px-1.5 py-0.5 text-xs font-medium transition-colors",
                           GAYA[a.jenis].chip,
                         )}
                         title={[a.jam, a.judul, a.keterangan]
@@ -456,6 +387,7 @@ export async function KalenderPesanan({
                           </span>
                         ) : null}
                         {a.judul}
+                      <TandaMemuat />
                       </Link>
                     </li>
                   ))}
@@ -541,61 +473,15 @@ export async function KalenderPesanan({
           <h2 className={JUDUL}>Mobil</h2>
           <p className="pt-1 pb-5 text-sm text-muted-foreground">
             {mobil.length
-              ? `${mobilHari.filter((x) => !x.tugas.length).length} dari ${mobil.length} mobil kosong. Terisi dari kloter di tab Tim & kirim.`
-              : "Belum ada mobil terdaftar."}
+              ? `${mobil.length - new Set(pakai.filter((p) => padaTanggal(p, pilih)).map((p) => p.idMobil)).size} dari ${mobil.length} mobil kosong. Dari kloter tab Tim & kirim dan jadwal di halaman Kendaraan.`
+              : null}
           </p>
-          <ul className="flex flex-col divide-y">
-            {mobilHari.map((v) => (
-              <li
-                key={v.id}
-                className="flex flex-col gap-1.5 py-3 first:pt-0 last:pb-0"
-              >
-                <span className="flex items-center justify-between gap-3">
-                  <span className="flex min-w-0 items-center gap-2">
-                    <Car
-                      className="size-4 shrink-0 text-muted-foreground"
-                      aria-hidden="true"
-                    />
-                    <span className="font-medium">{v.nama}</span>
-                    {v.pelat ? (
-                      <span className="truncate font-mono text-xs text-muted-foreground">
-                        {v.pelat}
-                      </span>
-                    ) : null}
-                  </span>
-                  <span
-                    className={cn(
-                      "shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium",
-                      v.tugas.length
-                        ? "bg-primary/[0.08] text-primary-strong"
-                        : "bg-lunas-halus text-lunas",
-                    )}
-                  >
-                    {v.tugas.length
-                      ? `Terpakai${v.tugas.length > 1 ? ` ${v.tugas.length}×` : ""}`
-                      : "Kosong"}
-                  </span>
-                </span>
-                {v.tugas.map((t) => (
-                  <Link
-                    key={`${t.href}-${t.kloter}-${t.jam}`}
-                    href={t.href}
-                    className="group flex items-baseline gap-2 pl-6 text-sm text-muted-foreground"
-                  >
-                    <span className="font-mono tabular-nums">{t.jam}</span>
-                    <span className="min-w-0 truncate group-hover:text-foreground group-hover:underline group-hover:underline-offset-4">
-                      {t.judul} · kloter {t.kloter}
-                      {t.supir ? ` · ${t.supir}` : ""}
-                    </span>
-                    <ExternalLink
-                      className="size-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-100"
-                      aria-hidden="true"
-                    />
-                  </Link>
-                ))}
-              </li>
-            ))}
-          </ul>
+          <MobilHari
+            mobil={mobil}
+            pakai={pakai}
+            tanggal={pilih}
+            bolehJadwal={bolehJadwal}
+          />
         </section>
       </div>
     </div>
