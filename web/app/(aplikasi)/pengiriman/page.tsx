@@ -1,4 +1,4 @@
-import { FileText, MapPin, PackageCheck } from "lucide-react";
+import { FileText, MapPin, PackageCheck, Truck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "@/components/ui/intent-link";
 
@@ -7,6 +7,7 @@ import { DaftarMenuRingkas } from "@/components/daftar-menu-ringkas";
 import { ChipStatus } from "@/components/lencana-status";
 import { SaringStatus } from "@/components/saring-status";
 import { Button } from "@/components/ui/button";
+import { daftarOrang } from "@/lib/buku-orang-data";
 import { eventMiliknya } from "@/lib/event-akses";
 import { bolehUbahEvent } from "@/lib/peran";
 import { PESANAN_DIHITUNG } from "@/lib/ikut-menu-pesta";
@@ -106,16 +107,11 @@ export default async function HalamanPengiriman({ searchParams }: PageProps<"/pe
     ...belumInvoice.map((t) => ({ kunci: `i${t.id}`, href: `/tagihan/${t.id}`, nomor: t.invoice_number, tanggal: t.invoice_event_dates[0]?.event_date ?? t.event_date, jam: t.event_time, venue: t.venue, nama: t.customers.name, idQuotation: undefined, idInvoice: t.id.toString() })),
   ].sort((a, b) => (a.tanggal?.getTime() ?? Infinity) - (b.tanggal?.getTime() ?? Infinity));
   const ubah = bolehUbahEvent(sesi.peran);
-  // Pilihan driver: akun driver dulu, lalu captain/lapangan; kendaraan aktif.
-  const [akun, kendaraan] = ubah
-    ? await Promise.all([
-        prisma.users.findMany({ where: { is_active: true, role: { in: ["driver", "captain", "field"] } }, orderBy: { name: "asc" }, select: { id: true, name: true, role: true } }),
-        prisma.vehicles.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
-      ])
+  // Pilihan driver dari Buku Orang (staf + driver luar tanpa akun), yang biasa jadi driver di atas; kendaraan aktif.
+  const [orang, kendaraan] = ubah
+    ? await Promise.all([daftarOrang(), prisma.vehicles.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } })])
     : [[], []];
-  const opsiDriver = [...akun]
-    .sort((a, b) => Number(b.role === "driver") - Number(a.role === "driver"))
-    .map((u) => ({ id: u.id.toString(), label: `${u.name} · ${u.role}` }));
+  const opsiDriver = [...orang].sort((a, b) => Number(b.peran === "driver") - Number(a.peran === "driver"));
   const opsiKendaraan = kendaraan.map((k) => ({ nilai: k.id.toString(), label: k.name }));
   // Ikut Menu Pesta (D-117): pesanan retail per alamat, dikelola di halaman programnya.
   const program = await prisma.retail_programs.findMany({
@@ -215,8 +211,13 @@ export default async function HalamanPengiriman({ searchParams }: PageProps<"/pe
                     </Link>
                     <p className="text-sm text-muted-foreground">
                       {total} pesanan · {p.event_kloters.length ? p.event_kloters.map((k) => `kloter ${k.no} ${k.depart_time}`).join(", ") : "belum ada kloter"}
-                      {driver.length ? ` · 🚐 ${driver.join(", ")}` : ""}
                     </p>
+                    {driver.length ? (
+                      <p className="flex items-center gap-1.5 pt-0.5 text-sm text-muted-foreground">
+                        <Truck className="size-3.5 shrink-0" aria-hidden="true" />
+                        {driver.join(", ")}
+                      </p>
+                    ) : null}
                   </div>
                   <ChipStatus
                     label={total && diantar === total ? "Semua diantar" : diantar ? `${diantar}/${total} diantar` : belum ? `${belum} belum masuk kloter` : "Belum berangkat"}
@@ -275,15 +276,19 @@ export default async function HalamanPengiriman({ searchParams }: PageProps<"/pe
                   const jamPesanan = jamPertama(jamEvent(e));
                   const petugas = [...new Set(kloter.flatMap((k) => k.event_assignments.filter((a) => a.role === "driver" || a.role === "captain").map((a) => `${a.users?.name ?? a.person_name}${a.vehicles ? ` (${a.vehicles.name})` : ""}`)))];
                   return (
-                    <li key={e.id.toString()} className="flex flex-wrap items-start gap-x-4 gap-y-2 border-b border-border-row px-4 py-4 last:border-0">
-                      <div className="w-16 shrink-0">
+                    <li key={e.id.toString()} className="flex flex-col gap-x-4 gap-y-1 border-b border-border-row px-4 py-4 last:border-0 sm:flex-row sm:items-start">
+                      {/* HP: jam satu baris di atas nama supaya isi kartu selebar layar; layar lebar: kolom jam di kiri. */}
+                      <div className="flex shrink-0 items-baseline gap-1.5 sm:w-16 sm:flex-col sm:gap-0">
                         <span className="font-mono text-[1.1875rem] font-semibold">{jam}</span>
-                        <span className="block text-xs text-muted-foreground">{e.service_mode === "ambil" ? "diambil" : "berangkat"}</span>
+                        <span className="text-xs text-muted-foreground">{e.service_mode === "ambil" ? "diambil" : "berangkat"}</span>
                       </div>
                       <div className="min-w-0 flex-1">
-                        <Link href={`/event/${e.id}`} className="text-[1.0625rem] font-medium hover:underline">
-                          {e.customers.name}
-                        </Link>
+                        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+                          <Link href={`/event/${e.id}`} className="text-[1.0625rem] font-medium hover:underline">
+                            {e.customers.name}
+                          </Link>
+                          <ChipStatus label={status.label} nada={status.nada} />
+                        </div>
                         <p className="flex items-start gap-1 text-sm text-muted-foreground">
                           <MapPin className="mt-0.5 size-3.5 shrink-0" />
                           <span>{e.service_mode === "ambil" ? "Diambil di Tiska" : e.venue || e.address || "Alamat belum diisi"}</span>
@@ -294,12 +299,21 @@ export default async function HalamanPengiriman({ searchParams }: PageProps<"/pe
                             baris={e.event_items.map((i) => ({ jumlah: teksJumlahBaris({ qty: i.qty, pax: i.pax ?? undefined, unit: i.unit || "pax" }), nama: i.item_name }))}
                           />
                         </div>
-                        <p className="mt-3 text-xs text-muted-foreground">
-                          {petugas.length ? `🚐 ${petugas.join(", ")}` : "Driver belum ditugaskan"}
-                          <span className="nomor-dokumen ml-2 text-subtle-foreground">{nomorEvent(e)}</span>
+                        <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                          {petugas.length ? (
+                            <span className="flex items-center gap-1.5 font-medium">
+                              <Truck className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                              {petugas.join(", ")}
+                            </span>
+                          ) : e.service_mode === "ambil" ? (
+                            <span className="text-muted-foreground">Diambil customer</span>
+                          ) : (
+                            <span className="text-muted-foreground">Driver belum ditugaskan</span>
+                          )}
+                          <span className="nomor-dokumen text-xs text-subtle-foreground">{nomorEvent(e)}</span>
                         </p>
-                        {ubah && e.service_mode !== "ambil" ? (
-                          <div className="mt-3">
+                        <div className="mt-3 flex flex-wrap items-center gap-2">
+                          {ubah && e.service_mode !== "ambil" ? (
                             <TugaskanDriver
                               idEvent={e.id.toString()}
                               jamAwal={kloter[0]?.depart_time ?? (jamPesanan ? keBerangkat(jamPesanan, jamEvent(e)) : "")}
@@ -316,13 +330,9 @@ export default async function HalamanPengiriman({ searchParams }: PageProps<"/pe
                               teksWa={driverKloter.some((d) => d.driver.length) ? briefDelivery({ pemesan: e.customers.name, kloter: driverKloter }) : null}
                               orang={opsiDriver}
                               kendaraan={opsiKendaraan}
+                              utama={!lalu}
                             />
-                          </div>
-                        ) : null}
-                      </div>
-                      <div className="flex basis-full flex-wrap items-center gap-2 pl-20 sm:basis-auto sm:flex-col sm:items-end sm:justify-start sm:pl-0">
-                        <ChipStatus label={status.label} nada={status.nada} />
-                        <div className="flex flex-wrap justify-end gap-1.5">
+                          ) : null}
                           {(kloter.length ? kloter : [null]).map((k) => (
                             <Button
                               key={k?.id.toString() ?? "semua"}
