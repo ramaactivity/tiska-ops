@@ -1,0 +1,59 @@
+# Dekor & perlengkapan event (D-276)
+
+Permintaan Rama, 21 Des 2026: "kalau soal dekorasi dan peralatan enaknya gimana ya biar lebih canggih… lebih mudah
+mengatur2nya"; "setiap event yang kita pasang buffet atau food stall pasti ada dekorasinya, jadi pengen di detailnya ada
+juga"; "pengen ada juga buat upload denah / floor plan"; "gas M1".
+
+## Kondisi sebelum (data 21 Des 2026)
+
+- Menu Peralatan: 66 alat (11 dekor), **stok semuanya belum dihitung**. Peralatan per event (`event_equipment`): 0 baris.
+  Biaya Sewa (`rental_costs`): 0 baris. Vendor terdaftar: 1 (Oke Print).
+- Kenyataannya dekor diurus Mbak Ari lewat WA: PO ke **Melati Florist (Bp. Tharmin)** dan catatan di pesan Loading
+  ("📌 Catatan Perlengkapan Alat", "Catatan Serving Stall", "Pinjem alat: Sangkar Burung").
+
+## Pola PO florist (dua PO asli, 11 & 17 Des 2026)
+
+- Dekor disusun **per area**: Area VIP · Area Reg. Buffet · Stall/ Gubukan & Dessert (+ meja tamu, panggung, dll).
+- Baris: nama = jumlah set (@harga) = subtotal; **warna bunga** per event ("Putih-Hijau-Kuning" / "BEBAS").
+- Satu PO bisa memuat **beberapa event** dengan tanggal ambil yang sama; ditutup total + rekening vendor.
+- Harga vendor ≠ harga ke klien (bunga buffet 200rb vs 350rb di S&K; RT 50rb vs 75rb) → harga vendor = **biaya**,
+  hanya `bolehLihatBiaya` (owner, admin, finance, cost), disaring di server.
+
+## M1 — sudah dibangun
+
+Tab **Dekor & denah** di halaman event (`/event/<id>?tab=dekor`):
+
+1. **Dekor & perlengkapan per area** — tema/warna bunga, tanggal & jam bunga diambil, lalu per area: barang, jumlah +
+   satuan, sumber (Vendor / Milik Tiska / Beli putus), vendor, harga vendor per satuan (hanya peran biaya), catatan.
+   Nama barang memakai saran dari daftar harga vendor + alat milik Tiska (kategori dekor/meja/napkin/kursi/penghangat);
+   memilih saran mengisi vendor, satuan, dan harga.
+2. **Isi dekor standar** dari isi pesanan (`saranDekor`, lib/dekor.ts): ada VIP → bunga VIP buffet + centerpiece RT
+   (pax VIP ÷ 10); ada buffet → bunga buffet; stall = baris di bawah judul STALL/GUBUKAN sampai total/bonus/kru →
+   bunga sudut gawangan; ada dessert → area dessert. Diuji dengan pesanan Resepsi Ibu Usi (7 stall, VIP 50 pax → 5 RT,
+   sama dengan PO aslinya). Usulan, bukan simpan otomatis.
+3. **PO ke vendor** (hanya peran biaya): satu PO per vendor × tanggal ambil, menggabungkan semua event yang ambil di
+   vendor & tanggal itu, format persis PO Mbak Ari (`teksPoVendor`). Tombol Salin + Kirim ke WhatsApp (wa.me; tanpa nomor
+   vendor = pilih kontak). Aplikasi tidak mengirim apa pun sendiri. "Pesanan an" = orang yang membuka PO (nama panggilan +
+   HP dari profil Tim); nomor HP & rekening tidak ditulis di kode.
+4. **Daftar harga vendor** (`supplier_items`) terisi sendiri: harga yang diketik peran biaya disimpan sebagai harga
+   terbaru barang itu. Peran tanpa izin biaya (sales) tetap bisa menyusun dekor; harganya diambil dari daftar harga /
+   harga lama di server.
+5. **Pesan Loading & service** (Pesan Grup / halaman event) memuat blok `💐 *Dekor (tema):*` per area + "Dekor diambil di
+   Melati Florist: <tanggal jam>" — tanpa harga, di pesan pertama event.
+6. **Denah / floor plan**: unggah gambar (JPG/PNG/WEBP) atau PDF, ≤ 20 MB, banyak sekaligus, langsung ke R2
+   (`denah/<event>/<acak>`). Semua yang membuka event bisa melihat; hapus lewat dialog.
+
+Data awal: Melati Florist (kontak Bp. Tharmin, rekening dari PO) + 6 harga dari dua PO; dekor Resepsi Ibu Usi (event 75)
+dari PO 11 Des.
+
+**Tidak otomatis jadi biaya event.** Biaya bunga selama ini bisa masuk lewat RAB Pak Sur (kategori "Bunga & Dekorasi",
+D-146) atau Biaya Sewa (D-147); menulisnya otomatis dari dekor berisiko dobel. Total biaya vendor tampil di tab Dekor
+untuk peran biaya; pencatatan biaya tetap lewat jalur yang ada.
+
+## Berikutnya
+
+- **M2**: barang sewa lain (chair cover, taplak, napkin, tenda, panggung, pager, kursi futura, meja RT) — mana milik
+  Tiska, mana sewa ke vendor siapa (pertanyaan untuk Mbak Ari); hitung stok milik Tiska + cek sisa per tanggal; PO vendor
+  sewa; dekor tambahan yang belum ditagih ke klien → peringatan.
+- **M3**: checklist muat & pulang dari HP kapten + foto rusak/hilang.
+- **M4**: foto hasil setup per event → "Pakai dekor event lain".

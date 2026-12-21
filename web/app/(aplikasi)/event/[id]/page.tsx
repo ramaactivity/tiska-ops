@@ -38,6 +38,7 @@ import { cariBentrok } from "@/lib/hitung/penugasan";
 import { ubahStatusEvent } from "../actions";
 import { AlihkanPenanggungJawab, FormInfoEvent, PilihStatusEvent, SalinTeks, TombolPerbarui } from "./aksi-event";
 import { type KloterTampil, PenugasanEvent } from "./penugasan";
+import { DekorEvent } from "./dekor-event";
 import { PeralatanEvent } from "./peralatan-event";
 import { KartuPembatalan } from "./kartu-pembatalan";
 import { DaftarAset } from "../../aset/daftar-aset";
@@ -126,6 +127,8 @@ export default async function HalamanDetailEvent({ params, searchParams }: PageP
       event_items: { orderBy: { sort: "asc" } },
       // Perlengkapan dibawa untuk pesan Jadwal Loading Set Up (nama & jumlah saja, tanpa biaya sewa).
       event_equipment: { orderBy: { id: "asc" }, select: { item_name: true, qty: true } },
+      // Dekor per area untuk pesan Jadwal Loading (D-276) — tanpa harga vendor.
+      event_decor: { orderBy: { sort: "asc" }, select: { area: true, item_name: true, qty: true, unit: true, note: true, source: true, suppliers: { select: { name: true } } } },
       event_preps: { select: { data: true } },
       event_changes: { orderBy: { change_no: "desc" }, include: { users: { select: { name: true } } } },
       basts: { orderBy: { signed_at: "asc" }, select: { id: true, bast_number: true, receiver_name: true, condition: true, note: true, signed_at: true, event_kloters: { select: { no: true } } } },
@@ -312,7 +315,7 @@ export default async function HalamanDetailEvent({ params, searchParams }: PageP
       tombol: bayar,
     },
   };
-  const TAB = ["menu", "tim", "persiapan", ...(adaDokumentasi ? ["dokumentasi"] : []), "riwayat"];
+  const TAB = ["menu", "dekor", "tim", "persiapan", ...(adaDokumentasi ? ["dokumentasi"] : []), "riwayat"];
   // Persiapan acara besar H-n (docs/25 #5).
   const persiapan = e.event_preps ? Persiapan.safeParse(e.event_preps.data) : null;
   if (persiapan && !persiapan.success) console.error(`[persiapan] event ${e.id} tidak sah`, persiapan.error.issues.slice(0, 3));
@@ -385,6 +388,7 @@ export default async function HalamanDetailEvent({ params, searchParams }: PageP
           pilihan={[
             { nilai: "", label: "Ringkasan" },
             { nilai: "menu", label: "Menu", jumlah: e.event_items.length },
+            { nilai: "dekor", label: "Dekor & denah" },
             { nilai: "tim", label: ambilSendiri ? "Pengambilan" : "Tim & kirim" },
             { nilai: "persiapan", label: "Persiapan" },
             ...(adaDokumentasi ? [{ nilai: "dokumentasi", label: "Dokumentasi" }] : []),
@@ -668,6 +672,8 @@ export default async function HalamanDetailEvent({ params, searchParams }: PageP
           <PeralatanEvent idEvent={e.id} tanggal={e.first_date} />
         </div>
       ) : null}
+
+      {tab === "dekor" ? <DekorEvent idEvent={e.id} sesi={sesi} /> : null}
 
       {tab === "persiapan" ? (
         tanggalEvent[0] ? (

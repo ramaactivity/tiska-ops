@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { briefKonfirmasi, briefPersiapan, briefUpdate, geserJam } from "./brief";
+import { briefJadwalTim, briefKonfirmasi, briefPersiapan, briefUpdate, geserJam } from "./brief";
 
 describe("brief Konfirmasi New Order (07-BRIEF §1, format Okt 2026 — D-112)", () => {
   const rahmi = {
@@ -148,5 +148,24 @@ describe("brief Jadwal Persiapan Order (07-BRIEF §5)", () => {
   it("geserJam berputar lewat tengah malam & menerima titik dua", () => {
     expect(geserJam("01:00", -150)).toBe("22.30");
     expect(geserJam("7.5", 0)).toBe("07.05");
+  });
+});
+
+describe("briefJadwalTim — blok dekor (D-276)", () => {
+  const dasar = {
+    acara: "Resepsi Ibu Usi",
+    tempat: "NEOS Royal Club",
+    tanggal: "2026-12-12",
+    setup: true,
+    picEo: null,
+    picSales: null,
+    perlengkapan: [],
+    dekor: "💐 *Dekor (Putih-Hijau-Kuning):*",
+    kloter: [{ no: 1, jam: "05.00", catatan: null, anggota: [] }],
+  };
+  it("ikut di pesan pertama event, tidak diulang di hari H setelah set-up", () => {
+    expect(briefJadwalTim({ ...dasar, hariKe: -1, adaSetupSebelumnya: false })).toContain("💐 *Dekor");
+    expect(briefJadwalTim({ ...dasar, hariKe: 0, adaSetupSebelumnya: false })).toContain("💐 *Dekor");
+    expect(briefJadwalTim({ ...dasar, hariKe: 0, adaSetupSebelumnya: true })).not.toContain("💐");
   });
 });

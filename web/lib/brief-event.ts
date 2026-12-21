@@ -3,6 +3,8 @@ import type { Prisma } from "@prisma/client";
 import { briefDelivery, briefJadwalTim, briefKonfirmasi, briefUpdate, emoji } from "@/lib/brief";
 import { type AnggotaTim, namaGrup } from "@/lib/buku-orang";
 import { namaTempat } from "@/lib/dapur-layar";
+import { teksDekorTim } from "@/lib/dekor";
+import { tanggalGrup } from "@/lib/pesan-grup";
 import { teksJumlahBaris } from "@/lib/uang";
 
 /* ==========================================================================
@@ -16,6 +18,7 @@ export const PILIH_BRIEF = {
   users_events_pic_user_idTousers: { select: { name: true } },
   event_items: { orderBy: { sort: "asc" } },
   event_equipment: { orderBy: { id: "asc" }, select: { item_name: true, qty: true } },
+  event_decor: { orderBy: { sort: "asc" }, select: { area: true, item_name: true, qty: true, unit: true, note: true, source: true, suppliers: { select: { name: true } } } },
   event_changes: { orderBy: { change_no: "desc" } },
   event_kloters: {
     // Kloter antar Ikut Menu Pesta dikelola di halaman programnya (D-117).
@@ -90,9 +93,24 @@ export function briefTimEvent(e: EventBrief): { tanggal: string; judul: string; 
         picEo: e.eo_name,
         picSales: e.users_events_pic_user_idTousers?.name ?? null,
         perlengkapan: e.event_equipment.map((x) => ({ nama: x.item_name, qty: x.qty })),
+        dekor: dekorTim(e),
         kloter: kloter.filter((k) => k.tanggal === t),
       }),
     };
+  });
+}
+
+/** Blok dekor event untuk tim (tanpa harga): per area + kapan & di mana bunga diambil (D-276). */
+function dekorTim(e: EventBrief): string {
+  const vendor = [...new Set(e.event_decor.flatMap((d) => (d.source === "vendor" && d.suppliers ? [d.suppliers.name] : [])))];
+  const ambil =
+    vendor.length && e.decor_pickup_date
+      ? `Dekor diambil di ${vendor.join(" & ")}: ${tanggalGrup(tgl(e.decor_pickup_date))}${e.decor_pickup_time ? ` ${e.decor_pickup_time} WIB` : ""}`
+      : null;
+  return teksDekorTim({
+    tema: e.decor_theme,
+    ambil,
+    baris: e.event_decor.map((d) => ({ area: d.area, nama: d.item_name, qty: Number(d.qty), satuan: d.unit, catatan: d.note ?? "" })),
   });
 }
 

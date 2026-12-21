@@ -128,6 +128,8 @@ export type BriefJadwalTim = {
   picSales: string | null;
   /** Perlengkapan dibawa (Peralatan event) — dicantumkan di pesan set-up pertama. Tanpa harga. */
   perlengkapan: { nama: string; qty: number }[];
+  /** Blok dekor siap tempel (lib/dekor teksDekorTim, D-276) — ikut di pesan pertama event (set-up / hari H tanpa set-up sebelumnya). */
+  dekor?: string;
   kloter: {
     no: number;
     jam: string;
@@ -186,6 +188,7 @@ export function briefJadwalTim(b: BriefJadwalTim): string {
     out.push("———————————————", "🧺 *Perlengkapan dibawa:*");
     b.perlengkapan.forEach((p, n) => out.push(`${n + 1}. ${p.nama} = ${p.qty}`));
   }
+  if (b.dekor && !b.adaSetupSebelumnya && b.hariKe <= 0) out.push("———————————————", b.dekor);
   return out.join("\n");
 }
 
