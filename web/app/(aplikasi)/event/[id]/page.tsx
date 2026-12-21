@@ -7,7 +7,7 @@ import { notFound } from "next/navigation";
 import { Halaman, Pil } from "@/components/halaman";
 import { SaringStatus } from "@/components/saring-status";
 import { StatusTagihan } from "@/components/lencana-status";
-import { LangkahProgres } from "@/components/progres-pesanan";
+import { LangkahProgres, type Panduan } from "@/components/langkah-progres";
 import { Button } from "@/components/ui/button";
 import { LABEL_STATUS_PR, type StatusPr } from "@/lib/belanja";
 import { progresEvent } from "@/lib/hitung/progres-event";
@@ -30,10 +30,12 @@ import { wajibIzin } from "@/lib/rbac";
 import { briefUpdate } from "@/lib/brief";
 import { briefKonfirmasiEvent, briefTimEvent } from "@/lib/brief-event";
 import { namaGrup } from "@/lib/buku-orang";
+import { daftarOrang, tugasHariItu } from "@/lib/buku-orang-data";
 import { drafPersiapan, Persiapan } from "@/lib/persiapan";
 import { PersiapanEvent } from "./persiapan-event";
 import { cariBentrok } from "@/lib/hitung/penugasan";
 
+import { ubahStatusEvent } from "../actions";
 import { AlihkanPenanggungJawab, FormInfoEvent, PilihStatusEvent, SalinTeks, TombolPerbarui } from "./aksi-event";
 import { type KloterTampil, PenugasanEvent } from "./penugasan";
 import { PeralatanEvent } from "./peralatan-event";
@@ -194,11 +196,25 @@ export default async function HalamanDetailEvent({ params, searchParams }: PageP
     jam: k.depart_time,
     catatan: k.note,
     lacak: k.kloter_tracking.map((x) => ({ id: x.id.toString(), status: x.status, jam: jamWib.format(x.at), foto: Boolean(x.photo_path), oleh: x.users?.name ?? null })),
-    anggota: k.event_assignments.map((a) => ({ id: a.id.toString(), nama: namaAnggota(a), peran: a.role, kendaraan: a.vehicles?.name ?? null, tugas: a.task_note, siap: Boolean(a.confirmed_at) })),
+    anggota: k.event_assignments.map((a) => ({
+      id: a.id.toString(),
+      userId: a.user_id?.toString() ?? null,
+      nama: namaAnggota(a),
+      peran: a.role,
+      kendaraanId: a.vehicle_id?.toString() ?? null,
+      kendaraan: a.vehicles?.name ?? null,
+      tugas: a.task_note,
+      siap: Boolean(a.confirmed_at),
+      terkunci: Boolean(a.honor_status),
+    })),
   }));
-  const [orang, bukuOrang, kendaraan, tugasLain] = await Promise.all([
-    prisma.users.findMany({ where: { is_active: true, role: { in: ["captain", "driver", "field", "dapur", "kepala_dapur", "gudang"] } }, orderBy: { name: "asc" }, select: { id: true, name: true, role: true } }),
-    prisma.team_contacts.findMany({ where: { user_id: null, active: true }, orderBy: { name: "asc" }, select: { id: true, name: true, note: true } }),
+  // Jadwal Loading Set Up / Service per tanggal kloter (format Mbak Ari, docs/25 #4). H-n dihitung dari tanggal acara pertama.
+  const pertama = tanggalEvent[0] ?? null;
+  const tanggalSetup = pertama && e.service_mode === "setup_service" ? new Date(Date.parse(`${pertama}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10) : null;
+  const tanggalTim = [...new Set([...(tanggalSetup ? [tanggalSetup] : []), ...tanggalEvent, ...kloter.map((k) => k.tanggal)])];
+  const [orang, hariItu, kendaraan, tugasLain] = await Promise.all([
+    ubah ? daftarOrang() : Promise.resolve([]),
+    ubah ? Promise.all(tanggalTim.map(async (t) => [t, await tugasHariItu(t)] as const)).then(Object.fromEntries) : Promise.resolve({}),
     prisma.vehicles.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     tanggalEvent.length
       ? prisma.event_kloters.findMany({
@@ -223,9 +239,6 @@ export default async function HalamanDetailEvent({ params, searchParams }: PageP
         })),
       ),
     ).get(e.id.toString()) ?? [];
-  // Jadwal Loading Set Up / Service per tanggal kloter (format Mbak Ari, docs/25 #4). H-n dihitung dari tanggal acara pertama.
-  const pertama = tanggalEvent[0] ?? null;
-  const tanggalSetup = pertama && e.service_mode === "setup_service" ? new Date(Date.parse(`${pertama}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10) : null;
   // Brief grup WA: satu sumber dengan Pusat Pesan Grup (lib/brief-event, docs/28).
   const briefTim = briefTimEvent(e);
   const brief = briefKonfirmasiEvent(e);
@@ -242,6 +255,63 @@ export default async function HalamanDetailEvent({ params, searchParams }: PageP
 
   const adaDokumentasi = Boolean(asetAcara || fotoAcara);
   const ambilSendiri = e.service_mode === "ambil";
+  // Cara menyelesaikan tiap langkah progres + tombol ke tempat mengerjakannya (Rama 21 Des 2026: "gimana cara
+  // pengerjaannya, gak ada tombol buat update-nya"). Langkah otomatis disebut otomatis, bukan diberi tombol palsu.
+  const urlTab = (t: string) => `/event/${e.id}?tab=${t}`;
+  const belumLunas = tagihan.find((x) => x.status !== "paid") ?? tagihan[0];
+  const bayar = belumLunas && lihatBayar ? { label: "Catat pembayaran", href: `/pembayaran/baru?tagihan=${belumLunas.id}` } : belumLunas ? { label: "Buka invoice", href: `/tagihan/${belumLunas.id}` } : undefined;
+  const panduan: Record<string, Panduan> = {
+    disetujui: {
+      cara: "Klien menyetujui quotation.",
+      beres: "Quotation sudah disetujui klien — isi pesanan sudah masuk ke event ini.",
+      tombol: e.quotations ? { label: "Lihat quotation", href: `/penawaran/${e.quotations.id}` } : undefined,
+    },
+    invoice: {
+      cara: "Buat invoice dari quotation ini. DP dan pelunasan nanti dicatat di invoice tersebut.",
+      beres: "Invoice sudah dibuat.",
+      tombol: tagihan[0] ? { label: "Lihat invoice", href: `/tagihan/${tagihan[0].id}` } : e.quotations ? { label: "Buat invoice", href: `/tagihan/baru?dari=${e.quotations.id}` } : { label: "Buat invoice", href: "/tagihan/baru" },
+    },
+    dp: {
+      cara: "Begitu klien transfer DP, catat pembayarannya di invoice (lampirkan bukti transfer).",
+      beres: "DP sudah tercatat.",
+      tombol: bayar,
+    },
+    kunci: {
+      cara: e.lock_at
+        ? `Otomatis — tidak perlu ditekan. Porsi & menu terkunci ${waktu.format(e.lock_at)} WIB; sebelum itu perubahan dari invoice masih bisa ditarik lewat "Perbarui dari invoice".`
+        : "Otomatis saat batas ubah menu tiba. Batas ubah belum terisi untuk event ini.",
+      beres: "Porsi & menu sudah terkunci. Perubahan sesudahnya harus disetujui owner dan tercatat sebagai UPDATE.",
+      tombol: { label: "Cek menu", href: urlTab("menu") },
+    },
+    tim: {
+      cara: "Buat kloter: jam berangkat, pilih Captain (PIC), driver & mobil, dan crew. Lalu salin brief ke grup WA tim.",
+      beres: "Tim sudah ditugaskan. Ubah PIC, mobil, atau anggota kapan saja di tab Tim & kirim.",
+      tombol: { label: e.event_kloters.length ? "Atur tim" : "Susun tim", href: urlTab("tim") },
+    },
+    kirim: {
+      cara: ambilSendiri
+        ? "Tandai beres saat klien sudah mengambil pesanannya."
+        : "Terisi sendiri saat captain/driver menekan Selesai di HP (menu Jadwal saya). Kalau tim lupa, tandai di sini.",
+      beres: ambilSendiri ? "Pesanan sudah diambil." : "Pesanan sudah terkirim.",
+      tombol: ambilSendiri ? undefined : { label: "Pantau kloter", href: urlTab("tim") },
+      tandai: ubah ? { label: ambilSendiri ? "Tandai sudah diambil" : "Tandai sudah terkirim", jalankan: ubahStatusEvent.bind(null, e.id.toString(), "selesai") } : undefined,
+    },
+    bast: {
+      cara: "Saat alat diserahkan di lokasi, captain meminta tanda tangan penerima di HP (halaman Tim). BAST tersimpan otomatis.",
+      beres: "BAST sudah ditandatangani penerima.",
+      tombol: { label: "Lihat kloter", href: urlTab("tim") },
+    },
+    rekap: {
+      cara: "Sesudah acara: alat kembali & absen tim terkirim, lalu ajukan rekap ke Finance.",
+      beres: "Rekap sudah disetujui Finance.",
+      tombol: { label: e.recap_status ? "Lihat rekap" : "Ajukan rekap", href: urlTab("riwayat") },
+    },
+    lunas: {
+      cara: "Catat pelunasan dari klien di invoice. Langkah ini beres saat semua invoice lunas.",
+      beres: "Semua invoice lunas.",
+      tombol: bayar,
+    },
+  };
   const TAB = ["menu", "tim", "persiapan", ...(adaDokumentasi ? ["dokumentasi"] : []), "riwayat"];
   // Persiapan acara besar H-n (docs/25 #5).
   const persiapan = e.event_preps ? Persiapan.safeParse(e.event_preps.data) : null;
@@ -306,7 +376,7 @@ export default async function HalamanDetailEvent({ params, searchParams }: PageP
         </div>
       </header>
 
-      <LangkahProgres progres={progres} />
+      <LangkahProgres progres={progres} panduan={panduan} />
 
       <div className="pt-10 pb-6">
         <SaringStatus
@@ -558,10 +628,9 @@ export default async function HalamanDetailEvent({ params, searchParams }: PageP
               tanggal={tanggalEvent}
               tanggalSetup={tanggalSetup}
               kloter={kloter}
-              orang={[
-                ...orang.map((o) => ({ id: o.id.toString(), label: `${o.name} · ${o.role}` })),
-                ...bukuOrang.map((c) => ({ id: `c:${c.id}`, label: c.name, sub: c.note ?? "Buku Orang" })),
-              ]}
+              orang={orang}
+              hariItu={hariItu}
+              bolehBukuOrang={bolehBuka(sesi.peran, "pesan-grup", izin)}
               kendaraan={kendaraan.map((k) => ({ nilai: k.id.toString(), label: k.name }))}
               ubah={ubah}
             />

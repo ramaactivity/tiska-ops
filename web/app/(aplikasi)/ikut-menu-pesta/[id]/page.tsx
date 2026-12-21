@@ -36,6 +36,7 @@ import { rupiah } from "@/lib/uang";
 import { cn } from "@/lib/utils";
 
 import { type KloterTampil, PenugasanEvent } from "../../event/[id]/penugasan";
+import { daftarOrang } from "@/lib/buku-orang-data";
 import { StripFoto } from "../../foto-menu/strip-foto";
 import { TombolPakaiHadiah } from "../loyalti/tombol-hadiah";
 import { AksiPesanan, AntarPesanan, KonfirmasiPesanan } from "./aksi-pesanan";
@@ -100,7 +101,7 @@ export default async function HalamanProgram({ params }: PageProps<"/ikut-menu-p
               kloter_tracking: { orderBy: { at: "asc" }, include: { users: { select: { name: true } } } },
             },
           }),
-          prisma.users.findMany({ where: { is_active: true, role: { in: ["captain", "driver", "field", "dapur", "kepala_dapur", "gudang"] } }, orderBy: { name: "asc" }, select: { id: true, name: true, role: true } }),
+          daftarOrang(),
           prisma.vehicles.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
         ])
       : [[], [], []];
@@ -111,7 +112,17 @@ export default async function HalamanProgram({ params }: PageProps<"/ikut-menu-p
     jam: k.depart_time,
     catatan: k.note,
     lacak: k.kloter_tracking.map((x) => ({ id: x.id.toString(), status: x.status, jam: jamWib.format(x.at).replace(":", "."), foto: Boolean(x.photo_path), oleh: x.users?.name ?? null })),
-    anggota: k.event_assignments.map((a) => ({ id: a.id.toString(), nama: a.users?.name ?? a.person_name ?? "?", peran: a.role, kendaraan: a.vehicles?.name ?? null, tugas: a.task_note, siap: Boolean(a.confirmed_at) })),
+    anggota: k.event_assignments.map((a) => ({
+      id: a.id.toString(),
+      userId: a.user_id?.toString() ?? null,
+      nama: a.users?.name ?? a.person_name ?? "?",
+      peran: a.role,
+      kendaraanId: a.vehicle_id?.toString() ?? null,
+      kendaraan: a.vehicles?.name ?? null,
+      tugas: a.task_note,
+      siap: Boolean(a.confirmed_at),
+      terkunci: Boolean(a.honor_status),
+    })),
   }));
   const lap = p.status === "disetujui" ? (await laporanProgram(sesi, [p.id]))[0] : null;
   const pilihanKloter = kloter.map((k) => ({ nilai: k.id, label: `Kloter ${k.no} · ${k.jam}` }));
@@ -454,7 +465,7 @@ export default async function HalamanProgram({ params }: PageProps<"/ikut-menu-p
                 idProgram={p.id.toString()}
                 tanggal={[tanggalKirim]}
                 kloter={kloter}
-                orang={orang.map((u) => ({ id: u.id.toString(), label: u.name }))}
+                orang={orang}
                 kendaraan={kendaraan.map((v) => ({ nilai: v.id.toString(), label: v.name }))}
                 ubah={bolehUbahEvent(sesi.peran)}
               />

@@ -148,99 +148,150 @@ async function kloterSaya(idKloter: string) {
   return k;
 }
 
-/** `idProgram`: kloter antar Ikut Menu Pesta (D-117) — menumpang event induk, tanggal = tanggal kirim program. */
-export async function tambahKloter(idEvent: string, isian: { tanggal: string; jam: string; catatan: string }, idProgram?: string): Promise<void> {
-  const { e } = await eventSaya(idEvent);
-  let program: bigint | null = null;
-  if (idProgram) {
-    const p = /^\d+$/.test(idProgram) ? await prisma.retail_programs.findUnique({ where: { id: BigInt(idProgram) }, select: { id: true, event_id: true, status: true, delivery_date: true } }) : null;
-    if (!p || p.event_id !== e.id) throw new Error("Program tidak ditemukan.");
-    if (p.status !== "disetujui") throw new Error("Program belum disetujui.");
-    program = p.id;
-    isian = { ...isian, tanggal: p.delivery_date.toISOString().slice(0, 10) };
-  }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(isian.tanggal)) throw new Error("Pilih tanggalnya.");
-  const jam = isian.jam.trim().replace(":", ".");
-  if (!/^\d{1,2}\.\d{2}$/.test(jam)) throw new Error("Jam berangkat mis. 05.00.");
-  const tanggal = new Date(`${isian.tanggal}T00:00:00Z`);
-  const terakhir = await prisma.event_kloters.aggregate({ where: { event_id: e.id, date: tanggal }, _max: { no: true } });
-  await prisma.event_kloters.create({
-    data: { event_id: e.id, program_id: program, date: tanggal, no: (terakhir._max.no ?? 0) + 1, depart_time: jam.padStart(5, "0"), note: isian.catatan.trim().slice(0, 1000) || null },
+/** Satu orang yang dimasukkan ke kloter (dari halaman event atau Pesan Grup). */
+type AnggotaBaru = { userId: string | null; nama: string; peran: string | null; kendaraanId: string | null; tugas: string };
+
+/** Periksa isian sebelum apa pun ditulis; peran kosong dicatat sebagai Crew. */
+function cekAnggota(daftar: AnggotaBaru[]) {
+  return daftar.map((a) => {
+    const peran = a.peran || "crew";
+    const nama = a.nama.trim().slice(0, 100);
+    if (!Object.hasOwn(PERAN_TUGAS, peran)) throw new Error("Peran tidak dikenal.");
+    if (a.userId && !/^\d+$/.test(a.userId)) throw new Error("Orang tidak dikenal.");
+    if (!a.userId && !nama) throw new Error("Ada baris tim tanpa nama.");
+    if (a.kendaraanId && !/^\d+$/.test(a.kendaraanId)) throw new Error("Kendaraan tidak dikenal.");
+    return { ...a, peran, nama };
   });
-  revalidatePath(`/event/${idEvent}`);
-  if (program) revalidatePath(`/ikut-menu-pesta/${program}`);
 }
 
-export async function hapusKloter(idKloter: string): Promise<void> {
-  const k = await kloterSaya(idKloter);
-  // Honor yang sudah dikirim/dikunci/dibayar adalah biaya event — jangan hilang bersama kloternya (D-091).
-  if (await prisma.event_assignments.count({ where: { kloter_id: k.id, honor_status: { not: null } } })) {
-    throw new Error("Absen/honor kloter ini sudah dikirim ke Finance — kloter tidak bisa dihapus.");
-  }
-  await prisma.event_kloters.delete({ where: { id: k.id } });
-  revalidatePath(`/event/${k.event_id}`);
+/**
+ * Masukkan orang ke kloter: yang sudah ada di kloter itu tidak diduplikasi, orang ber-akun dapat notifikasi
+ * di HP (D-096). Mengembalikan jumlah yang benar-benar ditambah.
+ */
+async function isiAnggota(kloterId: bigint, anggota: ReturnType<typeof cekAnggota>): Promise<number> {
+  if (!anggota.length) return 0;
+  const [kl, ada] = await Promise.all([
+    prisma.event_kloters.findUniqueOrThrow({ where: { id: kloterId }, select: { event_id: true, date: true, depart_time: true, program_id: true, events: { select: { name: true } } } }),
+    prisma.event_assignments.findMany({ where: { kloter_id: kloterId }, select: { user_id: true, person_name: true } }),
+  ]);
+  const kunci = (a: { userId: string | null; nama: string }) => (a.userId ? `u${a.userId}` : `n${a.nama.trim().toLowerCase()}`);
+  const sudah = new Set(ada.map((a) => kunci({ userId: a.user_id?.toString() ?? null, nama: a.person_name ?? "" })));
+  const baru = anggota.filter((a) => !sudah.has(kunci(a)) && sudah.add(kunci(a)));
+  await prisma.event_assignments.createMany({
+    data: baru.map((a, n) => ({
+      kloter_id: kloterId,
+      user_id: a.userId ? BigInt(a.userId) : null,
+      person_name: a.userId ? null : a.nama,
+      role: a.peran,
+      vehicle_id: a.kendaraanId ? BigInt(a.kendaraanId) : null,
+      task_note: a.tugas.trim().slice(0, 255) || null,
+      sort: ada.length + n,
+    })),
+  });
+  const acara = kl.program_id ? "Antar Ikut Menu Pesta" : kl.events.name;
+  for (const a of baru)
+    if (a.userId)
+      kirimNanti([BigInt(a.userId)], pesanDitugaskan({ event: acara, tanggal: kl.date.toISOString().slice(0, 10), jam: kl.depart_time, peran: PERAN_TUGAS[a.peran as keyof typeof PERAN_TUGAS] }));
+  revalidatePath(`/event/${kl.event_id}`);
   revalidatePath("/ikut-menu-pesta", "layout");
+  revalidatePath("/pesan-grup");
+  return baru.length;
 }
 
-export async function tambahAnggota(
-  idKloter: string,
-  isian: { userId: string | null; nama: string; peran: string; kendaraanId: string | null; tugas: string },
-): Promise<void> {
-  const k = await kloterSaya(idKloter);
-  if (!Object.hasOwn(PERAN_TUGAS, isian.peran)) throw new Error("Pilih perannya.");
-  const nama = isian.nama.trim().slice(0, 100);
-  if (!isian.userId && !nama) throw new Error("Pilih orang dari daftar atau tulis nama DW.");
-  if (isian.userId && !/^\d+$/.test(isian.userId)) throw new Error("Orang tidak dikenal.");
-  if (isian.kendaraanId && !/^\d+$/.test(isian.kendaraanId)) throw new Error("Kendaraan tidak dikenal.");
-  const urut = await prisma.event_assignments.count({ where: { kloter_id: k.id } });
-  await prisma.event_assignments.create({
-    data: {
-      kloter_id: k.id,
-      user_id: isian.userId ? BigInt(isian.userId) : null,
-      person_name: isian.userId ? null : nama,
-      role: isian.peran,
-      vehicle_id: isian.kendaraanId ? BigInt(isian.kendaraanId) : null,
-      task_note: isian.tugas.trim().slice(0, 255) || null,
-      sort: urut,
-    },
+/**
+ * Kloter baru, langsung dengan timnya (bila ada). `idProgram`: kloter antar Ikut Menu Pesta (D-117) — menumpang
+ * event induk, tanggal = tanggal kirim program.
+ */
+export async function tambahKloter(
+  idEvent: string,
+  isian: { tanggal: string; jam: string; catatan: string; anggota?: AnggotaBaru[] },
+  idProgram?: string,
+): Promise<HasilAksi<number>> {
+  return jagaAksi(async () => {
+    const { e } = await eventSaya(idEvent);
+    let program: bigint | null = null;
+    if (idProgram) {
+      const p = /^\d+$/.test(idProgram) ? await prisma.retail_programs.findUnique({ where: { id: BigInt(idProgram) }, select: { id: true, event_id: true, status: true, delivery_date: true } }) : null;
+      if (!p || p.event_id !== e.id) throw new Error("Program tidak ditemukan.");
+      if (p.status !== "disetujui") throw new Error("Program belum disetujui.");
+      program = p.id;
+      isian = { ...isian, tanggal: p.delivery_date.toISOString().slice(0, 10) };
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(isian.tanggal)) throw new Error("Pilih tanggalnya.");
+    const jam = isian.jam.trim().replace(":", ".");
+    if (!/^\d{1,2}\.\d{2}$/.test(jam)) throw new Error("Isi jam berangkat, mis. 05.00.");
+    const anggota = cekAnggota(isian.anggota ?? []);
+    const tanggal = new Date(`${isian.tanggal}T00:00:00Z`);
+    const terakhir = await prisma.event_kloters.aggregate({ where: { event_id: e.id, date: tanggal }, _max: { no: true } });
+    const k = await prisma.event_kloters.create({
+      data: { event_id: e.id, program_id: program, date: tanggal, no: (terakhir._max.no ?? 0) + 1, depart_time: jam.padStart(5, "0"), note: isian.catatan.trim().slice(0, 1000) || null },
+      select: { id: true },
+    });
+    const n = await isiAnggota(k.id, anggota);
+    revalidatePath(`/event/${idEvent}`);
+    if (program) revalidatePath(`/ikut-menu-pesta/${program}`);
+    return n;
   });
-  revalidatePath("/ikut-menu-pesta", "layout");
-  // Push ke orangnya (D-096) — hanya akun, DW tanpa akun tidak punya HP terdaftar.
-  if (isian.userId) {
-    const kl = await prisma.event_kloters.findUnique({ where: { id: k.id }, select: { date: true, depart_time: true, events: { select: { name: true } }, retail_programs: { select: { id: true } } } });
-    if (kl) kirimNanti([BigInt(isian.userId)], pesanDitugaskan({ event: kl.retail_programs ? "Antar Ikut Menu Pesta" : kl.events.name, tanggal: kl.date.toISOString().slice(0, 10), jam: kl.depart_time, peran: PERAN_TUGAS[isian.peran as keyof typeof PERAN_TUGAS] }));
-  }
-  revalidatePath(`/event/${k.event_id}`);
+}
+
+export async function hapusKloter(idKloter: string): Promise<HasilAksi<void>> {
+  return jagaAksi(async () => {
+    const k = await kloterSaya(idKloter);
+    // Honor yang sudah dikirim/dikunci/dibayar adalah biaya event — jangan hilang bersama kloternya (D-091).
+    if (await prisma.event_assignments.count({ where: { kloter_id: k.id, honor_status: { not: null } } })) {
+      throw new Error("Absen/honor kloter ini sudah dikirim ke Finance — kloter tidak bisa dihapus.");
+    }
+    await prisma.event_kloters.delete({ where: { id: k.id } });
+    revalidatePath(`/event/${k.event_id}`);
+    revalidatePath("/ikut-menu-pesta", "layout");
+  });
+}
+
+/** Tambah satu atau beberapa orang ke kloter yang sudah ada. */
+export async function tambahAnggota(idKloter: string, anggota: AnggotaBaru[]): Promise<HasilAksi<number>> {
+  return jagaAksi(async () => {
+    const k = await kloterSaya(idKloter);
+    return isiAnggota(k.id, cekAnggota(anggota));
+  });
+}
+
+/** Ganti peran / kendaraan / tugas satu anggota (mis. jadikan PIC). Terkunci setelah absen/honor dikirim ke Finance. */
+export async function ubahAnggota(idAnggota: string, isian: { peran: string; kendaraanId: string | null; tugas: string }): Promise<HasilAksi<void>> {
+  return jagaAksi(async () => {
+    const sesi = await bolehUbah();
+    if (!/^\d+$/.test(idAnggota)) throw new Error("Anggota tidak dikenal.");
+    if (!Object.hasOwn(PERAN_TUGAS, isian.peran)) throw new Error("Pilih perannya.");
+    if (isian.kendaraanId && !/^\d+$/.test(isian.kendaraanId)) throw new Error("Kendaraan tidak dikenal.");
+    const a = await prisma.event_assignments.findFirst({
+      where: { id: BigInt(idAnggota), event_kloters: { events: eventMiliknya(sesi) } },
+      select: { id: true, honor_status: true, event_kloters: { select: { event_id: true } } },
+    });
+    if (!a) throw new Error("Anggota tidak ditemukan.");
+    if (a.honor_status) throw new Error("Absen/honor anggota ini sudah dikirim ke Finance — tidak bisa diubah.");
+    await prisma.event_assignments.update({
+      where: { id: a.id },
+      data: { role: isian.peran, vehicle_id: isian.kendaraanId ? BigInt(isian.kendaraanId) : null, task_note: isian.tugas.trim().slice(0, 255) || null },
+    });
+    revalidatePath(`/event/${a.event_kloters.event_id}`);
+    revalidatePath("/ikut-menu-pesta", "layout");
+  });
 }
 
 /**
  * Salin tim kloter lain ke kloter ini (Mbak Ari: tim loading set-up H-1 & service hari H biasanya orang yang sama).
  * Hanya nama, peran, kendaraan, tugas — absen/honor tidak ikut. Anggota yang sudah ada tidak diduplikasi.
  */
-export async function salinTim(idKloter: string, dariKloter: string): Promise<number> {
-  const k = await kloterSaya(idKloter);
-  const asal = await kloterSaya(dariKloter);
-  if (asal.event_id !== k.event_id) throw new Error("Kloter asal bukan dari acara ini.");
-  const [sumber, ada] = await Promise.all([
-    prisma.event_assignments.findMany({ where: { kloter_id: asal.id }, orderBy: { sort: "asc" } }),
-    prisma.event_assignments.findMany({ where: { kloter_id: k.id }, select: { user_id: true, person_name: true } }),
-  ]);
-  const kunci = (a: { user_id: bigint | null; person_name: string | null }) => (a.user_id ? `u${a.user_id}` : `n${(a.person_name ?? "").trim().toLowerCase()}`);
-  const sudah = new Set(ada.map(kunci));
-  const baru = sumber.filter((a) => !sudah.has(kunci(a)));
-  await prisma.event_assignments.createMany({
-    data: baru.map((a, n) => ({
-      kloter_id: k.id,
-      user_id: a.user_id,
-      person_name: a.person_name,
-      role: a.role,
-      vehicle_id: a.vehicle_id,
-      task_note: a.task_note,
-      sort: ada.length + n,
-    })),
+export async function salinTim(idKloter: string, dariKloter: string): Promise<HasilAksi<number>> {
+  return jagaAksi(async () => {
+    const k = await kloterSaya(idKloter);
+    const asal = await kloterSaya(dariKloter);
+    if (asal.event_id !== k.event_id) throw new Error("Kloter asal bukan dari acara ini.");
+    const sumber = await prisma.event_assignments.findMany({ where: { kloter_id: asal.id }, orderBy: { sort: "asc" } });
+    return isiAnggota(
+      k.id,
+      sumber.map((a) => ({ userId: a.user_id?.toString() ?? null, nama: a.person_name ?? "", peran: a.role, kendaraanId: a.vehicle_id?.toString() ?? null, tugas: a.task_note ?? "" })),
+    );
   });
-  revalidatePath(`/event/${k.event_id}`);
-  return baru.length;
 }
 
 /**
@@ -253,28 +304,20 @@ export async function simpanTimTanggal(
     tanggal: string;
     idKloter: string | null;
     jam: string;
-    anggota: { userId: string | null; nama: string; peran: string | null; kendaraanId: string | null; tugas: string }[];
+    anggota: AnggotaBaru[];
   },
 ): Promise<HasilAksi<number>> {
   return jagaAksi(async () => {
     const { e } = await eventSaya(idEvent);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(isian.tanggal)) throw new Error("Tanggal tidak dikenal.");
     const tanggal = new Date(`${isian.tanggal}T00:00:00Z`);
-    const anggota = isian.anggota.map((a) => {
-      const peran = a.peran || "crew";
-      const nama = a.nama.trim().slice(0, 100);
-      if (!Object.hasOwn(PERAN_TUGAS, peran)) throw new Error("Peran tidak dikenal.");
-      if (a.userId && !/^\d+$/.test(a.userId)) throw new Error("Orang tidak dikenal.");
-      if (!a.userId && !nama) throw new Error("Ada baris tim tanpa nama.");
-      if (a.kendaraanId && !/^\d+$/.test(a.kendaraanId)) throw new Error("Kendaraan tidak dikenal.");
-      return { ...a, peran, nama };
-    });
+    const anggota = cekAnggota(isian.anggota);
     if (!anggota.length) return 0;
 
-    let kloter: { id: bigint; depart_time: string };
+    let kloter: { id: bigint };
     if (isian.idKloter) {
       if (!/^\d+$/.test(isian.idKloter)) throw new Error("Kloter tidak dikenal.");
-      const k = await prisma.event_kloters.findFirst({ where: { id: BigInt(isian.idKloter), event_id: e.id, date: tanggal, program_id: null }, select: { id: true, depart_time: true } });
+      const k = await prisma.event_kloters.findFirst({ where: { id: BigInt(isian.idKloter), event_id: e.id, date: tanggal, program_id: null }, select: { id: true } });
       if (!k) throw new Error("Kloter tidak ditemukan di tanggal ini.");
       kloter = k;
     } else {
@@ -283,47 +326,27 @@ export async function simpanTimTanggal(
       const terakhir = await prisma.event_kloters.aggregate({ where: { event_id: e.id, date: tanggal }, _max: { no: true } });
       kloter = await prisma.event_kloters.create({
         data: { event_id: e.id, date: tanggal, no: (terakhir._max.no ?? 0) + 1, depart_time: jam.padStart(5, "0") },
-        select: { id: true, depart_time: true },
+        select: { id: true },
       });
     }
-
-    const ada = await prisma.event_assignments.findMany({ where: { kloter_id: kloter.id }, select: { user_id: true, person_name: true } });
-    const kunci = (a: { userId: string | null; nama: string }) => (a.userId ? `u${a.userId}` : `n${a.nama.trim().toLowerCase()}`);
-    const sudah = new Set(ada.map((a) => kunci({ userId: a.user_id?.toString() ?? null, nama: a.person_name ?? "" })));
-    const baru = anggota.filter((a) => !sudah.has(kunci(a)) && sudah.add(kunci(a)));
-    await prisma.event_assignments.createMany({
-      data: baru.map((a, n) => ({
-        kloter_id: kloter.id,
-        user_id: a.userId ? BigInt(a.userId) : null,
-        person_name: a.userId ? null : a.nama,
-        role: a.peran,
-        vehicle_id: a.kendaraanId ? BigInt(a.kendaraanId) : null,
-        task_note: a.tugas.trim().slice(0, 255) || null,
-        sort: ada.length + n,
-      })),
-    });
-    // Push ke orangnya (D-096) — hanya akun.
-    for (const a of baru)
-      if (a.userId)
-        kirimNanti([BigInt(a.userId)], pesanDitugaskan({ event: e.name, tanggal: isian.tanggal, jam: kloter.depart_time, peran: PERAN_TUGAS[a.peran as keyof typeof PERAN_TUGAS] }));
-    revalidatePath(`/event/${e.id}`);
-    revalidatePath("/pesan-grup");
-    return baru.length;
+    return isiAnggota(kloter.id, anggota);
   });
 }
 
-export async function hapusAnggota(idAnggota: string): Promise<void> {
-  const sesi = await bolehUbah();
-  if (!/^\d+$/.test(idAnggota)) throw new Error("Anggota tidak dikenal.");
-  const a = await prisma.event_assignments.findFirst({
-    where: { id: BigInt(idAnggota), event_kloters: { events: eventMiliknya(sesi) } },
-    select: { id: true, honor_status: true, event_kloters: { select: { event_id: true } } },
+export async function hapusAnggota(idAnggota: string): Promise<HasilAksi<void>> {
+  return jagaAksi(async () => {
+    const sesi = await bolehUbah();
+    if (!/^\d+$/.test(idAnggota)) throw new Error("Anggota tidak dikenal.");
+    const a = await prisma.event_assignments.findFirst({
+      where: { id: BigInt(idAnggota), event_kloters: { events: eventMiliknya(sesi) } },
+      select: { id: true, honor_status: true, event_kloters: { select: { event_id: true } } },
+    });
+    if (!a) throw new Error("Anggota tidak ditemukan.");
+    if (a.honor_status) throw new Error("Absen/honor anggota ini sudah dikirim ke Finance — tidak bisa dihapus.");
+    await prisma.event_assignments.delete({ where: { id: a.id } });
+    revalidatePath(`/event/${a.event_kloters.event_id}`);
+    revalidatePath("/ikut-menu-pesta", "layout");
   });
-  if (!a) throw new Error("Anggota tidak ditemukan.");
-  if (a.honor_status) throw new Error("Absen/honor anggota ini sudah dikirim ke Finance — tidak bisa dihapus.");
-  await prisma.event_assignments.delete({ where: { id: a.id } });
-  revalidatePath(`/event/${a.event_kloters.event_id}`);
-  revalidatePath("/ikut-menu-pesta", "layout");
 }
 
 /* ---------- Tugaskan driver dari Pengiriman (docs/25 #6) ---------- */
