@@ -4,6 +4,8 @@
    Tanggal = "YYYY-MM-DD". Satu acara bisa muncul di beberapa tanggal (sesi).
    ========================================================================== */
 
+import { JENIS_ACARA, type JenisAcara, tebakJenisAcara } from "./hitung/acara";
+
 /** event = acara jadi; belum = quotation disetujui tanpa event; antar = kirim Ikut Menu Pesta. */
 export type JenisAgenda = "event" | "belum" | "antar";
 
@@ -17,6 +19,8 @@ export type Agenda = {
   href: string;
   /** Id event (untuk progres & mobil), null untuk yang belum jadi event. */
   idEvent: string | null;
+  /** Jenis order untuk saringan kalender (bisa lebih dari satu, mis. Corporate + Lunch box). */
+  order: JenisOrder[];
 };
 
 /** Jam pertama dari teks sesi ("11.00–13.00", "jam 9:30", "Makan siang 12.00") → "11.00"; tanpa jam → null. */
@@ -70,4 +74,52 @@ export function perTanggal(agenda: Agenda[]): Map<string, Agenda[]> {
         a.judul.localeCompare(b.judul, "id"),
     );
   return peta;
+}
+
+/**
+ * Jenis order untuk saringan Kalender (Rama 21 Des 2026: "wedding, retail, corporate, lunch box, hampers dan
+ * sebagainya"). Tidak ada satu kolom yang memuat semuanya, jadi dirangkai dari: jenis pesanan (retail), tipe customer
+ * (corporate), jenis acara / tebakan dari nama acara (wedding, pengajian, …), dan paket/menu yang dipesan (lunch box,
+ * hampers, coffee break). Urutan = urutan tampil chip.
+ */
+export const JENIS_ORDER = {
+  wedding: "Wedding",
+  corporate: "Corporate",
+  retail: "Retail",
+  lunch_box: "Lunch box",
+  hampers: "Hampers",
+  coffee_break: "Coffee break",
+  pengajian: "Pengajian",
+  ulang_tahun: "Ulang tahun",
+  meeting: "Meeting",
+  gathering: "Gathering",
+  seminar: "Seminar",
+  peresmian: "Peresmian",
+  sosial: "Sosial",
+  internal: "Internal",
+} as const;
+export type JenisOrder = keyof typeof JENIS_ORDER;
+
+export function jenisOrder(o: {
+  orderType: string | null;
+  kategori: string | null;
+  namaAcara: string | null;
+  klien: string | null;
+  /** Nama customer: "PT …"/"CV …" dihitung corporate walau tipe customer belum diisi. */
+  namaCustomer?: string | null;
+  /** Nama item, lini paket ("Preferred Lunch Box"), bentuk sajian ("Box reguler"). */
+  item: (string | null)[];
+}): JenisOrder[] {
+  const ada = new Set<JenisOrder>();
+  const acara = o.kategori && o.kategori in JENIS_ACARA ? (o.kategori as JenisAcara) : tebakJenisAcara(o.namaAcara);
+  const isi = o.item.filter(Boolean).join(" | ");
+  if (acara === "pernikahan" || /wedding/i.test(isi)) ada.add("wedding");
+  if (o.klien === "perusahaan" || o.klien === "organisasi" || /^\s*(PT|CV)\b/i.test(o.namaCustomer ?? "") || /corporate/i.test(isi))
+    ada.add("corporate");
+  if (o.orderType === "retail") ada.add("retail");
+  if (/lunch ?box|nasi ?box|rice ?box|nasi kotak|bento|\bbox (reguler|sedang|premium)/i.test(isi)) ada.add("lunch_box");
+  if (/hampers|parcel|parsel/i.test(isi)) ada.add("hampers");
+  if (/coffee ?break|snack ?box/i.test(isi)) ada.add("coffee_break");
+  if (acara && acara in JENIS_ORDER) ada.add(acara as JenisOrder);
+  return (Object.keys(JENIS_ORDER) as JenisOrder[]).filter((k) => ada.has(k));
 }

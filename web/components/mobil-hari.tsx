@@ -34,8 +34,8 @@ export function MobilHari({ mobil, pakai, tanggal, bolehJadwal }: { mobil: Mobil
           <span className="flex items-center justify-between gap-3">
             <span className="flex min-w-0 items-center gap-2">
               <Car className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              {/* Pelat di bawah nama: di HP status + Jadwalkan tidak memotong nama mobil. */}
-              <span className="flex min-w-0 flex-col sm:flex-row sm:items-baseline sm:gap-2">
+              {/* Pelat di bawah nama: status + Jadwalkan tidak memotong nama mobil di kartu sempit. */}
+              <span className="flex min-w-0 flex-col">
                 <span className="truncate font-medium">{v.nama}</span>
                 {v.pelat ? <span className="truncate font-mono text-xs text-muted-foreground">{v.pelat}</span> : null}
               </span>

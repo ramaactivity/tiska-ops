@@ -11,6 +11,7 @@ import { eventMiliknya } from "@/lib/event-akses";
 import { CARA_LAYANAN, nomorEvent, STATUS_EVENT } from "@/lib/hitung/event";
 import { progresEvent } from "@/lib/hitung/progres-event";
 import { bacaIzin } from "@/lib/izin";
+import { JENIS_ORDER, type JenisOrder } from "@/lib/kalender-pesanan";
 import { bolehBuka } from "@/lib/navigasi";
 import { bolehUbahEvent } from "@/lib/peran";
 import { prisma } from "@/lib/prisma";
@@ -29,7 +30,7 @@ const tanggal = new Intl.DateTimeFormat("id-ID", { weekday: "short", day: "numer
 /* Pesanan & Event (D-049, D-171): pusat operasional — bawaan mendatang, terdekat dulu, dengan progres tiap pesanan. */
 export default async function HalamanEvent({ searchParams }: PageProps<"/event">) {
   const sesi = await wajibIzin("event");
-  const { lihat, siapa, tampilan, bulan, hari } = await searchParams;
+  const { lihat, siapa, tampilan, bulan, hari, jenis } = await searchParams;
   // Tampilan kalender (D-275): sebulan penuh + mobil terpakai per hari.
   const kalender = tampilan === "kalender";
   // "Pesanan saya" (D-175): yang penanggung jawabnya akun ini.
@@ -155,6 +156,7 @@ export default async function HalamanEvent({ searchParams }: PageProps<"/event">
           uang={uang}
           lihatProgram={bolehBuka(sesi.peran, "ikut-menu-pesta", izin)}
           bolehJadwal={bolehBuka(sesi.peran, "kendaraan", izin)}
+          jenis={typeof jenis === "string" ? (jenis.split(",").filter((k) => k in JENIS_ORDER) as JenisOrder[]) : []}
           bulan={typeof bulan === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(bulan) ? bulan : tglHariIni.slice(0, 7)}
           hari={typeof hari === "string" && /^\d{4}-\d{2}-\d{2}$/.test(hari) ? hari : null}
           hariIni={tglHariIni}

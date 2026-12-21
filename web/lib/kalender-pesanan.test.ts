@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   type Agenda,
   jamAwal,
+  jenisOrder,
   perTanggal,
   tanggalAcara,
 } from "./kalender-pesanan";
@@ -36,6 +37,7 @@ describe("kalender pesanan", () => {
   it("satu hari urut jam, tanpa jam di belakang", () => {
     const a = (kunci: string, jam: string | null): Agenda => ({
       kunci,
+      order: [],
       jenis: "event",
       tanggal: "2026-12-23",
       jam,
@@ -51,5 +53,20 @@ describe("kalender pesanan", () => {
         )!,
       ].map((x) => x.kunci),
     ).toEqual(["a", "b", "c"]);
+  });
+
+  it("jenis order dirangkai dari jenis pesanan, customer, acara, dan paket", () => {
+    const o = (x: Partial<Parameters<typeof jenisOrder>[0]>) =>
+      jenisOrder({ orderType: null, kategori: null, namaAcara: null, klien: null, item: [], ...x });
+    expect(o({ kategori: "pernikahan" })).toEqual(["wedding"]);
+    expect(o({ namaAcara: "Resepsi [The Wedding]" })).toEqual(["wedding"]);
+    expect(o({ item: ["Paket A", "Wedding Bogor 2026", "Buffet"] })).toEqual(["wedding"]);
+    expect(o({ klien: "perusahaan", item: ["Nasi Ayam Bakar", "Preferred Lunch Box", "Box sedang"], namaAcara: "Lunch Meeting" })).toEqual(["corporate", "lunch_box", "meeting"]);
+    expect(o({ orderType: "retail", item: ["Hampers Natal Kecil"] })).toEqual(["retail", "hampers"]);
+    expect(o({ item: ["Snack box 2 kue"] })).toEqual(["coffee_break"]);
+    expect(o({ namaCustomer: "PT. Telkomsat BOGOR" })).toEqual(["corporate"]);
+    expect(o({ namaCustomer: "Ibu Ptria" })).toEqual([]);
+    expect(o({ kategori: "lainnya" })).toEqual([]);
+    expect(o({})).toEqual([]);
   });
 });

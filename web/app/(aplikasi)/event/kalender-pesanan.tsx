@@ -12,7 +12,10 @@ import { padaTanggal } from "@/lib/jadwal-mobil";
 import { bacaPemakaian, daftarMobilAktif } from "@/lib/jadwal-mobil-data";
 import {
   type Agenda,
+  JENIS_ORDER,
   type JenisAgenda,
+  type JenisOrder,
+  jenisOrder,
   perTanggal,
   tanggalAcara,
 } from "@/lib/kalender-pesanan";
@@ -47,6 +50,8 @@ const GAYA: Record<
     label: "Disetujui, belum dibuatkan event",
   },
 };
+const CHIP =
+  "relative flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium transition-colors pointer-coarse:min-h-11";
 const hariPanjang = new Intl.DateTimeFormat("id-ID", {
   weekday: "long",
   day: "numeric",
@@ -54,6 +59,54 @@ const hariPanjang = new Intl.DateTimeFormat("id-ID", {
   timeZone: "UTC",
 });
 const keDb = (t: string) => new Date(`${t}T00:00:00Z`);
+const PILIH_ORDER = {
+  order_type: true,
+  event_category: true,
+  event_type: true,
+} as const;
+const ITEM = {
+  select: {
+    item_name: true,
+    packages: {
+      select: {
+        name: true,
+        line: true,
+        service_forms: { select: { name: true } },
+      },
+    },
+  },
+} as const;
+type Item = {
+  item_name: string;
+  packages: {
+    name: string;
+    line: string | null;
+    service_forms: { name: string } | null;
+  } | null;
+};
+const orderDari = (
+  d: {
+    order_type: string | null;
+    event_category: string | null;
+    event_type: string | null;
+  } | null,
+  item: Item[],
+  customer: { name: string; client_type: string | null },
+  namaEvent: string | null,
+) =>
+  jenisOrder({
+    orderType: d?.order_type ?? null,
+    kategori: d?.event_category ?? null,
+    namaAcara: d?.event_type ?? namaEvent,
+    klien: customer.client_type,
+    namaCustomer: customer.name,
+    item: item.flatMap((i) => [
+      i.item_name,
+      i.packages?.name ?? null,
+      i.packages?.line ?? null,
+      i.packages?.service_forms?.name ?? null,
+    ]),
+  });
 const teks = (d: Date) => d.toISOString().slice(0, 10);
 
 /**
@@ -66,11 +119,14 @@ export async function KalenderPesanan({
   uang,
   lihatProgram,
   bolehJadwal,
+  jenis,
   bulan,
   hari,
   hariIni,
 }: {
   bolehJadwal: boolean;
+  /** Saringan jenis order dari alamat, sudah disaring ke kunci yang dikenal. */
+  jenis: JenisOrder[];
   sesi: Sesi;
   saya: boolean;
   uang: boolean;
@@ -111,8 +167,23 @@ export async function KalenderPesanan({
         name: true,
         venue: true,
         guest_count: true,
-        customers: { select: { name: true } },
+        customers: { select: { name: true, client_type: true } },
         event_items: { select: { session_date: true, session_time: true } },
+        // Bahan jenis order (saringan): digabung dengan pilihan progres, bukan menimpanya.
+        quotations: {
+          select: {
+            ...PILIH_PROGRES.quotations.select,
+            ...PILIH_ORDER,
+            quotation_items: ITEM,
+          },
+        },
+        invoices: {
+          select: {
+            ...PILIH_PROGRES.invoices.select,
+            ...PILIH_ORDER,
+            invoice_items: ITEM,
+          },
+        },
       },
     }),
     prisma.quotations.findMany({
@@ -126,7 +197,9 @@ export async function KalenderPesanan({
         id: true,
         quotation_number: true,
         event_date: true,
-        customers: { select: { name: true } },
+        ...PILIH_ORDER,
+        quotation_items: ITEM,
+        customers: { select: { name: true, client_type: true } },
       },
     }),
     lihatProgram && !saya
@@ -171,6 +244,16 @@ export async function KalenderPesanan({
           .join(" · "),
         href: `/event/${e.id}`,
         idEvent: e.id.toString(),
+        // Item quotation + invoice: tambahan di invoice (mis. hampers) ikut terbaca.
+        order: orderDari(
+          e.quotations ?? e.invoices,
+          [
+            ...(e.quotations?.quotation_items ?? []),
+            ...(e.invoices?.invoice_items ?? []),
+          ],
+          e.customers,
+          e.name,
+        ),
       })),
     ),
     ...belum.map((q) => ({
@@ -182,6 +265,7 @@ export async function KalenderPesanan({
       keterangan: `${q.quotation_number} · disetujui, event belum dibuat`,
       href: `/penawaran/${q.id}`,
       idEvent: null,
+      order: orderDari(q, q.quotation_items, q.customers, null),
     })),
     ...program.map((p) => ({
       kunci: `p${p.id}`,
@@ -192,9 +276,23 @@ export async function KalenderPesanan({
       keterangan: `Antar Ikut Menu Pesta · ${p._count.retail_orders} pesanan`,
       href: `/ikut-menu-pesta/${p.id}`,
       idEvent: null,
+      order: ["retail" as const],
     })),
   ];
-  const peta = perTanggal(agenda);
+  // Saringan jenis order (?jenis=wedding,lunch_box): jumlah per jenis dihitung dari agenda bulan ini sebelum disaring.
+  const diBulanIni = (t: string) => t.startsWith(bulan);
+  const jumlahJenis = new Map<JenisOrder, number>();
+  for (const a of agenda)
+    if (diBulanIni(a.tanggal))
+      for (const o of a.order) jumlahJenis.set(o, (jumlahJenis.get(o) ?? 0) + 1);
+  const pilihanJenis = (Object.keys(JENIS_ORDER) as JenisOrder[]).filter(
+    (k) => jumlahJenis.has(k) || jenis.includes(k),
+  );
+  const peta = perTanggal(
+    jenis.length
+      ? agenda.filter((a) => a.order.some((o) => jenis.includes(o)))
+      : agenda,
+  );
   const merah = new Map(libur.map((l) => [l.tanggal, l.nama]));
   const progres = new Map(
     event.map((e) => [
@@ -210,8 +308,14 @@ export async function KalenderPesanan({
     (hariIni.startsWith(bulan) ? hariIni : null) ??
     diBulan.find((g) => peta.has(g.tanggal))?.tanggal ??
     diBulan[0].tanggal;
-  const url = (b: string, h?: string) =>
-    `/event?tampilan=kalender&bulan=${b}${h ? `&hari=${h}` : ""}${saya ? "&siapa=saya" : ""}`;
+  const url = (b: string, h?: string, j: JenisOrder[] = jenis) =>
+    `/event?tampilan=kalender&bulan=${b}${h ? `&hari=${h}` : ""}${saya ? "&siapa=saya" : ""}${j.length ? `&jenis=${j.join(",")}` : ""}`;
+  const gantiJenis = (k: JenisOrder) =>
+    url(
+      bulan,
+      pilih,
+      jenis.includes(k) ? jenis.filter((x) => x !== k) : [...jenis, k],
+    );
   const geser = (n: number) =>
     teks(new Date(Date.UTC(y, m + n, 1))).slice(0, 7);
   const agendaHari = peta.get(pilih) ?? [];
@@ -280,6 +384,52 @@ export async function KalenderPesanan({
             ))}
           </div>
         </div>
+
+        {pilihanJenis.length > 1 || jenis.length ? (
+          <div
+            className="flex flex-wrap items-center gap-2 px-4 pb-5 sm:px-6"
+            role="group"
+            aria-label="Saring jenis order"
+          >
+            <Link
+              href={url(bulan, pilih, [])}
+              scroll={false}
+              aria-pressed={!jenis.length}
+              className={cn(
+                CHIP,
+                !jenis.length
+                  ? "border-primary bg-primary/[0.08] text-primary-strong"
+                  : "bg-card text-muted-foreground hover:text-foreground",
+              )}
+            >
+              Semua jenis
+              <TandaMemuat />
+            </Link>
+            {pilihanJenis.map((k) => {
+              const aktif = jenis.includes(k);
+              return (
+                <Link
+                  key={k}
+                  href={gantiJenis(k)}
+                  scroll={false}
+                  aria-pressed={aktif}
+                  className={cn(
+                    CHIP,
+                    aktif
+                      ? "border-primary bg-primary/[0.08] text-primary-strong"
+                      : "bg-card text-foreground hover:bg-accent",
+                  )}
+                >
+                  {JENIS_ORDER[k]}
+                  <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                    {jumlahJenis.get(k) ?? 0}
+                  </span>
+                  <TandaMemuat />
+                </Link>
+              );
+            })}
+          </div>
+        ) : null}
 
         <div className="grid grid-cols-7 border-y bg-muted/30">
           {HARI_PENDEK.map((h) => (
