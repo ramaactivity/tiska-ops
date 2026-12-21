@@ -1,4 +1,4 @@
-# Dekor & perlengkapan event (D-276)
+# Dekor & perlengkapan event (D-276, D-278)
 
 Permintaan Rama, 21 Des 2026: "kalau soal dekorasi dan peralatan enaknya gimana ya biar lebih canggih… lebih mudah
 mengatur2nya"; "setiap event yang kita pasang buffet atau food stall pasti ada dekorasinya, jadi pengen di detailnya ada
@@ -50,10 +50,35 @@ dari PO 11 Des.
 D-146) atau Biaya Sewa (D-147); menulisnya otomatis dari dekor berisiko dobel. Total biaya vendor tampil di tab Dekor
 untuk peran biaya; pencatatan biaya tetap lewat jalur yang ada.
 
+## M2 — perlengkapan sewa & stok (D-278)
+
+Kondisi data 21 Des 2026: 66 alat terdaftar di **Peralatan** tetapi **belum ada yang dihitung** (`owned_qty` kosong);
+alat per event (D-089) belum pernah dipakai; perlengkapan tidak ditulis per barang di invoice (masuk persentase Layanan
+Penyediaan Perlengkapan), baris "Sewa alat" baru 5. Karena itu M2 menyambung modul Peralatan yang sudah ada, bukan
+membuat stok baru.
+
+1. **Baris "Milik Tiska" tertaut ke alat** (`event_decor.equipment_id`): pilih nama dari daftar alat Tiska → stoknya
+   dicek per tanggal acara: milik − rusak − dipakai event lain hari itu (`lib/stok-alat.ts`, dipakai juga bagian
+   Peralatan di tab Tim — satu hitungan). Status di bawah baris: **Stok cukup · sisa n**, **Kurang n · tersedia m** +
+   tombol **Sewa kekurangan** (baris dipecah: yang tersedia tetap milik, kekurangannya jadi baris sewa ke vendor sewa
+   alat, catatan "Sewa kekurangan stok"), atau **Stok belum dihitung · Hitung di Peralatan**.
+2. **Dekor standar ikut mengusulkan perlengkapan milik**: set meja round table (pax VIP ÷ 10), kursi futura & napkin
+   (= pax VIP), set meja gubukan/stall (= jumlah stall). Dicari per pola nama di Peralatan; bunga tetap ke florist.
+3. **Vendor sewa J&C Equipment** (kategori sewa alat, alamat & nomor dari pricelist) + **57 harga sewa & ganti rugi**
+   dari `data/vendor-sewa-alat/jc-equipment.csv` (`supplier_items.replacement_price`) — `scripts/tambah-sewa-perlengkapan.mjs`.
+   PO-nya otomatis berjudul **SEWA PERLENGKAPAN**; PO tanpa harga sama sekali tidak menulis baris Total.
+4. Label "Bunga diambil tanggal" → **Diambil dari vendor** (satu tanggal ambil per event untuk semua vendor).
+5. PO ke vendor: "Pesanan an" = nama panggilan pembuka PO dibuat resmi (Mbak → Ibu, Mas → Bapak) + HP dari profil Tim.
+   Profil Mbak Ari diisi (Mbak Ari, HP pribadinya) sesuai Rama.
+
+Dilewati: peringatan "dekor tambahan belum ditagih" — perlengkapan selama ini tidak ditagih per barang, jadi
+pembandingnya belum ada.
+
+**Supaya cek stok berguna, stok alat harus dihitung dulu** di menu Peralatan → Hitung awal (gudang / Mas Reza).
+
 ## Berikutnya
 
-- **M2**: barang sewa lain (chair cover, taplak, napkin, tenda, panggung, pager, kursi futura, meja RT) — mana milik
-  Tiska, mana sewa ke vendor siapa (pertanyaan untuk Mbak Ari); hitung stok milik Tiska + cek sisa per tanggal; PO vendor
-  sewa; dekor tambahan yang belum ditagih ke klien → peringatan.
-- **M3**: checklist muat & pulang dari HP kapten + foto rusak/hilang.
+- **M3**: checklist muat & pulang dari HP kapten + foto rusak/hilang (memakai baris Milik Tiska ini).
 - **M4**: foto hasil setup per event → "Pakai dekor event lain".
+- Tenda, panggung, pager: tinggal tambah vendornya di Vendor & Supplier (kategori sewa alat) — daftar harganya terisi
+  sendiri saat harga diketik di tab Dekor.

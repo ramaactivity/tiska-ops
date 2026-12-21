@@ -36,6 +36,8 @@ const Baris = z.object({
   idVendor: z.string().regex(/^(\d{1,18}|)$/),
   biaya: z.number().int().min(0).max(1_000_000_000).nullable(),
   catatan: z.string().trim().max(255),
+  /** Alat di halaman Peralatan untuk baris Milik Tiska (M2, D-278) — stoknya dicek per tanggal. */
+  idAlat: z.string().regex(/^(\d{1,18}|)$/).default(""),
 });
 const IsiDekor = z.object({
   tema: z.string().trim().max(120),
@@ -53,10 +55,13 @@ export async function simpanDekor(idEvent: string, masuk: IsiDekor): Promise<Has
     const lihat = bolehLihatBiaya(sesi.peran);
     const { tema, ambilTanggal, ambilJam, baris } = r.data;
 
-    const [lama, harga] = await Promise.all([
+    const idAlat = [...new Set(baris.flatMap((b) => (b.sumber === "milik" && b.idAlat ? [BigInt(b.idAlat)] : [])))];
+    const [lama, harga, alat] = await Promise.all([
       prisma.event_decor.findMany({ where: { event_id: e.id }, select: { id: true, unit_cost: true, item_name: true, supplier_id: true } }),
       prisma.supplier_items.findMany({ where: { active: true }, select: { supplier_id: true, name: true, price: true } }),
+      idAlat.length ? prisma.equipment.findMany({ where: { id: { in: idAlat } }, select: { id: true } }) : [],
     ]);
+    const alatAda = new Set(alat.map((a) => a.id.toString()));
     const kunciHarga = (idVendor: string, nama: string) => `${idVendor}|${nama.toLowerCase()}`;
     // Harga lama hanya dipertahankan bila barang & vendornya tidak diganti.
     const biayaLama = new Map(lama.map((b) => [`${b.id}|${kunciHarga(String(b.supplier_id ?? ""), b.item_name)}`, b.unit_cost]));
@@ -76,6 +81,7 @@ export async function simpanDekor(idEvent: string, masuk: IsiDekor): Promise<Has
         supplier_id: vendor ? BigInt(vendor) : null,
         unit_cost: biaya,
         note: b.catatan || null,
+        equipment_id: b.sumber === "milik" && alatAda.has(b.idAlat) ? BigInt(b.idAlat) : null,
         sort: n,
         created_by: BigInt(sesi.id),
       };

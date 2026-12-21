@@ -40,7 +40,14 @@ const DESSERT = /dessert|pudding|puding|\bkue\b|cake|pastry/i;
  * judul "STALL/GUBUKAN" sampai baris total/bonus/kru; meja VIP = pax VIP ÷ 10). Hasilnya usulan yang dicek orang,
  * tidak tersimpan sendiri. Nama barang = nama di daftar harga Melati Florist supaya harganya ikut.
  */
-export function saranDekor(items: ItemPesanan[]): Omit<BarisDekor, "biaya">[] {
+/** Alat Tiska yang dipakai saran perlengkapan (dicari per pola nama di halaman Peralatan). */
+export type AlatSaran = { id: string; nama: string; satuan: string };
+export type SaranDekor = Omit<BarisDekor, "biaya"> & { idAlat?: string };
+
+export function saranDekor(
+  items: ItemPesanan[],
+  alat: { meja?: AlatSaran; kursi?: AlatSaran; napkin?: AlatSaran; stall?: AlatSaran } = {},
+): SaranDekor[] {
   const teks = (i: ItemPesanan) => `${i.nama}\n${i.isi ?? ""}`;
   let stall = 0;
   let diStall = false;
@@ -57,14 +64,42 @@ export function saranDekor(items: ItemPesanan[]): Omit<BarisDekor, "biaya">[] {
   const buffet = items.some((i) => BUFFET.test(i.nama));
   const dessert = items.some((i) => DESSERT.test(teks(i)));
 
-  const baris = (area: string, nama: string, qty: number, catatan = ""): Omit<BarisDekor, "biaya"> => ({ area, nama, qty, satuan: "set", sumber: "vendor", catatan });
+  const baris = (area: string, nama: string, qty: number, catatan = ""): SaranDekor => ({ area, nama, qty, satuan: "set", sumber: "vendor", catatan });
+  // Perlengkapan milik Tiska (M2): meja RT + kursi + napkin untuk tamu VIP, satu set meja per stall.
+  const milik = (area: string, a: AlatSaran | undefined, qty: number, catatan = ""): SaranDekor[] =>
+    a && qty > 0 ? [{ area, nama: a.nama, qty, satuan: a.satuan, sumber: "milik", catatan, idAlat: a.id }] : [];
+  const mejaVip = paxVip ? Math.ceil(paxVip / 10) : 1;
   return [
     ...(vip ? [baris("Area VIP", "Centerpiece Rangkaian Bunga VIP Buffet", 1)] : []),
     ...(vip ? [baris("Area VIP", "Centerpiece Bunga Round Table RT 120", paxVip ? Math.ceil(paxVip / 10) : 1, paxVip ? "" : "cek jumlah meja")] : []),
     ...(buffet ? [baris("Area Reg. Buffet", "Centerpiece Rangkaian Bunga Buffet", 1)] : []),
     ...(stall ? [baris("Stall/ Gubukan & Dessert", "Bunga sudut Gawangan", stall)] : []),
     ...(dessert ? [baris("Stall/ Gubukan & Dessert", "Area Dessert", 1)] : []),
+    ...(vip ? milik("Area VIP", alat.meja, mejaVip, paxVip ? "" : "cek jumlah meja") : []),
+    ...(paxVip ? milik("Area VIP", alat.kursi, paxVip) : []),
+    ...(paxVip ? milik("Area VIP", alat.napkin, paxVip) : []),
+    ...milik("Stall/ Gubukan & Dessert", alat.stall, stall),
   ];
+}
+
+/* ---------- Stok alat milik Tiska ---------- */
+
+/**
+ * Kebutuhan per alat milik di event ini dibanding yang tersedia di tanggalnya (milik − rusak − dipakai event lain,
+ * lib/hitung/peralatan alatTersedia). tersedia null = stok belum dihitung di halaman Peralatan.
+ */
+export function cekStokAlat(
+  baris: { sumber: SumberDekor; idAlat?: string; qty: number }[],
+  tersedia: Record<string, number | null>,
+): Map<string, { butuh: number; tersedia: number | null; kurang: number }> {
+  const hasil = new Map<string, { butuh: number; tersedia: number | null; kurang: number }>();
+  for (const b of baris) {
+    if (b.sumber !== "milik" || !b.idAlat) continue;
+    const butuh = (hasil.get(b.idAlat)?.butuh ?? 0) + b.qty;
+    const t = tersedia[b.idAlat] ?? null;
+    hasil.set(b.idAlat, { butuh, tersedia: t, kurang: t === null ? 0 : Math.max(0, butuh - t) });
+  }
+  return hasil;
 }
 
 /* ---------- Teks ---------- */
@@ -79,6 +114,9 @@ export function perArea<T extends { area: string }>(baris: T[]): { area: string;
   for (const b of baris) peta.set(b.area, [...(peta.get(b.area) ?? []), b]);
   return [...peta].map(([area, isi]) => ({ area, baris: isi }));
 }
+
+/** Ke vendor: panggilan internal dibuat resmi — "Mbak Ari" → "Ibu Ari", "Mas Reza" → "Bapak Reza". */
+export const sapaanResmi = (nama: string) => nama.replace(/^Mbak\b/i, "Ibu").replace(/^Mas\b/i, "Bapak");
 
 export type EventPo = {
   /** "Wedding Resepsi Ibu Usi @Neos Royal Tajur" */
@@ -105,7 +143,7 @@ export function teksPoVendor(p: {
   const out = [
     `💐 *[NEW] PO - ORDER ${p.vendor.florist ? "RANGKAIAN BUNGA" : "SEWA PERLENGKAPAN"} [by ${p.vendor.kontak ? `${p.vendor.kontak} - ` : ""}${p.vendor.nama}]:*`,
     "",
-    `*Pesanan an:* ${p.pemesan.nama} (Tiska Catering)`,
+    `*Pesanan an:* ${sapaanResmi(p.pemesan.nama)} (Tiska Catering)`,
     ...(p.pemesan.hp ? [`📱 ${p.pemesan.hp}`] : []),
     `📆 *Hari/ Tgl. Order:* ${p.tanggalOrder}`,
     "————————————",
@@ -131,7 +169,8 @@ export function teksPoVendor(p: {
       });
     });
   });
-  out.push("-------------------------", `*Total = ${ribu(total)},-*`);
+  // Tanpa harga sama sekali (mis. sewa yang harganya belum diisi) → tanpa baris total, jangan "Total = 0".
+  if (p.events.some((e) => e.baris.some((b) => b.biaya !== null))) out.push("-------------------------", `*Total = ${ribu(total)},-*`);
   const rek = p.vendor.rekening?.match(/^(.*?)\s+a\.?n\.?\s+(.+)$/i);
   if (p.vendor.rekening) out.push("", `💰*Pembayaran Transfer Ke Rek. ${rek ? rek[1] : p.vendor.rekening}*`, ...(rek ? [`_Atas Nama: ${rek[2]}_`] : []));
   return out.join("\n");

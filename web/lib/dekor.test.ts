@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { saranDekor, teksDekorTim, teksPoVendor } from "./dekor";
+import { cekStokAlat, sapaanResmi, saranDekor, teksDekorTim, teksPoVendor } from "./dekor";
 
 const MELATI = { nama: "Melati Florist", kontak: "Bp. Tharmin", rekening: "BCA: 1234567890 a.n. Nama Contoh", florist: true };
-const PEMESAN = { nama: "Ibu Ari", hp: "0812-0000-0000" };
+// Nama panggilan internal; PO ke vendor menulisnya resmi ("Ibu Ari").
+const PEMESAN = { nama: "Mbak Ari", hp: "0812-0000-0000" };
 
 describe("dekor event", () => {
   it("PO florist sama dengan PO Mbak Ari 11 Des 2026 (Resepsi Ibu Usi)", () => {
@@ -78,6 +79,16 @@ describe("dekor event", () => {
     expect(t).toContain("- Bunga sudut Gawangan = 3 set\n");
     expect(t).toContain("*Total = 200.000,-*");
     expect(t).not.toContain("Pembayaran");
+
+    const tanpaHarga = teksPoVendor({
+      pemesan: PEMESAN,
+      vendor: { nama: "J&C Equipment", kontak: null, rekening: null, florist: false },
+      tanggalOrder: "Senin, 21 Des 2026",
+      tanggalAmbil: "Sabtu, 26 Des 2026",
+      events: [{ judul: "Ibu Lisa", tema: null, jamAmbil: "05.00", baris: [{ area: "", nama: "Set meja stall", qty: 2, satuan: "set", sumber: "vendor", biaya: null, catatan: "" }] }],
+    });
+    expect(tanpaHarga).toContain("SEWA PERLENGKAPAN [by J&C Equipment]");
+    expect(tanpaHarga).not.toContain("Total");
   });
 
   it("saran dari pesanan Resepsi Ibu Usi: VIP 50 pax → 5 meja, 7 stall di bawah judul GUBUKAN", () => {
@@ -98,6 +109,41 @@ describe("dekor event", () => {
       "Stall/ Gubukan & Dessert | Area Dessert = 1",
     ]);
     expect(saranDekor([i("Nasi Box Ayam", 50, "box")])).toEqual([]);
+
+    // M2: dengan alat Tiska → meja RT, kursi & napkin per pax VIP, satu set meja per stall (sumber Milik Tiska).
+    const alat = (id: string, nama: string, satuan = "set") => ({ id, nama, satuan });
+    const m = saranDekor(
+      [i("RESEPSI; VIP = 50 pax", 350), i("GUBUKAN/ STALL", 1, null), i("Bakso"), i("Zuppa"), i("TOTAL BONUS", 1, null)],
+      { meja: alat("6", "Set meja RT"), kursi: alat("8", "Kursi Futura"), napkin: alat("11", "Napkin", "pc"), stall: alat("5", "Set meja stall") },
+    ).filter((b) => b.sumber === "milik");
+    expect(m.map((b) => `${b.area} | ${b.nama} = ${b.qty} ${b.satuan} #${b.idAlat}`)).toEqual([
+      "Area VIP | Set meja RT = 5 set #6",
+      "Area VIP | Kursi Futura = 50 set #8",
+      "Area VIP | Napkin = 50 pc #11",
+      "Stall/ Gubukan & Dessert | Set meja stall = 2 set #5",
+    ]);
+  });
+
+  it("cek stok alat milik: jumlah dari beberapa baris digabung, belum dihitung = tidak kurang", () => {
+    const s = cekStokAlat(
+      [
+        { sumber: "milik", idAlat: "8", qty: 30 },
+        { sumber: "milik", idAlat: "8", qty: 20 },
+        { sumber: "vendor", idAlat: "8", qty: 99 },
+        { sumber: "milik", idAlat: "11", qty: 50 },
+        { sumber: "milik", qty: 3 },
+      ],
+      { "8": 40, "11": null },
+    );
+    expect(s.get("8")).toEqual({ butuh: 50, tersedia: 40, kurang: 10 });
+    expect(s.get("11")).toEqual({ butuh: 50, tersedia: null, kurang: 0 });
+    expect(s.size).toBe(2);
+  });
+
+  it("sapaan ke vendor dibuat resmi", () => {
+    expect(sapaanResmi("Mbak Ari")).toBe("Ibu Ari");
+    expect(sapaanResmi("Mas Reza")).toBe("Bapak Reza");
+    expect(sapaanResmi("Rita Ariyani")).toBe("Rita Ariyani");
   });
 
   it("blok dekor untuk tim tanpa harga", () => {

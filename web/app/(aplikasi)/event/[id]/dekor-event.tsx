@@ -1,11 +1,13 @@
 import type { Sesi } from "@/lib/auth";
 import { namaTempat } from "@/lib/dapur-layar";
-import { type BarisDekor, saranDekor, teksPoVendor } from "@/lib/dekor";
+import { type AlatSaran, type BarisDekor, saranDekor, teksPoVendor } from "@/lib/dekor";
 import { tanggalGrup } from "@/lib/pesan-grup";
 import { bolehLihatBiaya, bolehUbahEvent } from "@/lib/peran";
 import { prisma } from "@/lib/prisma";
 import { alamatPublik } from "@/lib/r2";
 import { hariIniWib } from "@/lib/kalender";
+import { alatTersedia } from "@/lib/hitung/peralatan";
+import { alatDipakaiLain } from "@/lib/stok-alat";
 
 import { DenahEvent } from "./denah-event";
 import { FormDekor, type PoVendor } from "./form-dekor";
@@ -49,8 +51,19 @@ export async function DekorEvent({ idEvent, sesi }: { idEvent: bigint; sesi: Ses
       select: { id: true, name: true, category: true, contact_name: true, phone: true, bank_account: true },
     }),
     prisma.supplier_items.findMany({ where: { active: true, suppliers: { active: true } }, orderBy: { name: "asc" }, select: { supplier_id: true, name: true, unit: true, price: true } }),
-    prisma.equipment.findMany({ where: { active: true, category: { in: KATEGORI_ALAT_DEKOR } }, orderBy: { name: "asc" }, select: { name: true, unit: true } }),
+    prisma.equipment.findMany({
+      where: { active: true, category: { in: KATEGORI_ALAT_DEKOR } },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, unit: true, owned_qty: true, damaged_qty: true },
+    }),
   ]);
+  // Sisa stok alat milik di tanggal acara (M2): milik − rusak − dipakai event lain hari itu; null = belum dihitung.
+  const dipakaiLain = await alatDipakaiLain(e.first_date, e.id);
+  const stok = Object.fromEntries(alat.map((a) => [a.id.toString(), alatTersedia(a.owned_qty, a.damaged_qty, dipakaiLain.get(a.id.toString()) ?? 0)]));
+  const cariAlat = (pola: RegExp): AlatSaran | undefined => {
+    const a = alat.find((x) => pola.test(x.name));
+    return a ? { id: a.id.toString(), nama: a.name, satuan: a.unit } : undefined;
+  };
 
   const baris = e.event_decor.map((b) => ({
     id: b.id.toString(),
@@ -62,6 +75,7 @@ export async function DekorEvent({ idEvent, sesi }: { idEvent: bigint; sesi: Ses
     idVendor: b.supplier_id?.toString() ?? "",
     biaya: lihat && b.unit_cost !== null ? Number(b.unit_cost) : null,
     catatan: b.note ?? "",
+    idAlat: b.equipment_id?.toString() ?? "",
   }));
 
   // PO per vendor × tanggal ambil: dekor event lain yang ambil di vendor & tanggal yang sama ikut satu PO.
@@ -124,8 +138,12 @@ export async function DekorEvent({ idEvent, sesi }: { idEvent: bigint; sesi: Ses
           baris,
         }}
         bawaanAmbil={{ tanggal: tanggalAcara, jam: e.event_kloters[0]?.depart_time ?? "05.00" }}
-        saran={saranDekor(e.event_items.map((i) => ({ nama: i.item_name, qty: Number(i.qty), satuan: i.unit, isi: i.contents })))}
-        vendor={vendor.map((v) => ({ id: v.id.toString(), nama: v.name }))}
+        saran={saranDekor(
+          e.event_items.map((i) => ({ nama: i.item_name, qty: Number(i.qty), satuan: i.unit, isi: i.contents })),
+          { meja: cariAlat(/^(set )?meja round table/i), kursi: cariAlat(/futura/i), napkin: cariAlat(/^napkin/i), stall: cariAlat(/^(set )?meja (gubukan|stall)/i) },
+        )}
+        vendor={vendor.map((v) => ({ id: v.id.toString(), nama: v.name, sewa: v.category === "sewa_alat" }))}
+        stok={stok}
         katalog={[
           ...harga.map((h) => ({
             nama: h.name,
@@ -133,8 +151,9 @@ export async function DekorEvent({ idEvent, sesi }: { idEvent: bigint; sesi: Ses
             idVendor: h.supplier_id.toString(),
             vendor: vendor.find((v) => v.id === h.supplier_id)?.name ?? "",
             biaya: lihat && h.price !== null ? Number(h.price) : null,
+            idAlat: "",
           })),
-          ...alat.map((a) => ({ nama: a.name, satuan: a.unit, idVendor: "", vendor: "", biaya: null })),
+          ...alat.map((a) => ({ nama: a.name, satuan: a.unit, idVendor: "", vendor: "", biaya: null, idAlat: a.id.toString() })),
         ]}
         po={po}
       />

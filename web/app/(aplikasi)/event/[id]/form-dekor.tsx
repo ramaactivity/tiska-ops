@@ -1,6 +1,7 @@
 "use client";
 
 import { Flower2, Plus, Send, Sparkles, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -16,13 +17,14 @@ import { SalinTeks } from "@/components/salin-teks";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { bukaHasil } from "@/lib/aksi";
-import { AREA_DEKOR, type BarisDekor, perArea, SUMBER_DEKOR, type SumberDekor } from "@/lib/dekor";
+import { AREA_DEKOR, type BarisDekor, cekStokAlat, perArea, SUMBER_DEKOR, type SaranDekor, type SumberDekor } from "@/lib/dekor";
 
 import { simpanDekor } from "./aksi-dekor";
 import { JUDUL, KARTU } from "./gaya";
 
-type Baris = Omit<BarisDekor, "biaya"> & { kunci: string; id: string; idVendor: string; biaya: number | null };
-type Katalog = { nama: string; satuan: string; idVendor: string; vendor: string; biaya: number | null };
+/** idAlat = alat di halaman Peralatan (baris Milik Tiska) → stoknya dicek; "" = tidak tertaut. */
+type Baris = Omit<BarisDekor, "biaya"> & { kunci: string; id: string; idVendor: string; biaya: number | null; idAlat: string };
+type Katalog = { nama: string; satuan: string; idVendor: string; vendor: string; biaya: number | null; idAlat: string };
 export type PoVendor = { idVendor: string; vendor: string; hp: string | null; jumlahEvent: number; teks: string };
 
 const PILIHAN_SUMBER = Object.entries(SUMBER_DEKOR).map(([nilai, label]) => ({ nilai, label }));
@@ -41,6 +43,7 @@ export function FormDekor({
   bawaanAmbil,
   saran,
   vendor,
+  stok,
   katalog,
   po,
 }: {
@@ -49,8 +52,11 @@ export function FormDekor({
   lihatBiaya: boolean;
   awal: { tema: string; ambilTanggal: string; ambilJam: string; baris: Omit<Baris, "kunci">[] };
   bawaanAmbil: { tanggal: string; jam: string };
-  saran: Omit<BarisDekor, "biaya">[];
-  vendor: { id: string; nama: string }[];
+  saran: SaranDekor[];
+  /** sewa = vendor sewa alat (dipilih otomatis untuk "Sewa kekurangan"). */
+  vendor: { id: string; nama: string; sewa: boolean }[];
+  /** Sisa stok alat milik di tanggal acara per id alat; null = belum dihitung di Peralatan. */
+  stok: Record<string, number | null>;
   katalog: Katalog[];
   po: PoVendor[];
 }) {
@@ -64,11 +70,14 @@ export function FormDekor({
   const diubah =
     tema !== awal.tema || ambilTanggal !== awal.ambilTanggal || ambilJam !== awal.ambilJam || JSON.stringify(bersih(baris)) !== JSON.stringify(awal.baris);
   const area = perArea(baris);
+  const stokAlat = cekStokAlat(baris, stok);
   const totalVendor = baris.reduce((t, b) => t + (b.sumber === "vendor" ? (b.biaya ?? 0) * b.qty : 0), 0);
   const adaVendor = baris.some((b) => b.sumber === "vendor");
   const namaKatalog = useMemo(() => [...new Set(katalog.map((k) => k.nama))], [katalog]);
   const opsiVendor = [{ opsi: vendor.map((v) => ({ id: v.id, label: v.nama })) }];
 
+  // Baris baru & dekor standar bawaannya vendor dekor (florist), bukan vendor sewa alat.
+  const vendorBawaan = (vendor.find((v) => !v.sewa) ?? vendor[0])?.id ?? "";
   const ubahBaris = (kunci: string, isi: Partial<Baris>) => setBaris((x) => x.map((b) => (b.kunci === kunci ? { ...b, ...isi } : b)));
   const barisBaru = (areaNya: string, isi: Partial<Baris> = {}): Baris => ({
     kunci: kunciBaru(),
@@ -78,29 +87,41 @@ export function FormDekor({
     qty: 1,
     satuan: "set",
     sumber: "vendor",
-    idVendor: vendor[0]?.id ?? "",
+    idVendor: vendorBawaan,
     biaya: null,
     catatan: "",
+    idAlat: "",
     ...isi,
   });
 
   /** Nama dipilih dari katalog → vendor, satuan, dan harga (bila belum diisi) ikut. */
   function gantiNama(b: Baris, nama: string) {
     const k = katalog.find((x) => x.nama.toLowerCase() === nama.trim().toLowerCase() && (!b.idVendor || !x.idVendor || x.idVendor === b.idVendor)) ?? katalog.find((x) => x.nama.toLowerCase() === nama.trim().toLowerCase());
-    if (!k) return ubahBaris(b.kunci, { nama });
+    if (!k) return ubahBaris(b.kunci, { nama, idAlat: "" });
     ubahBaris(b.kunci, {
       nama: k.nama,
       satuan: k.satuan,
+      idAlat: k.idAlat,
       ...(k.idVendor ? { sumber: "vendor" as const, idVendor: k.idVendor, biaya: b.biaya ?? k.biaya } : { sumber: "milik" as const, idVendor: "", biaya: null }),
     });
+  }
+
+  /** Stok alat milik kurang → sebagian (atau seluruh) baris pindah jadi sewaan vendor sewa alat. */
+  function sewaKekurangan(b: Baris, kurang: number) {
+    const pindah = Math.min(kurang, b.qty);
+    const idVendor = vendor.find((v) => v.sewa)?.id ?? "";
+    const k = katalog.find((c) => c.idVendor === idVendor && c.nama.toLowerCase() === b.nama.toLowerCase());
+    const sewa = barisBaru(b.area, { nama: b.nama, qty: pindah, satuan: b.satuan, idVendor, biaya: k?.biaya ?? null, catatan: "Sewa kekurangan stok" });
+    setBaris((x) => x.flatMap((y) => (y.kunci !== b.kunci ? [y] : pindah >= y.qty ? [sewa] : [{ ...y, qty: y.qty - pindah }, sewa])));
   }
 
   function isiStandar() {
     setBaris((x) => [
       ...x,
       ...saran.map((s) => {
+        if (s.sumber === "milik") return barisBaru(s.area, { ...s, idVendor: "", idAlat: s.idAlat ?? "" });
         const k = katalog.find((c) => c.nama === s.nama && c.idVendor);
-        return barisBaru(s.area, { ...s, idVendor: k?.idVendor ?? vendor[0]?.id ?? "", biaya: k?.biaya ?? null });
+        return barisBaru(s.area, { ...s, idVendor: k?.idVendor ?? vendorBawaan, biaya: k?.biaya ?? null, idAlat: "" });
       }),
     ]);
     if (!ambilTanggal && bawaanAmbil.tanggal) setAmbilTanggal(bawaanAmbil.tanggal);
@@ -132,6 +153,7 @@ export function FormDekor({
               idVendor: b.sumber === "vendor" ? b.idVendor : "",
               biaya: lihatBiaya && b.sumber === "vendor" ? b.biaya : null,
               catatan: b.catatan,
+              idAlat: b.sumber === "milik" ? b.idAlat : "",
             })),
           }),
         );
@@ -149,7 +171,7 @@ export function FormDekor({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 className={JUDUL}>Dekor &amp; perlengkapan</h2>
-            <p className="pt-1 text-sm text-muted-foreground">Bunga, taplak, chair cover, dan perlengkapan per area. Ikut di pesan Loading untuk tim, tanpa harga.</p>
+            <p className="pt-1 text-sm text-muted-foreground">Bunga, taplak, kursi, meja, dan perlengkapan lain per area. Barang milik Tiska dicek stoknya di tanggal acara. Ikut di pesan Loading untuk tim, tanpa harga.</p>
           </div>
           {bolehUbah && saran.length && baris.length ? (
             <Button variant="outline" size="sm" className="rounded-full pointer-coarse:h-11" onClick={isiStandar}>
@@ -164,7 +186,7 @@ export function FormDekor({
             <Input value={tema} onChange={(e) => setTema(e.target.value)} placeholder="mis. Putih-Hijau-Kuning, atau BEBAS" disabled={!bolehUbah} maxLength={120} />
           </label>
           <div className="flex flex-col gap-1.5 text-sm font-medium">
-            Bunga diambil tanggal
+            Diambil dari vendor
             <PilihTanggal value={ambilTanggal} onChange={(v) => setAmbilTanggal(v ?? "")} disabled={!bolehUbah} />
           </div>
           <div className="flex flex-col gap-1.5 text-sm font-medium">
@@ -257,11 +279,12 @@ export function FormDekor({
                                     value={b.biaya === null ? "" : String(b.biaya)}
                                     onChange={(t) => ubahBaris(b.kunci, { biaya: t === "" ? null : Number(t) })}
                                     placeholder="Harga/satuan"
-                                    className="w-28"
+                                    className="w-32 lg:w-28"
                                   />
                                 ) : null}
                               </div>
                             ) : null}
+                            {b.sumber === "milik" ? <InfoStok b={b} stok={stokAlat.get(b.idAlat)} onSewa={sewaKekurangan} /> : null}
                           </div>
                           <Button
                             variant="ghost"
@@ -365,3 +388,32 @@ function nomorWa(hp: string | null): string {
   return d.startsWith("0") ? `62${d.slice(1)}` : d;
 }
 
+/** Status stok satu baris Milik Tiska: cukup / kurang (+ Sewa kekurangan) / belum dihitung / belum tertaut ke alat. */
+function InfoStok({ b, stok, onSewa }: { b: Baris; stok: { butuh: number; tersedia: number | null; kurang: number } | undefined; onSewa: (b: Baris, kurang: number) => void }) {
+  if (!b.idAlat || !stok) return <p className="text-xs text-muted-foreground">Pilih nama dari daftar alat Tiska supaya stoknya dicek.</p>;
+  if (stok.tersedia === null)
+    return (
+      <p className="text-xs text-muted-foreground">
+        Stok belum dihitung.{" "}
+        <Link href="/peralatan" className="font-medium text-primary underline-offset-2 hover:underline">
+          Hitung di Peralatan
+        </Link>
+      </p>
+    );
+  if (!stok.kurang)
+    return (
+      <p className="text-xs text-muted-foreground tabular-nums">
+        Stok cukup · sisa {stok.tersedia - stok.butuh} {b.satuan} di hari itu
+      </p>
+    );
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <p className="text-xs font-medium text-perhatian tabular-nums">
+        Kurang {stok.kurang} {b.satuan} · tersedia {stok.tersedia}
+      </p>
+      <Button variant="outline" size="sm" className="h-8 rounded-full text-xs pointer-coarse:h-11" onClick={() => onSewa(b, stok.kurang)}>
+        Sewa kekurangan
+      </Button>
+    </div>
+  );
+}

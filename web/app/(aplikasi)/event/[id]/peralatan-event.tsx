@@ -3,6 +3,7 @@ import { alatTersedia, rekapAlatEvent } from "@/lib/hitung/peralatan";
 import { bacaIzin } from "@/lib/izin";
 import { bolehBuka } from "@/lib/navigasi";
 import { prisma } from "@/lib/prisma";
+import { alatDipakaiLain } from "@/lib/stok-alat";
 import { rupiah } from "@/lib/uang";
 
 import { AlatEvent } from "./alat-event";
@@ -16,20 +17,13 @@ export async function PeralatanEvent({ idEvent, tanggal }: { idEvent: bigint; ta
   const sesi = await penggunaAktif();
   if (!sesi || !bolehBuka(sesi.peran, "peralatan", await bacaIzin())) return null;
 
-  const [baris, alat, lain, vendor] = await Promise.all([
+  const [baris, alat, dipakaiLain, vendor] = await Promise.all([
     prisma.event_equipment.findMany({ where: { event_id: idEvent }, orderBy: { id: "asc" }, include: { equipment: { select: { unit: true, replacement_price: true } } } }),
     prisma.equipment.findMany({ where: { active: true }, orderBy: [{ category: "asc" }, { name: "asc" }] }),
-    // Dipakai event lain di tanggal yang sama (belum kembali) → peringatan kurang.
-    tanggal
-      ? prisma.event_equipment.groupBy({
-          by: ["equipment_id"],
-          where: { event_id: { not: idEvent }, equipment_id: { not: null }, status: { in: ["rencana", "keluar"] }, events: { first_date: tanggal } },
-          _sum: { qty: true },
-        })
-      : [],
+    // Dipakai event lain di tanggal yang sama (belum kembali, termasuk dekor milik Tiska) → peringatan kurang.
+    alatDipakaiLain(tanggal, idEvent),
     prisma.suppliers.findMany({ where: { active: true }, orderBy: [{ category: "asc" }, { name: "asc" }], select: { name: true, category: true } }),
   ]);
-  const dipakaiLain = new Map(lain.map((g) => [g.equipment_id!.toString(), g._sum.qty ?? 0]));
   const rekap = rekapAlatEvent(
     baris.map((b) => ({
       milikSendiri: Boolean(b.equipment_id),
