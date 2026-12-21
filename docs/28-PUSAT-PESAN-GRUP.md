@@ -352,3 +352,12 @@ menerima pesannya di grup (dan tugasnya di halaman Tim HP). Hak akses mengikuti 
   adalah perkiraan dan ditandai di nama pesannya.
 - **Template dari format grup**: Konfirmasi dadakan, Jadwal persiapan (ketik sendiri), Jadwal service (ketik tim),
   Delivery singkat — ada di "Template saya", bisa diubah/dihapus seperti template buatan sendiri.
+
+## 18. Template selalu berisi (D-274)
+
+- Blok otomatis yang belum ada datanya (belum pilih order, belum ada kloter/driver/jadwal masak, belum pernah diubah)
+  diganti **kerangka format grup** dari screenshot Mbak Ari; data order yang tidak ada ditulis "…" untuk diketik sendiri.
+  Pengingat kuning muncul selama masih ada "…" di pesan.
+- Jadwal persiapan tanpa jadwal masak tersimpan → kerangka berisi **daftar order tanggal itu** (`{daftar_order}`,
+  quotation yang belum disetujui tidak ikut) + sesi masak 1–2.
+- Template buatan sendiri yang tersisa dari format grup: **Konfirmasi dadakan** dan **Jadwal service (ketik tim)**.

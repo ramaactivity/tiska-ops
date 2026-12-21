@@ -158,8 +158,14 @@ export function PusatPesan({
   const tim = [...(data?.tim?.anggota ?? []), ...timBaru];
   const pakaiTim = isi.includes("{tim}") && !draf;
   const bentrok = pakaiTim ? bentrokTim(tim, hariItu, idAktif) : {};
-  const vars = { tanggal: tanggalGrup(tanggal), kapan: kapan(tanggal, hariIni), ...(data?.data ?? {}), tim: teksTim(tim) };
-  const hasil = isiTemplate(isi, vars);
+  const vars = {
+    tanggal: tanggalGrup(tanggal),
+    kapan: kapan(tanggal, hariIni),
+    daftar_order: order.filter((o) => !o.dokumen || o.dokumen.disetujui).map((o, n) => `${n + 1}. ${o.pemesan}${o.acara && o.acara !== o.pemesan ? `-${o.acara}` : ""}`).join("\n"),
+    ...(data?.data ?? {}),
+    tim: teksTim(tim),
+  };
+  const hasil = isiTemplate(isi, vars, { kerangka: true });
   const teks = !draf && manual ? manual.teks : hasil;
   const grup = draf ? draf.grup : (t?.grup ?? "");
   // PO order terpilih; tanpa order, template jadwal masak memakai PO gabungan tanggal itu (M4).
@@ -857,8 +863,14 @@ export function PusatPesan({
             </div>
           ) : null}
 
-          {kosong.length && !draf ? (
+          {(kosong.length || teks.includes("…")) && !draf ? (
             <div className="flex flex-col gap-1.5 rounded-[12px] bg-perhatian-halus px-3.5 py-2.5 text-sm text-perhatian">
+              {teks.includes("…") ? (
+                <p className="flex flex-wrap items-center gap-x-2">
+                  <TriangleAlert className="size-4 shrink-0" />
+                  Ganti tanda … dengan isinya sebelum dikirim.
+                </p>
+              ) : null}
               {kosong.map((k) => (
                 <p key={k.teks} className="flex flex-wrap items-center gap-x-2">
                   <TriangleAlert className="size-4 shrink-0" />

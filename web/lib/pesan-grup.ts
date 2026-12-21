@@ -27,6 +27,7 @@ export const VARIABEL: readonly Variabel[] = [
   { kunci: "jumlah", label: "Jumlah tamu", order: true },
   { kunci: "menu", label: "Menu", order: true },
   { kunci: "tim", label: "Tim / orang", order: false },
+  { kunci: "daftar_order", label: "Daftar order tanggal itu", order: false },
   { kunci: "konfirmasi", label: "Blok Konfirmasi Order", order: true },
   { kunci: "jadwal_tim", label: "Blok Loading & Service", order: true },
   { kunci: "delivery", label: "Blok Delivery", order: true },
@@ -148,16 +149,77 @@ export const variabelDipakai = (isi: string) => [...new Set([...isi.matchAll(/\{
 /** Template memakai data order → tampilkan pemilih order dan ingatkan bila belum dipilih. */
 export const perluOrder = (isi: string) => variabelDipakai(isi).some((k) => KUNCI_ORDER.has(k));
 
+const ISI_SENDIRI = "…";
+const GARIS = "-------------------------";
+
+/**
+ * Kerangka format grup (screenshot Mbak Ari, 14–21 Des 2026) untuk blok otomatis yang belum ada datanya — belum pilih
+ * order, belum ada kloter/driver/jadwal masak. "…" = diketik sendiri. Variabel order di dalamnya terisi bila ada.
+ */
+export const KERANGKA: Record<string, string> = {
+  konfirmasi: [
+    "🛎️ *KONFIRMASI NEW ORDER @TISKA CATERING*",
+    "",
+    "*Nama Pemesan:* {pemesan}",
+    "*PIC:* {pic}",
+    "*HP:* {hp}",
+    "*Acara:* {acara}",
+    "*Hari/Tgl. Kirim:* {tanggal}",
+    "*Waktu Kirim:* … WIB brkt dr Julang",
+    "*Jumlah:* {jumlah}",
+    "*Alamat Kirim:*",
+    "{alamat}",
+    GARIS,
+    "*ORDER:*",
+    "{menu}",
+  ].join("\n"),
+  menu: ["🍱 *… = … box*", "1. …", "2. …", "3. …"].join("\n"),
+  jadwal_tim: [
+    "⚙️ *JADWAL LOADING SET-UP & SERVICE @{tempat}:*",
+    "",
+    "📆 *{tanggal}*",
+    "⏰ *[KLOTER-1]: … WIB berangkat dr Julang*",
+    "💁🏻‍♂️ *Tim:*",
+    "{tim}",
+    "——————",
+    "⏰ *[KLOTER-2] … WIB berangkat dr Julang:* … 👉🏻 Delivery Lauk",
+    "",
+    "📌 *Catatan Perlengkapan Alat:*",
+    "1. …",
+  ].join("\n"),
+  delivery: ["🚚 *Delivery order {pemesan}:* …", "⏰ *… WIB berangkat dari Julang*"].join("\n"),
+  jadwal_masak: [
+    "*JADWAL PERSIAPAN ORDER {kapan}:*",
+    "📆 *{tanggal}*",
+    "{daftar_order}",
+    GARIS,
+    "👩🏻‍🍳👨🏻‍🍳 *Sesi Masak-1; …:*",
+    "⏰ *04.00-06.00:* Estafet masak + matang …",
+    "⏰ *06.00-06.30:* Siap packing …",
+    "⏰ *06.30:* Siap delivery berangkat dr Julang",
+    GARIS,
+    "👩🏻‍🍳👨🏻‍🍳 *Sesi Masak-2; …:*",
+    "⏰ *06.00-09.00:* Estafet masak + matang semua order",
+    "⏰ *09.00-09.30:* Siap packing order",
+    "⏰ *09.30:* Siap delivery berangkat dr Julang",
+  ].join("\n"),
+  update: ["‼️ *UPDATE ke-…* — {pemesan}", "", "…", "", "_Merujuk brief Konfirmasi New Order sebelumnya._"].join("\n"),
+  tim: ["1. …", "2. …"].join("\n"),
+  daftar_order: ["1. …", "2. …"].join("\n"),
+};
+
 /**
  * Isi {variabel} dengan data. Variabel yang tidak dikenal dibiarkan apa adanya (kelihatan salah ketik di pratinjau);
  * variabel dikenal tanpa data → kosong. Baris yang jadi kosong karena variabel tidak membuat celah berlapis.
  */
-export function isiTemplate(isi: string, data: Record<string, string>): string {
+export function isiTemplate(isi: string, data: Record<string, string>, { kerangka = false } = {}): string {
   const dikenal = new Set(VARIABEL.map((v) => v.kunci));
+  // Mode kerangka (Pusat Pesan): blok kosong → KERANGKA (dua putaran: konfirmasi memuat {menu}), data order kosong → "…".
+  if (kerangka) for (let n = 0; n < 2; n++) isi = isi.replace(/\{([a-z_]+)\}/g, (asli, k: string) => (KERANGKA[k] && !data[k] ? KERANGKA[k] : asli));
   return isi
     // Variabel kosong ikut membuang spasi di depannya: "*PENUGASAN {kapan}*" → "*PENUGASAN*" (WA tidak menebalkan "*… *").
     .replace(/([ \t]*)\{([a-z_]+)\}/g, (asli, spasi: string, k: string) => {
-      const nilai = k in data ? data[k] : dikenal.has(k) ? "" : null;
+      const nilai = data[k] || (kerangka && KUNCI_ORDER.has(k) ? ISI_SENDIRI : k in data || dikenal.has(k) ? "" : null);
       return nilai === null ? asli : nilai ? spasi + nilai : "";
     })
     .replace(/\n{3,}/g, "\n\n")

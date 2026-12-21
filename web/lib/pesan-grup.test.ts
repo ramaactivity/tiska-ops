@@ -21,6 +21,17 @@ describe("pesan grup", () => {
     expect(isiTemplate("👉🏻 *PENUGASAN {kapan}*", { kapan: "BESOK" })).toBe("👉🏻 *PENUGASAN BESOK*");
   });
 
+  it("mode kerangka: blok kosong jadi format grup, data order kosong jadi …, data yang ada tetap dipakai", () => {
+    const k = isiTemplate("{konfirmasi}", { tanggal: "Senin, 21 Des 2026" }, { kerangka: true });
+    expect(k).toContain("🛎️ *KONFIRMASI NEW ORDER @TISKA CATERING*");
+    expect(k).toContain("*Nama Pemesan:* …");
+    expect(k).toContain("*Hari/Tgl. Kirim:* Senin, 21 Des 2026");
+    expect(k).toContain("🍱 *… = … box*");
+    expect(isiTemplate("{konfirmasi}", { konfirmasi: "ISI" }, { kerangka: true })).toBe("ISI");
+    expect(isiTemplate("{delivery}", { pemesan: "Ibu Elly" }, { kerangka: true })).toBe("🚚 *Delivery order Ibu Elly:* …\n⏰ *… WIB berangkat dari Julang*");
+    expect(isiTemplate("👉🏻 *PENUGASAN {kapan}*\n{tim}", { kapan: "", tim: "" }, { kerangka: true })).toBe("👉🏻 *PENUGASAN*\n1. …\n2. …");
+  });
+
   it("bawaan ditimpa baris pengganti, disembunyikan, dan buatan sendiri di akhir", () => {
     const { aktif, tersembunyi } = gabungTemplate([
       baris({ id: BigInt(5), template_key: "konfirmasi", name: "Konfirmasi baru", body: "‼️\n{konfirmasi}" }),
