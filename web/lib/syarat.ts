@@ -65,12 +65,13 @@ export function terminSaja(teks: string): string | null {
 /**
  * S&K invoice (D-284, D-285): `termin` = bawaan invoice (poin Termin Pembayaran dari S&K quotation asal, atau dari S&K
  * bawaan quotation di Perusahaan — sama dengan yang dilihat customer di quotation); `lengkap` = isi centang "versi
- * lengkap". `cadangan` (S&K invoice di Perusahaan) hanya dipakai bila tidak ada bagian termin sama sekali.
+ * lengkap" (S&K quotation asal yang disepakati). `cadangan` (S&K invoice di Perusahaan) hanya dipakai bila tidak ada bagian termin sama sekali.
  */
 export function syaratUntukInvoice(quo: string | null, bawaanQuo: string | null, cadangan: string | null): { termin: string; lengkap: string | null } {
   const penuh = (t: string | null) => (t?.trim() && banyakBagian(t) > 1 ? t.trim() : null);
   return {
     termin: terminSaja(quo ?? "") ?? terminSaja(bawaanQuo ?? "") ?? cadangan?.trim() ?? "",
-    lengkap: penuh(quo) ?? penuh(bawaanQuo),
+    // Tanpa quotation asal: null → form merakit S&K lengkap sesuai jenis pesanan (box tidak dapat versi buffet).
+    lengkap: penuh(quo),
   };
 }

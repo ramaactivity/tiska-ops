@@ -59,7 +59,7 @@ describe("rakit S&K", () => {
   it("syaratUntukInvoice: invoice tanpa quotation ikut poin termin S&K bawaan quotation (D-285)", () => {
     const bawaan = "JUDUL\n\nI. KATEGORI:\n1 a\n\nVI. TERMIN PEMBAYARAN/ DEPOSIT:\n1 Booking fee\n\nVII. LAIN:\n1 b";
     const quo = "I. KATEGORI:\n1 a\n\nV. TERMIN PEMBAYARAN:\n1 DP khusus";
-    expect(syaratUntukInvoice(null, bawaan, "cadangan")).toEqual({ termin: "VI. TERMIN PEMBAYARAN/ DEPOSIT:\n1 Booking fee", lengkap: bawaan });
+    expect(syaratUntukInvoice(null, bawaan, "cadangan")).toEqual({ termin: "VI. TERMIN PEMBAYARAN/ DEPOSIT:\n1 Booking fee", lengkap: null });
     expect(syaratUntukInvoice(quo, bawaan, "cadangan")).toEqual({ termin: "V. TERMIN PEMBAYARAN:\n1 DP khusus", lengkap: quo });
     expect(syaratUntukInvoice(null, "tanpa bagian", "cadangan")).toEqual({ termin: "cadangan", lengkap: null });
   });

@@ -2377,7 +2377,17 @@ export function FormDokumen({
                   key={k}
                   type="button"
                   aria-pressed={jenisSyarat[k]}
-                  onClick={() => setPilihSyarat((lama) => ({ ...lama, [k]: !jenisSyarat[k] }))}
+                  onClick={() => {
+                    // Rama 22 Des: memilih chip langsung mengganti isi S&K (dulu baru berubah setelah "Isi ulang").
+                    const baru = { ...jenisSyarat, [k]: !jenisSyarat[k] };
+                    setPilihSyarat((lama) => ({ ...lama, [k]: baru[k] }));
+                    if (!baru.buffetStall && !baru.box && !baru.setMenu) return;
+                    const lama = f.payment_terms;
+                    setF((x) => ({ ...x, show_payment_terms: true, payment_terms: rakitSyarat(syarat, baru) }));
+                    toast.success("Isi S&K disesuaikan dengan jenis pesanan.", {
+                      action: { label: "Batalkan", onClick: () => ubah("payment_terms", lama) },
+                    });
+                  }}
                   className={chip(jenisSyarat[k])}
                 >
                   {label}
