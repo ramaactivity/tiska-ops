@@ -307,7 +307,6 @@ export function FormDokumen({
   medanTambahan,
   pakaiReferensiPo = false,
   hariPelunasan,
-  syaratCadangan,
   syaratInvoice,
   referensiPoContoh,
   quotationTerbuka = [],
@@ -341,8 +340,6 @@ export function FormDokumen({
   pakaiReferensiPo?: boolean;
   /** Invoice: termin pelunasan H-n acara — pilihan cepat & peringatan jatuh tempo (audit I1). */
   hariPelunasan?: number;
-  /** Invoice dari quotation: S&K quotation dipakai; tombol ini kembali ke S&K invoice standar (D-252). */
-  syaratCadangan?: { label: string; teks: string };
   /**
    * Invoice (D-284): S&K bawaan hanya bagian Termin Pembayaran; centang "versi lengkap" memakai `lengkap` (S&K
    * quotation asalnya) atau dirakit dari bagian standar. `termin` = cadangan bila teks tidak punya bagian termin.
@@ -2364,20 +2361,6 @@ export function FormDokumen({
           </label>
         ) : null}
 
-        {syaratCadangan && f.payment_terms.trim() !== syaratCadangan.teks.trim() ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="rounded-full"
-              onClick={() => setF((lama) => ({ ...lama, show_payment_terms: true, payment_terms: syaratCadangan.teks }))}
-            >
-              {syaratCadangan.label}
-            </Button>
-            <span className="text-xs text-muted-foreground">S&amp;K di bawah disalin dari quotation (hasil kesepakatan dengan customer).</span>
-          </div>
-        ) : null}
 
         {syarat.length > 0 && (!syaratInvoice || banyakBagian(f.payment_terms) > 1) ? (
           <div className="flex flex-col gap-2 rounded-xl bg-muted/40 p-3">

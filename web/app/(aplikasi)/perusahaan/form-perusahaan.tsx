@@ -137,11 +137,11 @@ export function FormPerusahaan({ isi }: { isi: IsiPerusahaan }) {
         />
 
         <BidangSyarat
-          label="Syarat pada invoice"
+          label="Syarat pada invoice (cadangan)"
           nama="payment_terms_default"
           galat={keadaan.galat?.payment_terms_default}
           nilaiAwal={isi.payment_terms_default}
-          placeholder="Termin pembayaran, nomor rekening, ketentuan pembatalan."
+          placeholder="Invoice memakai poin Termin Pembayaran dari syarat quotation di atas; teks ini hanya dipakai bila poin itu tidak ada."
         />
       </BagianForm>
 

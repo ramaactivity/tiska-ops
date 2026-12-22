@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { banyakBagian, type BagianSyarat, rakitSyarat, tebakJenisPesanan, terminSaja } from "./syarat";
+import { banyakBagian, type BagianSyarat, rakitSyarat, syaratUntukInvoice, tebakJenisPesanan, terminSaja } from "./syarat";
 
 const B = (kode: string, berlaku: string, urut: number): BagianSyarat => ({ kode, judul: kode.toUpperCase(), isi: `isi ${kode}`, berlaku, urut });
 const semua = [
@@ -54,5 +54,13 @@ describe("rakit S&K", () => {
     expect(banyakBagian(lengkap)).toBe(3);
     expect(banyakBagian(terminSaja(lengkap)!)).toBe(1);
     expect(terminSaja("Termin Pembayaran Deposit :\n1 Approval")).toBeNull();
+  });
+
+  it("syaratUntukInvoice: invoice tanpa quotation ikut poin termin S&K bawaan quotation (D-285)", () => {
+    const bawaan = "JUDUL\n\nI. KATEGORI:\n1 a\n\nVI. TERMIN PEMBAYARAN/ DEPOSIT:\n1 Booking fee\n\nVII. LAIN:\n1 b";
+    const quo = "I. KATEGORI:\n1 a\n\nV. TERMIN PEMBAYARAN:\n1 DP khusus";
+    expect(syaratUntukInvoice(null, bawaan, "cadangan")).toEqual({ termin: "VI. TERMIN PEMBAYARAN/ DEPOSIT:\n1 Booking fee", lengkap: bawaan });
+    expect(syaratUntukInvoice(quo, bawaan, "cadangan")).toEqual({ termin: "V. TERMIN PEMBAYARAN:\n1 DP khusus", lengkap: quo });
+    expect(syaratUntukInvoice(null, "tanpa bagian", "cadangan")).toEqual({ termin: "cadangan", lengkap: null });
   });
 });

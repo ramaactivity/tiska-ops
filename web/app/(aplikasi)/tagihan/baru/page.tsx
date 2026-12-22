@@ -9,7 +9,7 @@ import { jatuhTempoBawaan } from "@/lib/hitung/termin";
 import { bacaPengaturanBisnis } from "@/lib/pengaturan";
 import { kopPratinjau } from "@/lib/isi-dokumen";
 import { pilihanAlat, pilihanMenu, pilihanPaket, pilihanSyarat, riwayatHargaBaris } from "@/lib/pilihan-builder";
-import { banyakBagian, terminSaja } from "@/lib/syarat";
+import { syaratUntukInvoice, terminSaja } from "@/lib/syarat";
 import { prisma } from "@/lib/prisma";
 import { quotationSiapInvoice } from "@/lib/quotation-siap";
 import { hanyaMiliknya, wajibIzin } from "@/lib/rbac";
@@ -36,7 +36,7 @@ export default async function HalamanTagihanBaru({ searchParams }: PageProps<"/t
     pilihanForm(),
     prisma.company_settings.findUnique({
       where: { id: BigInt(1) },
-      select: { payment_terms_default: true },
+      select: { payment_terms_default: true, quotation_terms_default: true },
     }),
   ]);
 
@@ -50,6 +50,7 @@ export default async function HalamanTagihanBaru({ searchParams }: PageProps<"/t
     pilihanAlat(),
     pilihanSyarat(),
   ]);
+  const syaratStandar = syaratUntukInvoice(null, pengaturan?.quotation_terms_default ?? null, pengaturan?.payment_terms_default ?? null);
   /** S&K quotation asal (hasil kesepakatan) — sumber versi lengkap di invoice (D-284). */
   let syaratQuo: string | null = null;
 
@@ -84,8 +85,9 @@ export default async function HalamanTagihanBaru({ searchParams }: PageProps<"/t
     ppn_percent: String(bisnis.ppn_pct),
     signatory_id: penandatangan[0]?.id ?? "",
     po_reference: "",
-    show_payment_terms: Boolean(pengaturan?.payment_terms_default),
-    payment_terms: pengaturan?.payment_terms_default ?? "",
+    // Invoice tanpa quotation: poin Termin Pembayaran dari S&K bawaan quotation (D-285).
+    show_payment_terms: Boolean(syaratStandar.termin),
+    payment_terms: syaratStandar.termin,
     items: [],
   };
 
@@ -192,10 +194,8 @@ export default async function HalamanTagihanBaru({ searchParams }: PageProps<"/t
       ppn_percent: p.ppn_percent ? Number(p.ppn_percent).toString() : String(bisnis.ppn_pct),
       signatory_id: p.signatory_id?.toString() ?? penandatangan[0]?.id ?? "",
       show_payment_terms: p.show_payment_terms,
-      // S&K hasil kesepakatan di quotation dipakai dulu; S&K invoice standar
-      // tinggal satu ketukan (syaratCadangan) — D-252.
       // Invoice cukup Termin Pembayaran dari S&K quotation (D-284); versi lengkap lewat centang di form.
-      payment_terms: syaratQuo ? (terminSaja(syaratQuo) ?? syaratQuo) : (pengaturan?.payment_terms_default ?? ""),
+      payment_terms: syaratQuo ? (terminSaja(syaratQuo) ?? syaratQuo) : syaratStandar.termin,
       items: p.quotation_items.map((b) => ({
         kunci: `q${b.id}`,
         product_id: b.product_id?.toString() ?? "",
@@ -264,9 +264,8 @@ export default async function HalamanTagihanBaru({ searchParams }: PageProps<"/t
         hariPelunasan={bisnis.termin.pelunasan_hari_sebelum_acara}
         referensiPoContoh={asal ? `Mis. nomor PO customer (quotation: ${asal.nomor})` : undefined}
         quotationTerbuka={asal || salinan || tambahanDari ? [] : await quotationSiapInvoice(sesi)}
-        syaratCadangan={asal && pengaturan?.payment_terms_default ? { label: "Pakai S&K invoice standar", teks: pengaturan.payment_terms_default } : undefined}
         syarat={syarat}
-        syaratInvoice={{ lengkap: syaratQuo && banyakBagian(syaratQuo) > 1 ? syaratQuo : null, termin: pengaturan?.payment_terms_default ?? "" }}
+        syaratInvoice={syaratUntukInvoice(syaratQuo, pengaturan?.quotation_terms_default ?? null, pengaturan?.payment_terms_default ?? null)}
         aksi={simpanTagihan}
         istilah={ISTILAH_TAGIHAN}
         pelanggan={pelanggan}
