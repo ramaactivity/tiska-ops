@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import Link from "@/components/ui/intent-link";
 import { daftarOrang, tugasHariItu } from "@/lib/buku-orang-data";
 import { eventMiliknya } from "@/lib/event-akses";
+import { berangkatEvent } from "@/lib/hitung/event";
 import { bacaIzin } from "@/lib/izin";
 import { hariIniWib } from "@/lib/kalender";
 import { bolehBuka } from "@/lib/navigasi";
@@ -23,6 +24,9 @@ export const dynamic = "force-dynamic";
 
 const TGL_PENDEK = new Intl.DateTimeFormat("id-ID", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 const CARA: Record<string, string> = { antar: "Diantar", ambil: "Diambil", setup_service: "Set-up & service" };
+/** Jam order belum jadi event: "brkt 09.30 · tiba 11.00" bila jam berangkat diisi (D-283), selain itu jam tertulis. */
+const jamOrder = (o: { event_time: string | null; depart_time: string | null }) =>
+  [o.depart_time && `brkt ${o.depart_time}`, o.event_time?.trim() && (o.depart_time ? `tiba ${o.event_time.trim()}` : o.event_time.trim())].filter(Boolean).join(" · ") || null;
 
 /* Pusat Pesan Grup WA (docs/28 M1–M3): pilih template → (opsional) order → pratinjau → salin / kirim ke grup. */
 export default async function HalamanPesanGrup({ searchParams }: PageProps<"/pesan-grup">) {
@@ -62,6 +66,8 @@ export default async function HalamanPesanGrup({ searchParams }: PageProps<"/pes
         customers: { select: { name: true } },
         event_items: { orderBy: { sort: "asc" }, select: { item_name: true, qty: true, unit: true, pax: true, session_date: true, session_time: true } },
         event_kloters: { where: { date: d, program_id: null }, orderBy: { no: "asc" }, select: { depart_time: true } },
+        quotations: { select: { depart_time: true } },
+        invoices: { select: { depart_time: true } },
       },
     }),
     prisma.message_templates.findMany({ orderBy: { id: "asc" } }),
@@ -92,7 +98,7 @@ export default async function HalamanPesanGrup({ searchParams }: PageProps<"/pes
         OR: [{ quotation_id: null }, { quotations: { is: { events: { is: null } } } }],
         invoice_event_dates: { some: { event_date: sekitar } },
       },
-      select: { id: true, invoice_number: true, event_type: true, venue: true, event_time: true, customers: { select: { name: true } }, invoice_event_dates: { select: { event_date: true } } },
+      select: { id: true, invoice_number: true, event_type: true, venue: true, event_time: true, depart_time: true, customers: { select: { name: true } }, invoice_event_dates: { select: { event_date: true } } },
     }),
     prisma.quotations.findMany({
       where: {
@@ -110,6 +116,7 @@ export default async function HalamanPesanGrup({ searchParams }: PageProps<"/pes
         event_type: true,
         venue: true,
         event_time: true,
+        depart_time: true,
         event_date: true,
         customers: { select: { name: true } },
         quotation_event_dates: { select: { event_date: true } },
@@ -127,7 +134,9 @@ export default async function HalamanPesanGrup({ searchParams }: PageProps<"/pes
   const order: OrderPilihan[] = event
     .map((e) => {
       const isi = e.event_items.filter((i) => (i.session_date ?? e.first_date)?.toISOString().slice(0, 10) === tanggal);
-      const jam = e.event_kloters[0]?.depart_time ?? isi.find((i) => i.session_time)?.session_time ?? null;
+      // Jam berangkat: kloter, atau yang diisi sales di order retail (D-283).
+      const brkt = e.event_kloters[0]?.depart_time ?? (e.service_mode === "ambil" ? null : berangkatEvent(e));
+      const jam = brkt ?? isi.find((i) => i.session_time)?.session_time ?? null;
       return {
         id: e.id.toString(),
         pemesan: e.customers.name,
@@ -135,7 +144,7 @@ export default async function HalamanPesanGrup({ searchParams }: PageProps<"/pes
         cara: CARA[e.service_mode] ?? e.service_mode,
         tempat: e.service_mode === "ambil" ? null : e.venue,
         jam,
-        berangkat: Boolean(e.event_kloters[0]),
+        berangkat: Boolean(brkt),
         ringkas: (isi.length ? isi : e.event_items).slice(0, 3).map((i) => `${i.item_name} · ${teksJumlahBaris({ qty: i.qty, pax: i.pax ?? undefined, unit: i.unit || "pax" })}`),
         lebih: Math.max(0, (isi.length ? isi : e.event_items).length - 3),
       };
@@ -151,7 +160,7 @@ export default async function HalamanPesanGrup({ searchParams }: PageProps<"/pes
       pemesan: i.customers.name,
       acara: i.event_type?.trim() || null,
       tempat: i.venue,
-      jam: i.event_time?.trim() || null,
+      jam: jamOrder(i),
       tanggal: i.invoice_event_dates.map((t) => t.event_date.toISOString().slice(0, 10)),
     })),
     ...quotationSaja.map((q) => ({
@@ -162,7 +171,7 @@ export default async function HalamanPesanGrup({ searchParams }: PageProps<"/pes
       pemesan: q.customers.name,
       acara: q.event_type?.trim() || null,
       tempat: q.venue,
-      jam: q.event_time?.trim() || null,
+      jam: jamOrder(q),
       tanggal: q.quotation_event_dates.length
         ? q.quotation_event_dates.map((t) => t.event_date.toISOString().slice(0, 10))
         : q.event_date

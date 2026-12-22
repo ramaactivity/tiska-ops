@@ -34,7 +34,7 @@ export type OrderPilihan = {
   cara: string;
   tempat: string | null;
   jam: string | null;
-  /** jam = jam berangkat kloter (bukan jam acara). */
+  /** jam = jam berangkat (kloter, atau isian sales di order retail — D-283), bukan jam acara. */
   berangkat: boolean;
   ringkas: string[];
   lebih: number;

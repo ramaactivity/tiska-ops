@@ -11,7 +11,7 @@ import { daftarOrang } from "@/lib/buku-orang-data";
 import { eventMiliknya } from "@/lib/event-akses";
 import { bolehUbahEvent } from "@/lib/peran";
 import { PESANAN_DIHITUNG } from "@/lib/ikut-menu-pesta";
-import { jamEvent, nomorEvent } from "@/lib/hitung/event";
+import { berangkatEvent, jamEvent, nomorEvent } from "@/lib/hitung/event";
 import { prisma } from "@/lib/prisma";
 import { hanyaMiliknya, wajibIzin } from "@/lib/rbac";
 import { LABEL_STATUS_DAPUR, LABEL_STATUS_KIRIM, STATUS_DAPUR, STATUS_KIRIM } from "@/lib/tim";
@@ -53,8 +53,8 @@ export default async function HalamanPengiriman({ searchParams }: PageProps<"/pe
       take: 200,
       include: {
         customers: { select: { name: true } },
-        quotations: { select: { quotation_number: true, event_time: true } },
-        invoices: { select: { invoice_number: true, event_time: true } },
+        quotations: { select: { quotation_number: true, event_time: true, depart_time: true } },
+        invoices: { select: { invoice_number: true, event_time: true, depart_time: true } },
         event_items: { orderBy: { sort: "asc" }, select: { item_name: true, qty: true, unit: true, pax: true } },
         event_kloters: {
           where: { program_id: null }, // kloter Ikut Menu Pesta tampil di bagiannya sendiri (D-117)
@@ -73,7 +73,7 @@ export default async function HalamanPengiriman({ searchParams }: PageProps<"/pe
           // Tanggalnya sudah lewat = bukan pekerjaan "Mendatang" lagi (sama dengan invoice retail di bawah).
           where: { ...hanyaMiliknya(sesi), status: "approved", order_type: "retail", events: null, OR: [{ event_date: { gte: hariIni } }, { event_date: null }] },
           orderBy: { event_date: "asc" },
-          select: { id: true, quotation_number: true, event_date: true, event_time: true, venue: true, customers: { select: { name: true } } },
+          select: { id: true, quotation_number: true, event_date: true, event_time: true, depart_time: true, venue: true, customers: { select: { name: true } } },
         }),
   ]);
   // Order retail langsung lewat invoice, tanpa quotation (D-257) — 64% invoice dibuat begitu (audit K1).
@@ -97,14 +97,15 @@ export default async function HalamanPengiriman({ searchParams }: PageProps<"/pe
           invoice_number: true,
           event_date: true,
           event_time: true,
+          depart_time: true,
           venue: true,
           customers: { select: { name: true } },
           invoice_event_dates: { orderBy: { event_date: "asc" }, take: 1, select: { event_date: true } },
         },
       });
   const belumSemua = [
-    ...belum.map((q) => ({ kunci: `q${q.id}`, href: `/penawaran/${q.id}`, nomor: q.quotation_number, tanggal: q.event_date, jam: q.event_time, venue: q.venue, nama: q.customers.name, idQuotation: q.id.toString(), idInvoice: undefined })),
-    ...belumInvoice.map((t) => ({ kunci: `i${t.id}`, href: `/tagihan/${t.id}`, nomor: t.invoice_number, tanggal: t.invoice_event_dates[0]?.event_date ?? t.event_date, jam: t.event_time, venue: t.venue, nama: t.customers.name, idQuotation: undefined, idInvoice: t.id.toString() })),
+    ...belum.map((q) => ({ kunci: `q${q.id}`, href: `/penawaran/${q.id}`, nomor: q.quotation_number, tanggal: q.event_date, jam: q.event_time, berangkat: q.depart_time, venue: q.venue, nama: q.customers.name, idQuotation: q.id.toString(), idInvoice: undefined })),
+    ...belumInvoice.map((t) => ({ kunci: `i${t.id}`, href: `/tagihan/${t.id}`, nomor: t.invoice_number, tanggal: t.invoice_event_dates[0]?.event_date ?? t.event_date, jam: t.event_time, berangkat: t.depart_time, venue: t.venue, nama: t.customers.name, idQuotation: undefined, idInvoice: t.id.toString() })),
   ].sort((a, b) => (a.tanggal?.getTime() ?? Infinity) - (b.tanggal?.getTime() ?? Infinity));
   const ubah = bolehUbahEvent(sesi.peran);
   // Pilihan driver dari Buku Orang (staf + driver luar tanpa akun), yang biasa jadi driver di atas; kendaraan aktif.
@@ -166,7 +167,7 @@ export default async function HalamanPengiriman({ searchParams }: PageProps<"/pe
                     {o.nama}
                   </Link>
                   <p className="text-sm text-muted-foreground">
-                    {[o.tanggal ? hariPanjang(o.tanggal.toISOString().slice(0, 10)) : "tanggal belum diisi", o.jam, o.venue].filter(Boolean).join(" · ")}
+                    {[o.tanggal ? hariPanjang(o.tanggal.toISOString().slice(0, 10)) : "tanggal belum diisi", o.berangkat && `berangkat ${o.berangkat}`, o.jam && (o.berangkat ? `tiba ${o.jam}` : o.jam), o.venue].filter(Boolean).join(" · ")}
                     <span className="nomor-dokumen ml-2 text-primary">{o.nomor}</span>
                   </p>
                 </div>
@@ -179,7 +180,7 @@ export default async function HalamanPengiriman({ searchParams }: PageProps<"/pe
                       idInvoice={o.idInvoice}
                       jamAwal={(() => {
                         const j = jamPertama(o.jam);
-                        return j ? keBerangkat(j, o.jam) : "";
+                        return o.berangkat ?? (j ? keBerangkat(j, o.jam) : "");
                       })()}
                       sekarang={null}
                       teksWa={null}
@@ -261,7 +262,10 @@ export default async function HalamanPengiriman({ searchParams }: PageProps<"/pe
                         : kloter.length
                           ? { label: "Belum berangkat", nada: "netral" as const }
                           : { label: "Belum ada kloter", nada: "perhatian" as const };
-                  const jam = kloter[0]?.depart_time ?? jamEvent(e)?.split(/[–-]/)[0] ?? "—";
+                  const berangkat = berangkatEvent(e);
+                  const jam = kloter[0]?.depart_time ?? berangkat ?? jamEvent(e)?.split(/[–-]/)[0] ?? "—";
+                  // Jam tiba di customer hanya disebut bila jam besar di kiri adalah jam berangkat (D-283).
+                  const tiba = kloter[0] || berangkat ? jamPertama(jamEvent(e)) : null;
                   // Tugaskan driver (docs/25 #6): pesan "🚚 Delivery order …" dari penugasan driver per kloter.
                   const driverKloter = kloter.map((k) => {
                     const d = k.event_assignments.filter((a) => a.role === "driver");
@@ -281,6 +285,7 @@ export default async function HalamanPengiriman({ searchParams }: PageProps<"/pe
                       <div className="flex shrink-0 items-baseline gap-1.5 sm:w-16 sm:flex-col sm:gap-0">
                         <span className="font-mono text-[1.1875rem] font-semibold">{jam}</span>
                         <span className="text-xs text-muted-foreground">{e.service_mode === "ambil" ? "diambil" : "berangkat"}</span>
+                        {tiba && e.service_mode !== "ambil" ? <span className="text-xs text-muted-foreground sm:pt-0.5"><span className="sm:hidden">· </span>tiba {tiba}</span> : null}
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
@@ -316,7 +321,7 @@ export default async function HalamanPengiriman({ searchParams }: PageProps<"/pe
                           {ubah && e.service_mode !== "ambil" ? (
                             <TugaskanDriver
                               idEvent={e.id.toString()}
-                              jamAwal={kloter[0]?.depart_time ?? (jamPesanan ? keBerangkat(jamPesanan, jamEvent(e)) : "")}
+                              jamAwal={kloter[0]?.depart_time ?? berangkat ?? (jamPesanan ? keBerangkat(jamPesanan, jamEvent(e)) : "")}
                               sekarang={
                                 driverPertama
                                   ? {

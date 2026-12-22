@@ -124,6 +124,8 @@ export const skemaDokumen = z.object({
   /** Jenis acara (D-163) — event_type adalah NAMA acara. */
   event_category: z.preprocess((v) => (v === "" ? null : v), z.enum(Object.keys(JENIS_ACARA) as [JenisAcara, ...JenisAcara[]]).nullable().optional()),
   event_time: z.string().trim().max(255).nullable().optional(),
+  /** Jam berangkat dari Tiska (D-283), hanya order retail; event_time = jam tiba di customer. */
+  depart_time: z.string().trim().regex(/^(\d{1,2}[.:]\d{2})?$/, "Jam berangkat tidak terbaca, mis. 09.30.").nullable().optional(),
   guest_count: z.string().nullable().optional(),
   fnb_planner: z.string().trim().max(255).nullable().optional(),
   venue: z.string().trim().max(255).nullable().optional(),
@@ -221,6 +223,7 @@ export type KolomDokumen = {
   event_type: string | null;
   event_category: string | null;
   event_time: string | null;
+  depart_time: string | null;
   guest_count: number | null;
   fnb_planner: string | null;
   venue: string | null;
@@ -288,6 +291,7 @@ const LABEL_KOLOM: Record<string, string> = {
   event_type: "Nama acara",
   event_category: "Jenis acara",
   event_time: "Jam acara",
+  depart_time: "Jam berangkat",
   guest_count: "Jumlah tamu",
   fnb_planner: "F&B Planner",
   venue: "Lokasi",
@@ -736,6 +740,7 @@ function siapkanDokumenInti(mentah: unknown, opsi: { labelTanggalAkhir: string }
       event_type: kosongkanStrip(f.event_type),
       event_category: f.event_category ?? null,
       event_time: kosongkanStrip(f.event_time),
+      depart_time: f.order_type === "retail" && f.depart_time ? f.depart_time.replace(":", ".").padStart(5, "0") : null,
       guest_count: bacaJumlahTamu(f.guest_count) ?? null,
       fnb_planner: kosongkanStrip(f.fnb_planner),
       venue: kosongkanStrip(f.venue),

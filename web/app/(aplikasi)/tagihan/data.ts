@@ -52,6 +52,7 @@ export function isiAwalTagihan(
     event_type: tagihan.event_type ?? "",
     event_category: tagihan.event_category ?? "",
     event_time: tagihan.event_time ?? "",
+    depart_time: tagihan.depart_time ?? "",
     guest_count: tagihan.guest_count?.toString() ?? "",
     fnb_planner: tagihan.fnb_planner ?? "",
     venue: tagihan.venue ?? "",

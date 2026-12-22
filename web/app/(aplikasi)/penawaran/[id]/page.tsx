@@ -130,7 +130,8 @@ export default async function HalamanDetailPenawaran({
     // cetaknya, supaya layar dan cetakan tidak pernah menyebut hari berbeda.
     ["Tanggal acara", ringkasTanggalAcara(p.quotation_event_dates.map((b) => b.event_date))],
     ["Jumlah hari", hariAcara > 0 ? `${hariAcara} hari` : null],
-    ["Jam", p.event_time],
+    ["Berangkat dari Tiska", p.order_type === "retail" ? p.depart_time : null],
+    [p.order_type === "retail" ? "Tiba di customer" : "Jam", p.event_time],
     ["Jumlah tamu", p.guest_count ? `${p.guest_count} orang` : null],
     ["Jenis pesanan", p.order_type ? JENIS_PESANAN[p.order_type as JenisPesanan] : null],
     [labelLokasi(p.order_type), p.venue],

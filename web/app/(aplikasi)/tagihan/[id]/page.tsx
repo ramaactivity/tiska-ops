@@ -158,7 +158,8 @@ export default async function HalamanDetailTagihan({ params, searchParams }: Pag
     // cetaknya, supaya layar dan cetakan tidak pernah menyebut hari berbeda.
     ["Tanggal acara", ringkasTanggalAcara(t.invoice_event_dates.map((b) => b.event_date))],
     ["Jumlah hari", hariAcara > 0 ? `${hariAcara} hari` : null],
-    ["Jam", t.event_time],
+    ["Berangkat dari Tiska", t.order_type === "retail" ? t.depart_time : null],
+    [t.order_type === "retail" ? "Tiba di customer" : "Jam", t.event_time],
     ["Jumlah tamu", t.guest_count ? `${t.guest_count} orang` : null],
     ["Jenis pesanan", t.order_type ? JENIS_PESANAN[t.order_type as JenisPesanan] : null],
     [labelLokasi(t.order_type), t.venue],

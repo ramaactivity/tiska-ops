@@ -94,7 +94,8 @@ import { BIAYA_UMUM, JENIS_ACARA_UMUM, SATUAN_UMUM, satuanBerupaAngka, type Sara
 import { bacaPilihan, kategoriKurang, susunIsi, togglePilihan, type SlotPaket } from "@/lib/slot-paket";
 import { barisBenarKosong } from "@/lib/baris-kosong";
 import { cn } from "@/lib/utils";
-import { PilihRentangJam } from "@/components/pilih-jam";
+import { PilihJam, PilihRentangJam } from "@/components/pilih-jam";
+import { jamPertama } from "@/lib/dapur-layar";
 import { isiPratinjau, TombolPratinjau, type KopPratinjau } from "@/components/pratinjau-dokumen";
 
 export type PilihanPelanggan = {
@@ -162,6 +163,8 @@ export type IsiAwal = {
   /** Jenis acara (D-163); event_type = nama acara. */
   event_category?: string;
   event_time: string;
+  /** Jam berangkat dari Tiska (D-283), order retail; event_time = jam tiba di customer. */
+  depart_time?: string;
   guest_count: string;
   fnb_planner: string;
   venue: string;
@@ -401,6 +404,7 @@ export function FormDokumen({
   }));
   const jenis = f.order_type ?? "";
   const retail = jenis === "retail";
+  const jamTiba = jamPertama(f.event_time);
 
   /* ---------- Galat beralamat (16 Nov 2026) ----------
      Server mengirim daftar isian yang menahan simpan beserta baris/isi/kolomnya. Tiap butir punya tombol "Lihat";
@@ -1281,6 +1285,7 @@ export function FormDokumen({
     event_type: f.event_type,
     event_category: f.event_category || null,
     event_time: f.event_time,
+    depart_time: f.depart_time ?? "",
     guest_count: f.guest_count || null,
     fnb_planner: f.fnb_planner,
     venue: f.venue,
@@ -1736,9 +1741,34 @@ export function FormDokumen({
             </div>
           </Bidang>
 
-          <Bidang label={retail ? "Jam tiba / kirim" : "Jam"} nama="event_time">
-            <PilihRentangJam value={f.event_time} onChange={(v) => ubah("event_time", v)} aria-label={retail ? "Jam kirim" : "Jam acara"} />
-          </Bidang>
+          {retail ? (
+            // Rama 22 Des (D-283): dua jam terpisah supaya driver & dapur tidak salah baca — kapan berangkat dari
+            // Tiska, kapan harus tiba di customer. Jam tiba yang tercetak di dokumen klien.
+            <div className="flex flex-col gap-2">
+              <div className="grid grid-cols-2 gap-3">
+                <Bidang label="Berangkat dari Tiska" nama="depart_time" galat={keadaan.galat?.depart_time}>
+                  <PilihJam value={f.depart_time ?? ""} onChange={(v) => ubah("depart_time", v)} placeholder="Jam berangkat" aria-label="Jam berangkat dari Tiska" />
+                </Bidang>
+                <Bidang label="Tiba di customer" nama="event_time">
+                  <PilihJam
+                    value={jamTiba ?? ""}
+                    onChange={(v) => ubah("event_time", v)}
+                    placeholder="Jam tiba"
+                    aria-label="Jam tiba di customer"
+                  />
+                </Bidang>
+              </div>
+              {f.depart_time && jamTiba && f.depart_time.padStart(5, "0") >= jamTiba ? (
+                <p className="text-sm text-perhatian">Jam berangkat sama atau lewat dari jam tiba — cek lagi.</p>
+              ) : (
+                <p className="text-xs text-muted-foreground">Jam berangkat jadi patokan driver & dapur (masak selesai sebelum jam ini).</p>
+              )}
+            </div>
+          ) : (
+            <Bidang label="Jam" nama="event_time">
+              <PilihRentangJam value={f.event_time} onChange={(v) => ubah("event_time", v)} aria-label="Jam acara" />
+            </Bidang>
+          )}
 
             {retail ? (
               <div className="sm:col-span-2"><Bidang label="Alamat pengiriman" nama="venue">
@@ -3445,6 +3475,7 @@ const LANGKAH_GALAT: Record<string, number> = {
   tanggal_akhir: 0,
   event_dates: 1,
   event_time: 1,
+  depart_time: 1,
   guest_count: 1,
   venue: 1,
   event_type: 1,
@@ -4487,6 +4518,8 @@ function RekapSimpan({
       kosongTotal[0].kunci,
     ]);
   if (!tanggal.length) ingat.push([1, "Tanggal acara belum diisi"]);
+  if (f.order_type === "retail" && !f.depart_time) ingat.push([1, "Jam berangkat dari Tiska belum diisi — driver & dapur memakainya"]);
+  if (f.order_type === "retail" && !f.event_time.trim()) ingat.push([1, "Jam tiba di customer belum diisi"]);
   isi.forEach((b) => {
     const nama = b.item_name.trim() || `Baris ${nomorBaris(b)}`;
     const harga = uraikanRupiah(b.price);
@@ -4641,7 +4674,8 @@ function RekapSimpan({
                       kosong("belum diisi")
                     ),
                   )}
-                  {jam ? pasang("Jam", jam) : null}
+                  {f.order_type === "retail" && f.depart_time ? pasang("Berangkat dari Tiska", f.depart_time) : null}
+                  {jam ? pasang(f.order_type === "retail" ? "Tiba di customer" : "Jam", jam) : null}
                   {pasang(f.order_type === "retail" ? "Alamat kirim" : "Venue", f.venue.trim() || kosong("—"))}
                   {pasang("Jumlah tamu", f.guest_count.trim() ? `${f.guest_count.trim()} orang` : kosong("—"))}
                 </dl>

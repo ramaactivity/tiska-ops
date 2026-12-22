@@ -108,6 +108,7 @@ export async function pesananDapur(
         quotation_id: true,
         venue: true,
         event_time: true,
+        depart_time: true,
         kitchen_notes: true,
         customers: { select: { name: true } },
         invoice_event_dates: { select: { event_date: true } },
@@ -151,6 +152,7 @@ export async function pesananDapur(
         quotations: {
           select: {
             kitchen_notes: true,
+            depart_time: true,
             invoices: { select: { id: true }, take: 1 },
           },
         },
@@ -287,8 +289,11 @@ export async function pesananDapur(
       id: `invoice-${inv.id}`,
       nama: inv.customers.name,
       tempat: inv.venue,
-      jamTeks: inv.event_time?.trim() || null,
-      jam: jamPertama(inv.event_time),
+      // Jam berangkat yang diisi sales (D-283) jadi patokan dapur; jam tiba tetap terbaca di teksnya.
+      jamTeks: inv.depart_time
+        ? [`brkt ${inv.depart_time}`, inv.event_time?.trim() && `tiba ${inv.event_time.trim()}`].filter(Boolean).join(" · ")
+        : inv.event_time?.trim() || null,
+      jam: inv.depart_time ?? jamPertama(inv.event_time),
       catatanDapur: inv.kitchen_notes?.trim() || null,
       items,
       kloter: kloterInvoice
@@ -321,6 +326,7 @@ export async function pesananDapur(
         jamTeks: null,
         jam:
           e.event_kloters[0]?.depart_time ??
+          e.quotations?.depart_time ??
           items.find((i) => i.session_time)?.session_time ??
           null,
         catatanDapur: e.quotations?.kitchen_notes?.trim() || null,
@@ -428,6 +434,7 @@ export async function agendaDapur(
     },
     select: {
       event_time: true,
+      depart_time: true,
       customers: { select: { name: true } },
       invoice_event_dates: { select: { event_date: true } },
       invoice_items: {
@@ -483,7 +490,7 @@ export async function agendaDapur(
           ]);
         return {
           nama: inv.customers.name,
-          jam: jamPertama(inv.event_time),
+          jam: inv.depart_time ?? jamPertama(inv.event_time),
           beban: bebanPesanan(baris),
         };
       })

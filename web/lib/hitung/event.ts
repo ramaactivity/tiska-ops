@@ -82,6 +82,11 @@ export function jamEvent(e: { quotations: { event_time: string | null } | null; 
   return e.quotations?.event_time ?? e.invoices?.event_time ?? null;
 }
 
+/** Jam berangkat dari Tiska yang diisi sales di order retail (D-283); null = belum diisi (order lama). */
+export function berangkatEvent(e: { quotations: { depart_time: string | null } | null; invoices?: { depart_time: string | null } | null }): string | null {
+  return e.quotations?.depart_time ?? e.invoices?.depart_time ?? null;
+}
+
 /**
  * Syarat "invoice milik event ini": lewat quotation-nya dan/atau invoice asalnya.
  * Event dari invoice (D-257) punya quotation_id kosong — `quotation_id: null`

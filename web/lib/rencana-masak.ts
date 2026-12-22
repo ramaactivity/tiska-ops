@@ -298,6 +298,8 @@ export const TEMPUH_MENIT = 60;
  * brkt dr Julang). ponytail: tempuh sama untuk semua tempat; per tempat menyusul di M2.
  */
 export function keBerangkat(jam: string, teks: string | null | undefined): string {
+  // "brkt 09.30 · tiba 11.00" (jam berangkat diisi sales, D-283): jamnya sudah jam berangkat, tidak ditebak.
+  if (/\bbrkt\b/i.test(teks ?? "")) return jam;
   return /tiba|sampai|siap saji|ready to serve/i.test(teks ?? "") ? jamMenit(menitJam(jam) - TEMPUH_MENIT) : jam;
 }
 

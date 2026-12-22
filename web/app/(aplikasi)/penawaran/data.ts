@@ -57,6 +57,7 @@ export function isiAwalPenawaran(
     event_type: penawaran.event_type ?? "",
     event_category: penawaran.event_category ?? "",
     event_time: penawaran.event_time ?? "",
+    depart_time: penawaran.depart_time ?? "",
     guest_count: penawaran.guest_count?.toString() ?? "",
     fnb_planner: penawaran.fnb_planner ?? "",
     venue: penawaran.venue ?? "",

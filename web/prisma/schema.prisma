@@ -199,6 +199,7 @@ model invoices {
   event_type                         String?               @db.VarChar(255)
   event_category                     String?               @db.VarChar(20)
   event_time                         String?               @db.VarChar(255)
+  depart_time                        String?               @db.VarChar(10)
   guest_count                        Int?
   fnb_planner                        String?               @db.VarChar(255)
   venue                              String?               @db.VarChar(255)
@@ -414,6 +415,7 @@ model quotations {
   event_type                                 String?                 @db.VarChar(255)
   event_category                             String?                 @db.VarChar(20)
   event_time                                 String?                 @db.VarChar(255)
+  depart_time                                String?                 @db.VarChar(10)
   guest_count                                Int?
   fnb_planner                                String?                 @db.VarChar(255)
   venue                                      String?                 @db.VarChar(255)

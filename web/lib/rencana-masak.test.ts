@@ -143,6 +143,8 @@ describe("jadwal gabungan (pola Mbak Rita 27 Nov)", () => {
   it("jam 'tiba di lokasi' → berangkat 60 menit sebelumnya; jam biasa = jam berangkat", () => {
     expect(keBerangkat("11.00", "11.00 - Tiba Di Lokasi")).toBe("10.00");
     expect(keBerangkat("09.30", "09.30 WIB brkt dr Julang")).toBe("09.30");
+    // Jam berangkat diisi sales (D-283): tidak dikurangi lagi walau ada kata "tiba".
+    expect(keBerangkat("09.30", "brkt 09.30 · tiba 11.00")).toBe("09.30");
     expect(bebanAngka(lala)).toBe(65);
     expect([lamaNata(65), lamaNata(1), lamaNata(160)]).toEqual([60, 30, 120]);
   });

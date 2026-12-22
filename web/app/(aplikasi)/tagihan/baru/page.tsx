@@ -156,6 +156,7 @@ export default async function HalamanTagihanBaru({ searchParams }: PageProps<"/t
       event_type: p.event_type ?? "",
       event_category: p.event_category ?? "",
       event_time: p.event_time ?? "",
+      depart_time: p.depart_time ?? "",
       guest_count: p.guest_count?.toString() ?? "",
       fnb_planner: p.fnb_planner ?? "",
       venue: p.venue ?? "",

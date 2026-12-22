@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { jamPertama } from "@/lib/dapur-layar";
 import { barangKloter, nomorDo } from "@/lib/delivery-order";
 import { eventMiliknya } from "@/lib/event-akses";
-import { CARA_LAYANAN, jamEvent, nomorEvent } from "@/lib/hitung/event";
+import { berangkatEvent, CARA_LAYANAN, jamEvent, nomorEvent } from "@/lib/hitung/event";
 import { namaBerkasCetak } from "@/lib/nomor-tiska";
 import { prisma } from "@/lib/prisma";
 import { wajibIzin } from "@/lib/rbac";
@@ -31,8 +32,8 @@ async function ambil(id: string, kloter: string | undefined, tanggalDiminta?: st
     where: { id: BigInt(id), ...eventMiliknya(sesi) },
     include: {
       customers: { select: { name: true, address: true, phone: true } },
-      quotations: { select: { quotation_number: true, event_time: true } },
-      invoices: { select: { invoice_number: true, event_time: true } },
+      quotations: { select: { quotation_number: true, event_time: true, depart_time: true } },
+      invoices: { select: { invoice_number: true, event_time: true, depart_time: true } },
       event_items: { orderBy: { sort: "asc" } },
       event_kloters: {
         orderBy: [{ date: "asc" }, { no: "asc" }],
@@ -66,7 +67,10 @@ export default async function DeliveryOrder({ params, searchParams }: PageProps<
   const petugas = k?.event_assignments ?? [];
   const kendaraan = [...new Set(petugas.map((a) => (a.vehicles ? [a.vehicles.name, a.vehicles.plate].filter(Boolean).join(" · ") : null)).filter(Boolean))];
   const driver = petugas.find((a) => a.role === "driver");
-  const jamKirim = k?.depart_time ?? barang.find((i) => i.session_time)?.session_time ?? jamEvent(e);
+  // Jam berangkat: kloter, atau yang diisi sales di order retail (D-283); jam tiba dicetak di baris sendiri.
+  const berangkat = k?.depart_time ?? (ambilSendiri ? null : berangkatEvent(e));
+  const jamKirim = berangkat ?? barang.find((i) => i.session_time)?.session_time ?? jamEvent(e);
+  const tiba = berangkat ? jamPertama(jamEvent(e)) : null;
 
   return (
     <div className="text-[12px] leading-[1.5] text-black">
@@ -91,7 +95,8 @@ export default async function DeliveryOrder({ params, searchParams }: PageProps<
           {!ambilSendiri && e.maps_url ? <Baris label="Peta" nilai={e.maps_url} /> : null}
           <Baris label="Tanggal" nilai={tanggal ? hariPanjang(tanggal) : "-"} tebal samping={k ? `Kloter ${k.no}` : CARA_LAYANAN[e.service_mode as keyof typeof CARA_LAYANAN]} sampingLabel={k ? "Berangkat" : "Layanan"} />
           {/* Tanpa kloter, jam yang diketahui hanya jam acara/sesi — dulu tercetak sebagai "Jam berangkat" (audit 7 Des 2026). */}
-          <Baris label={k ? "Jam berangkat" : ambilSendiri ? "Jam ambil" : "Jam acara"} nilai={jamKirim ? `${jamKirim} WIB` : ISIAN} tebal samping={kendaraan.join(", ") || ISIAN} sampingLabel="Kendaraan" />
+          <Baris label={berangkat ? "Jam berangkat" : ambilSendiri ? "Jam ambil" : "Jam acara"} nilai={jamKirim ? `${jamKirim} WIB` : ISIAN} tebal samping={kendaraan.join(", ") || ISIAN} sampingLabel="Kendaraan" />
+          {tiba ? <Baris label="Tiba di customer" nilai={`${tiba} WIB`} tebal /> : null}
           {k?.note ? <Baris label="Catatan kloter" nilai={k.note} /> : null}
           <Baris label="Driver / tim" nilai={petugas.length ? petugas.map((a) => `${a.users?.name ?? a.person_name} (${LABEL_PERAN[a.role] ?? a.role})`).join(", ") : ISIAN} />
         </tbody>
