@@ -8,7 +8,8 @@ import { Halaman, KepalaHalaman } from "@/components/halaman";
 import { jatuhTempoBawaan } from "@/lib/hitung/termin";
 import { bacaPengaturanBisnis } from "@/lib/pengaturan";
 import { kopPratinjau } from "@/lib/isi-dokumen";
-import { pilihanAlat, pilihanMenu, pilihanPaket, riwayatHargaBaris } from "@/lib/pilihan-builder";
+import { pilihanAlat, pilihanMenu, pilihanPaket, pilihanSyarat, riwayatHargaBaris } from "@/lib/pilihan-builder";
+import { banyakBagian, terminSaja } from "@/lib/syarat";
 import { prisma } from "@/lib/prisma";
 import { quotationSiapInvoice } from "@/lib/quotation-siap";
 import { hanyaMiliknya, wajibIzin } from "@/lib/rbac";
@@ -39,7 +40,7 @@ export default async function HalamanTagihanBaru({ searchParams }: PageProps<"/t
     }),
   ]);
 
-  const [penandatangan, bisnis, kop, paket, menu, hargaJual, alat] = await Promise.all([
+  const [penandatangan, bisnis, kop, paket, menu, hargaJual, alat, syarat] = await Promise.all([
     penandatanganAktif(),
     bacaPengaturanBisnis(),
     kopPratinjau("Invoice"),
@@ -47,7 +48,10 @@ export default async function HalamanTagihanBaru({ searchParams }: PageProps<"/t
     pilihanMenu(),
     riwayatHargaBaris(),
     pilihanAlat(),
+    pilihanSyarat(),
   ]);
+  /** S&K quotation asal (hasil kesepakatan) — sumber versi lengkap di invoice (D-284). */
+  let syaratQuo: string | null = null;
 
   // Dari halaman customer: customer & kontaknya langsung terisi.
   const pAwal = typeof idPelanggan === "string" ? pelanggan.find((x) => x.id === idPelanggan) : undefined;
@@ -141,6 +145,7 @@ export default async function HalamanTagihanBaru({ searchParams }: PageProps<"/t
     if (p.invoices[0]) redirect(`/tagihan/${p.invoices[0].id}?sudah_ada=1`);
 
     asal = { nomor: p.quotation_number };
+    syaratQuo = p.payment_terms?.trim() || null;
     const acaraQuo = tanggalAcaraUntukFormulir(p.quotation_event_dates, p.event_date, p.event_days);
 
     isiAwal = {
@@ -189,7 +194,8 @@ export default async function HalamanTagihanBaru({ searchParams }: PageProps<"/t
       show_payment_terms: p.show_payment_terms,
       // S&K hasil kesepakatan di quotation dipakai dulu; S&K invoice standar
       // tinggal satu ketukan (syaratCadangan) — D-252.
-      payment_terms: p.payment_terms?.trim() ? p.payment_terms : (pengaturan?.payment_terms_default ?? ""),
+      // Invoice cukup Termin Pembayaran dari S&K quotation (D-284); versi lengkap lewat centang di form.
+      payment_terms: syaratQuo ? (terminSaja(syaratQuo) ?? syaratQuo) : (pengaturan?.payment_terms_default ?? ""),
       items: p.quotation_items.map((b) => ({
         kunci: `q${b.id}`,
         product_id: b.product_id?.toString() ?? "",
@@ -259,6 +265,8 @@ export default async function HalamanTagihanBaru({ searchParams }: PageProps<"/t
         referensiPoContoh={asal ? `Mis. nomor PO customer (quotation: ${asal.nomor})` : undefined}
         quotationTerbuka={asal || salinan || tambahanDari ? [] : await quotationSiapInvoice(sesi)}
         syaratCadangan={asal && pengaturan?.payment_terms_default ? { label: "Pakai S&K invoice standar", teks: pengaturan.payment_terms_default } : undefined}
+        syarat={syarat}
+        syaratInvoice={{ lengkap: syaratQuo && banyakBagian(syaratQuo) > 1 ? syaratQuo : null, termin: pengaturan?.payment_terms_default ?? "" }}
         aksi={simpanTagihan}
         istilah={ISTILAH_TAGIHAN}
         pelanggan={pelanggan}

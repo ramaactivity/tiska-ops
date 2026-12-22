@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type BagianSyarat, rakitSyarat, tebakJenisPesanan } from "./syarat";
+import { banyakBagian, type BagianSyarat, rakitSyarat, tebakJenisPesanan, terminSaja } from "./syarat";
 
 const B = (kode: string, berlaku: string, urut: number): BagianSyarat => ({ kode, judul: kode.toUpperCase(), isi: `isi ${kode}`, berlaku, urut });
 const semua = [
@@ -34,5 +34,25 @@ describe("rakit S&K", () => {
         { charge_service: true, unit: "pax", price: "88.500" },
       ]),
     ).toEqual({ buffetStall: true, box: true });
+  });
+
+  it("terminSaja: hanya bagian termin dari S&K lengkap, dicari dari judul (D-284)", () => {
+    const lengkap = [
+      "SYARAT DAN KETENTUAN PEMESANAN DI TISKA CATERING",
+      "",
+      "I. KATEGORI BUFFET:",
+      "1 Sudah termasuk taplak",
+      "",
+      "V. TERMIN PEMBAYARAN/ DEPOSIT:",
+      "1 Tahap 1: Booking Fee",
+      "2 Tahap 2: DP 50% (H-30)",
+      "",
+      "VI. PERATURAN PEMESANAN:",
+      "1 Lain-lain",
+    ].join("\r\n");
+    expect(terminSaja(lengkap)).toBe("V. TERMIN PEMBAYARAN/ DEPOSIT:\n1 Tahap 1: Booking Fee\n2 Tahap 2: DP 50% (H-30)");
+    expect(banyakBagian(lengkap)).toBe(3);
+    expect(banyakBagian(terminSaja(lengkap)!)).toBe(1);
+    expect(terminSaja("Termin Pembayaran Deposit :\n1 Approval")).toBeNull();
   });
 });

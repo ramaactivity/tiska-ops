@@ -284,7 +284,7 @@ export default async function HalamanPengiriman({ searchParams }: PageProps<"/pe
                       {/* HP: jam satu baris di atas nama supaya isi kartu selebar layar; layar lebar: kolom jam di kiri. */}
                       <div className="flex shrink-0 items-baseline gap-1.5 sm:w-16 sm:flex-col sm:gap-0">
                         <span className="font-mono text-[1.1875rem] font-semibold">{jam}</span>
-                        <span className="text-xs text-muted-foreground">{e.service_mode === "ambil" ? "diambil" : "berangkat"}</span>
+                        <span className="text-xs text-muted-foreground">{e.service_mode === "ambil" ? "diambil" : kloter[0] || berangkat ? "berangkat" : "tiba / kirim"}</span>
                         {tiba && e.service_mode !== "ambil" ? <span className="text-xs text-muted-foreground sm:pt-0.5"><span className="sm:hidden">· </span>tiba {tiba}</span> : null}
                       </div>
                       <div className="min-w-0 flex-1">

@@ -41,3 +41,23 @@ export function tebakJenisPesanan(baris: { charge_service: boolean; unit: string
     box: baris.some((b) => /box/i.test(b.unit)),
   };
 }
+
+/** Kepala bagian S&K bernomor romawi: "VI. TERMIN PEMBAYARAN/ DEPOSIT:". */
+const KEPALA_BAGIAN = /^[IVXLC]+\.\s+\S/;
+
+/** Banyaknya bagian bernomor romawi di teks S&K — lebih dari satu = S&K versi lengkap. */
+export function banyakBagian(teks: string): number {
+  return teks.split(/\r?\n/).filter((l) => KEPALA_BAGIAN.test(l.trim())).length;
+}
+
+/**
+ * Bagian Termin Pembayaran saja (D-284): invoice hanya mengulang termin dari S&K lengkap quotation, dicari dari
+ * judulnya (nomor romawinya bergantung bagian yang ikut). null = teks tidak punya bagian termin.
+ */
+export function terminSaja(teks: string): string | null {
+  const baris = teks.split(/\r?\n/);
+  const awal = baris.findIndex((l) => KEPALA_BAGIAN.test(l.trim()) && /TERMIN PEMBAYARAN/i.test(l));
+  if (awal < 0) return null;
+  const akhir = baris.findIndex((l, i) => i > awal && KEPALA_BAGIAN.test(l.trim()));
+  return baris.slice(awal, akhir < 0 ? undefined : akhir).join("\n").trim();
+}

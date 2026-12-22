@@ -81,7 +81,7 @@ import { JENIS_ACARA, tebakJenisAcara } from "@/lib/hitung/acara";
 import { ISTILAH, JENIS_PESANAN, labelPpn } from "@/lib/istilah";
 import { KATEGORI_MENU, type KategoriMenu } from "@/lib/menu";
 import { JENIS_SESI, labelSesi, tanggalSesiPendek } from "@/lib/sesi";
-import { type BagianSyarat, type JenisPesanan, rakitSyarat, tebakJenisPesanan } from "@/lib/syarat";
+import { banyakBagian, type BagianSyarat, type JenisPesanan, rakitSyarat, tebakJenisPesanan, terminSaja } from "@/lib/syarat";
 import { d, hitungTotalDokumen, rupiah, subtotalBaris, uraikanJumlah, uraikanRupiah } from "@/lib/uang";
 
 import type { KeadaanDokumen, RincianGalat } from "@/lib/dokumen";
@@ -308,6 +308,7 @@ export function FormDokumen({
   pakaiReferensiPo = false,
   hariPelunasan,
   syaratCadangan,
+  syaratInvoice,
   referensiPoContoh,
   quotationTerbuka = [],
   paket = [],
@@ -342,6 +343,11 @@ export function FormDokumen({
   hariPelunasan?: number;
   /** Invoice dari quotation: S&K quotation dipakai; tombol ini kembali ke S&K invoice standar (D-252). */
   syaratCadangan?: { label: string; teks: string };
+  /**
+   * Invoice (D-284): S&K bawaan hanya bagian Termin Pembayaran; centang "versi lengkap" memakai `lengkap` (S&K
+   * quotation asalnya) atau dirakit dari bagian standar. `termin` = cadangan bila teks tidak punya bagian termin.
+   */
+  syaratInvoice?: { lengkap: string | null; termin: string };
   referensiPoContoh?: string;
   /** Invoice baru tanpa quotation: quotation disetujui yang belum di-invoice, ditawarkan saat customernya dipilih (audit K2). */
   quotationTerbuka?: { id: string; nomor: string; idPelanggan: string; acara: string }[];
@@ -2334,6 +2340,29 @@ export function FormDokumen({
           />
           Cetak syarat pembayaran di dokumen
         </label>
+        {syaratInvoice && f.show_payment_terms ? (
+          // Rama 22 Des (D-284): S&K lengkap cukup di quotation; invoice bawaannya hanya Termin Pembayaran.
+          <label className="flex cursor-pointer items-start gap-2.5 text-sm">
+            <Checkbox
+              id="sk_lengkap"
+              className="mt-0.5"
+              checked={banyakBagian(f.payment_terms) > 1}
+              onCheckedChange={(v) =>
+                setF((lama) => ({
+                  ...lama,
+                  payment_terms:
+                    v === true
+                      ? (syaratInvoice.lengkap ?? (syarat.length ? rakitSyarat(syarat, jenisSyarat) : lama.payment_terms))
+                      : (terminSaja(lama.payment_terms) ?? syaratInvoice.termin),
+                }))
+              }
+            />
+            <span>
+              Cetak S&amp;K versi lengkap
+              <span className="block text-xs text-muted-foreground">Tanpa centang, invoice hanya memuat bagian Termin Pembayaran.</span>
+            </span>
+          </label>
+        ) : null}
 
         {syaratCadangan && f.payment_terms.trim() !== syaratCadangan.teks.trim() ? (
           <div className="flex flex-wrap items-center gap-2">
@@ -2350,7 +2379,7 @@ export function FormDokumen({
           </div>
         ) : null}
 
-        {syarat.length ? (
+        {syarat.length > 0 && (!syaratInvoice || banyakBagian(f.payment_terms) > 1) ? (
           <div className="flex flex-col gap-2 rounded-xl bg-muted/40 p-3">
             <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Jenis pesanan untuk S&K">
               <span className="mr-1 text-xs text-muted-foreground">S&amp;K untuk:</span>

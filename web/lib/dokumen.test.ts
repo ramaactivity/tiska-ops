@@ -755,6 +755,22 @@ describe("catatan untuk dapur & tim (D-212)", () => {
   });
 });
 
+describe("jam berangkat order retail (D-283)", () => {
+  it("retail: jam berangkat tersimpan dirapikan, jam tiba tetap di event_time; event: jam berangkat dibuang", () => {
+    const retail = siapkanDokumen({ ...DASAR, order_type: "retail", depart_time: "9:30", event_time: "11.00" }, { labelTanggalAkhir: "Jatuh tempo" });
+    if (!retail.ok) throw new Error(JSON.stringify(retail.keadaan));
+    expect(retail.kolom.depart_time).toBe("09.30");
+    expect(retail.kolom.event_time).toBe("11.00");
+    const event = siapkanDokumen({ ...DASAR, order_type: "event", depart_time: "09.30" }, { labelTanggalAkhir: "Jatuh tempo" });
+    if (!event.ok) throw new Error(JSON.stringify(event.keadaan));
+    expect(event.kolom.depart_time).toBeNull();
+    const kosong = siapkanDokumen({ ...DASAR, order_type: "retail", depart_time: "" }, { labelTanggalAkhir: "Jatuh tempo" });
+    if (!kosong.ok) throw new Error(JSON.stringify(kosong.keadaan));
+    expect(kosong.kolom.depart_time).toBeNull();
+    expect(siapkanDokumen({ ...DASAR, order_type: "retail", depart_time: "pagi" }, { labelTanggalAkhir: "Jatuh tempo" }).ok).toBe(false);
+  });
+});
+
 describe("layanan nominal + keterangan (D-215)", () => {
   const BUFFET = [{ item_name: "Buffet", qty: "1", pax: "100", price: "50.000", charge_service: true, charge_pb1: true }];
 

@@ -6,7 +6,8 @@ import { FormDokumen, SlotAksiDokumen } from "@/components/form-dokumen";
 import { Halaman, KepalaHalaman } from "@/components/halaman";
 import { bacaPengaturanBisnis } from "@/lib/pengaturan";
 import { kopPratinjau } from "@/lib/isi-dokumen";
-import { pilihanAlat, pilihanMenu, pilihanPaket, riwayatHargaBaris } from "@/lib/pilihan-builder";
+import { pilihanAlat, pilihanMenu, pilihanPaket, pilihanSyarat, riwayatHargaBaris } from "@/lib/pilihan-builder";
+import { banyakBagian } from "@/lib/syarat";
 import { prisma } from "@/lib/prisma";
 import { hanyaMiliknya, wajibIzin } from "@/lib/rbac";
 import { penandatanganAktif } from "@/lib/penandatangan";
@@ -38,7 +39,7 @@ export default async function HalamanUbahTagihan({ params }: PageProps<"/tagihan
     redirect(`/tagihan/${id}`);
   }
 
-  const [penandatangan, bisnis, kop, paket, menu, hargaJual, alat] = await Promise.all([
+  const [penandatangan, bisnis, kop, paket, menu, hargaJual, alat, syarat, quo, pengaturan] = await Promise.all([
     penandatanganAktif(),
     bacaPengaturanBisnis(),
     kopPratinjau("Invoice", tagihan.invoice_number),
@@ -46,7 +47,12 @@ export default async function HalamanUbahTagihan({ params }: PageProps<"/tagihan
     pilihanMenu(),
     riwayatHargaBaris(),
     pilihanAlat(),
+    pilihanSyarat(),
+    // S&K quotation asal = sumber versi lengkap (D-284).
+    tagihan.quotation_id ? prisma.quotations.findUnique({ where: { id: tagihan.quotation_id }, select: { payment_terms: true } }) : null,
+    prisma.company_settings.findUnique({ where: { id: BigInt(1) }, select: { payment_terms_default: true } }),
   ]);
+  const syaratQuo = quo?.payment_terms?.trim() || null;
 
   return (
     <Halaman>
@@ -78,6 +84,8 @@ export default async function HalamanUbahTagihan({ params }: PageProps<"/tagihan
         saran={saran}
         penandatangan={penandatangan}
         isiAwal={isiAwalTagihan(tagihan, bisnis.ppn_pct, penandatangan[0]?.id)}
+        syarat={syarat}
+        syaratInvoice={{ lengkap: syaratQuo && banyakBagian(syaratQuo) > 1 ? syaratQuo : null, termin: pengaturan?.payment_terms_default ?? "" }}
       />
     </Halaman>
   );
