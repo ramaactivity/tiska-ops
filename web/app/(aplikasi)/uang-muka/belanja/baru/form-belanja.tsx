@@ -1,9 +1,10 @@
 "use client";
 
 import { Check, LoaderCircle } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useTransition } from "react";
 import { toast } from "sonner";
 
+import { denganDraf, useDraf, useIsian } from "@/components/draf-form";
 import { PilihCari, type OpsiCari } from "@/components/pilih-cari";
 import { PilihTanggal } from "@/components/pilih-tanggal";
 import { PilihanChip } from "@/components/pilihan-chip";
@@ -22,7 +23,7 @@ type OpsiPr = { id: string; label: string; barang: Barang[] };
 
 
 /** Nota belanja di HP: pola Google Sheets yang biasa dipakai — Jumlah × Harga = Total per baris. */
-export function FormBelanja({
+function FormBelanjaIsi({
   saya,
   saldo,
   hariIni,
@@ -40,16 +41,17 @@ export function FormBelanja({
   bahan: OpsiCari[];
 }) {
   const awal = pr.find((p) => p.id === prAwal);
-  const [orang, setOrang] = useState<OpsiCari | undefined>(pemegang.find((p) => p.id === saya));
-  const [prPilih, setPrPilih] = useState(awal?.id ?? "");
-  const [baris, setBaris] = useState<Baris[]>(() => (awal ? awal.barang.map(keBaris) : []));
-  const [tanggal, setTanggal] = useState(hariIni);
-  const [toko, setToko] = useState("");
-  const [nota, setNota] = useState<string[]>([]);
-  const [tanpaNota, setTanpaNota] = useState(false);
-  const [alasan, setAlasan] = useState("");
-  const [catatan, setCatatan] = useState("");
+  const [orang, setOrang] = useIsian<OpsiCari | undefined>("orang", pemegang.find((p) => p.id === saya));
+  const [prPilih, setPrPilih] = useIsian("prPilih", awal?.id ?? "");
+  const [baris, setBaris] = useIsian<Baris[]>("baris", () => (awal ? awal.barang.map(keBaris) : []));
+  const [tanggal, setTanggal] = useIsian("tanggal", hariIni);
+  const [toko, setToko] = useIsian("toko", "");
+  const [nota, setNota] = useIsian<string[]>("nota", []);
+  const [tanpaNota, setTanpaNota] = useIsian("tanpaNota", false);
+  const [alasan, setAlasan] = useIsian("alasan", "");
+  const [catatan, setCatatan] = useIsian("catatan", "");
   const [menunggu, mulai] = useTransition();
+  const draf = useDraf();
 
   const idPemegang = orang?.id ?? saya;
   const sisa = saldo[idPemegang] ?? 0;
@@ -82,8 +84,7 @@ export function FormBelanja({
           })),
         });
       } catch (e) {
-        if (e && typeof e === "object" && "digest" in e && String(e.digest).startsWith("NEXT_REDIRECT")) throw e;
-        toast.error(e instanceof Error ? e.message : "Gagal menyimpan.");
+        toast.error(draf.tangkap(e));
       }
     });
   }
@@ -166,3 +167,5 @@ export function FormBelanja({
     </div>
   );
 }
+
+export const FormBelanja = denganDraf(FormBelanjaIsi, (p) => ({ kunci: `nota:${p.prAwal || "baru"}`, kata: "nota belanja" }));

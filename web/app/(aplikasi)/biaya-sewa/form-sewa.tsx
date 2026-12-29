@@ -4,6 +4,7 @@ import { LoaderCircle } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { denganDraf, useDraf, useIsian } from "@/components/draf-form";
 import { type OpsiCari, PilihCari } from "@/components/pilih-cari";
 import { PilihTanggal } from "@/components/pilih-tanggal";
 import { PilihanChip } from "@/components/pilihan-chip";
@@ -31,21 +32,23 @@ function pesanGalat(e: unknown) {
 }
 
 /** Catat biaya sewa (D-147): event → jenis → vendor, tanggal bayar, nominal, keterangan, bukti. */
-export function FormSewa({ event, hariIni }: { event: OpsiEventSewa[]; hariIni: string }) {
+function FormSewaIsi({ event, hariIni }: { event: OpsiEventSewa[]; hariIni: string }) {
   const kosong = { jenis: "alat_makan" as JenisSewa, vendor: "", tanggal: hariIni, nominal: "", catatan: "", bukti: [] as string[] };
-  const [acara, setAcara] = useState<OpsiEventSewa | undefined>();
-  const [f, setF] = useState(kosong);
+  const [acara, setAcara] = useIsian<OpsiEventSewa | undefined>("acara", undefined);
+  const [f, setF] = useIsian("f", kosong);
   const [menunggu, mulai] = useTransition();
+  const draf = useDraf();
   const ubah = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
 
   const simpan = () =>
     mulai(async () => {
       try {
         await simpanSewa({ idEvent: acara?.id ?? "", jenis: f.jenis, vendor: f.vendor, tanggal: f.tanggal, nominal: Number(f.nominal), catatan: f.catatan, bukti: f.bukti });
+        draf.selesai();
         toast.success(acara?.invoice ? `Tercatat — masuk Margin ${acara.invoice}.` : "Tercatat.");
         setF({ ...kosong, tanggal: f.tanggal });
       } catch (e) {
-        toast.error(pesanGalat(e));
+        toast.error(draf.tangkap(e, "Gagal."));
       }
     });
 
@@ -147,3 +150,5 @@ export function TombolBatalSewa({ id }: { id: string }) {
     </div>
   );
 }
+
+export const FormSewa = denganDraf(FormSewaIsi, () => ({ kunci: "biaya-sewa", kata: "biaya sewa" }));

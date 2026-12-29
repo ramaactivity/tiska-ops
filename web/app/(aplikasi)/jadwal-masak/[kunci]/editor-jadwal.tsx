@@ -9,9 +9,10 @@ import {
   Trash2,
   Truck,
 } from "lucide-react";
+import { denganDraf, useDraf, useIsian } from "@/components/draf-form";
 import Link from "@/components/ui/intent-link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { PilihJam } from "@/components/pilih-jam";
@@ -63,7 +64,7 @@ function cekIsi(isi: IsiRencana): string | null {
  * Disimpan utuh sekali tekan (sidik pesanan ikut diperbarui); TV membaca ulang tiap menit.
  * Pratinjau WA = teks yang disalin ke grup "NEW Tim Kitchen TISKA".
  */
-export function EditorJadwal({
+function EditorJadwalIsi({
   kunci,
   tanggal,
   hariIni,
@@ -91,9 +92,10 @@ export function EditorJadwal({
   const awalIsi: IsiRencana = awal
     ? { judul: awal.judul, catatan: awal.catatan, sesi: awal.sesi }
     : { judul: "", catatan: "", sesi: [] };
-  const [isi, setIsi] = useState(awalIsi);
+  const [isi, setIsi] = useIsian("isi", awalIsi);
   const [tersimpan, setTersimpan] = useState(() => JSON.stringify(awalIsi));
   const [sibuk, mulai] = useTransition();
+  const draf = useDraf();
   const berubah = JSON.stringify(isi) !== tersimpan;
   const teks = teksWa(
     {
@@ -107,13 +109,6 @@ export function EditorJadwal({
     .toISOString()
     .slice(0, 10);
   const alamat = (t: string) => `/jadwal-masak/${kunci}?tgl=${t}`;
-
-  useEffect(() => {
-    if (!berubah) return;
-    const tahan = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", tahan);
-    return () => window.removeEventListener("beforeunload", tahan);
-  }, [berubah]);
 
   const ubahSesi = (i: number, ubah: Partial<IsiRencana["sesi"][number]>) =>
     setIsi((r) => ({
@@ -166,6 +161,7 @@ export function EditorJadwal({
     mulai(async () => {
       try {
         await simpanJadwal(kunci, tanggal, isi);
+        draf.selesai();
         setTersimpan(JSON.stringify(isi));
         toast.success(
           tanggal >= hariIni && tanggal <= besok
@@ -174,13 +170,11 @@ export function EditorJadwal({
         );
         router.refresh();
       } catch (e) {
-        toast.error(
-          e instanceof Error ? e.message : "Gagal menyimpan rencana.",
-        );
+        toast.error(draf.tangkap(e, "Gagal menyimpan rencana."));
       }
     });
   };
-  const draf = () =>
+  const isiDariPesanan = () =>
     mulai(async () => {
       try {
         const d = await drafJadwal(kunci, tanggal);
@@ -223,17 +217,6 @@ export function EditorJadwal({
                 href={alamat(h.tanggal)}
                 scroll={false}
                 aria-current={pilih ? "date" : undefined}
-                onClick={(e) => {
-                  if (!berubah || pilih) return;
-                  e.preventDefault();
-                  toast.error("Jadwal ini belum disimpan.", {
-                    action: {
-                      label: "Buang perubahan",
-                      onClick: () =>
-                        router.push(alamat(h.tanggal), { scroll: false }),
-                    },
-                  });
-                }}
                 className={cn(
                   "flex min-w-[8.5rem] shrink-0 flex-col gap-0.5 rounded-2xl border px-4 py-2.5 transition-[background-color,transform] duration-200 ease-out active:scale-[0.97]",
                   pilih
@@ -285,7 +268,7 @@ export function EditorJadwal({
               variant="outline"
               className="h-10 shrink-0 rounded-full px-4"
               disabled={sibuk}
-              onClick={draf}
+              onClick={isiDariPesanan}
             >
               <RotateCcw className="size-4" /> Buat ulang draf
             </Button>
@@ -313,7 +296,7 @@ export function EditorJadwal({
               <Button
                 className="h-12 rounded-full px-6 text-base"
                 disabled={sibuk}
-                onClick={draf}
+                onClick={isiDariPesanan}
               >
                 <Sparkles className="size-5" />{" "}
                 {sibuk ? "Menyusun…" : "Buat jadwal otomatis"}
@@ -614,3 +597,5 @@ export function EditorJadwal({
     </div>
   );
 }
+
+export const EditorJadwal = denganDraf(EditorJadwalIsi, (p) => ({ kunci: `jadwal:${p.kunci}:${p.tanggal}`, kata: "jadwal masak", ubah: Boolean(p.awal) }));

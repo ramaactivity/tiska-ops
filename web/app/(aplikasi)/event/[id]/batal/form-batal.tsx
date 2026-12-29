@@ -1,8 +1,9 @@
 "use client";
 
 import { Ban, LoaderCircle } from "lucide-react";
+import { denganDraf, useDraf, useIsian } from "@/components/draf-form";
 import Link from "@/components/ui/intent-link";
-import { useState, useTransition } from "react";
+import { useTransition } from "react";
 import { toast } from "sonner";
 
 import { PilihTanggal } from "@/components/pilih-tanggal";
@@ -20,7 +21,7 @@ import { batalkanEvent } from "../../actions";
 const rp = (n: number) => `Rp ${n.toLocaleString("id-ID")}`;
 const tgl = (t: string) => new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${t}T00:00:00Z`));
 
-export function FormBatalEvent(p: {
+function FormBatalEventIsi(p: {
   id: string;
   hariIni: string;
   tanggalAcara: string | null;
@@ -28,12 +29,13 @@ export function FormBatalEvent(p: {
   aturan: PengaturanBisnis["pembatalan"];
   bolehUbahNominal: boolean;
 }) {
-  const [tanggal, setTanggal] = useState(p.hariIni);
-  const [pihak, setPihak] = useState("klien");
-  const [alasan, setAlasan] = useState("");
-  const [nominal, setNominal] = useState<string | null>(null);
-  const [catatan, setCatatan] = useState("");
+  const [tanggal, setTanggal] = useIsian("tanggal", p.hariIni);
+  const [pihak, setPihak] = useIsian("pihak", "klien");
+  const [alasan, setAlasan] = useIsian("alasan", "");
+  const [nominal, setNominal] = useIsian<string | null>("nominal", null);
+  const [catatan, setCatatan] = useIsian("catatan", "");
   const [menunggu, mulai] = useTransition();
+  const draf = useDraf();
   const h = p.tanggalAcara && tanggal ? hitungRefund({ tanggalAcara: p.tanggalAcara, tanggalBatal: tanggal, dibayar: p.dibayar, aturan: p.aturan }) : null;
   const final = nominal === null ? (h?.refund ?? 0) : Number(nominal || 0);
   const diubah = h !== null && final !== h.refund;
@@ -50,7 +52,7 @@ export function FormBatalEvent(p: {
       try {
         await batalkanEvent(p.id, { tanggal, pihak, alasan, nominal: diubah ? final : null, catatanNominal: catatan });
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Gagal membatalkan.");
+        toast.error(draf.tangkap(e, "Gagal membatalkan."));
       }
     });
   };
@@ -128,3 +130,5 @@ export function FormBatalEvent(p: {
     </div>
   );
 }
+
+export const FormBatalEvent = denganDraf(FormBatalEventIsi, (p) => ({ kunci: `batal:${p.id}`, kata: "pembatalan" }));

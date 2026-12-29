@@ -4,6 +4,7 @@ import { LoaderCircle } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { denganDraf, useDraf, useIsian } from "@/components/draf-form";
 import { PilihCari, type OpsiCari } from "@/components/pilih-cari";
 import { PilihTanggal } from "@/components/pilih-tanggal";
 import { PilihanChip } from "@/components/pilihan-chip";
@@ -32,16 +33,17 @@ function jalankan(mulai: (f: () => Promise<void>) => void, kerja: () => Promise<
  * Waste / koreksi stok. Daftar bahan dimuat saat dibuka (982 bahan) — supaya
  * halaman stok tetap ringan untuk yang hanya melihat.
  */
-export function FormMutasi({ bahanAwal }: { bahanAwal?: OpsiCari & { satuan: string | null } }) {
-  const [buka, setBuka] = useState(Boolean(bahanAwal));
+function FormMutasiIsi({ bahanAwal }: { bahanAwal?: OpsiCari & { satuan: string | null } }) {
+  const draf = useDraf();
+  const [buka, setBuka] = useState(Boolean(bahanAwal) || draf.dipulihkan);
   const [pilihan, setPilihan] = useState<(OpsiCari & { satuan: string | null })[]>([]);
   const [daftarEvent, setDaftarEvent] = useState<OpsiCari[] | null>(null);
-  const [acara, setAcara] = useState<OpsiCari | undefined>();
-  const [bahan, setBahan] = useState(bahanAwal);
-  const [jenis, setJenis] = useState("keluar");
-  const [qty, setQty] = useState("");
-  const [tanggal, setTanggal] = useState(hariIni);
-  const [catatan, setCatatan] = useState("");
+  const [acara, setAcara] = useIsian<OpsiCari | undefined>("acara", undefined);
+  const [bahan, setBahan] = useIsian("bahan", bahanAwal);
+  const [jenis, setJenis] = useIsian("jenis", "keluar");
+  const [qty, setQty] = useIsian("qty", "");
+  const [tanggal, setTanggal] = useIsian("tanggal", hariIni);
+  const [catatan, setCatatan] = useIsian("catatan", "");
   const [menunggu, mulai] = useTransition();
   useEffect(() => {
     if (!buka || bahanAwal || pilihan.length) return;
@@ -103,6 +105,7 @@ export function FormMutasi({ bahanAwal }: { bahanAwal?: OpsiCari & { satuan: str
               async () => {
                 if (jenis === "keluar") await catatKeluar({ idBahan: bahan!.id, qty: keAngka(qty), tanggal, idEvent: acara?.id ?? null, catatan });
                 else await catatMutasiManual({ idBahan: bahan!.id, jenis: jenis as "waste", qty: keAngka(qty), tanggal, catatan });
+                draf.selesai();
                 setQty("");
                 setCatatan("");
               },
@@ -171,3 +174,5 @@ export function FormMinimum({ id, minimum, satuan }: { id: string; minimum: stri
     </div>
   );
 }
+
+export const FormMutasi = denganDraf(FormMutasiIsi, (p) => ({ kunci: `stok:${p.bahanAwal?.id ?? "semua"}`, kata: "catatan stok" }));

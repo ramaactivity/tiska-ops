@@ -1,8 +1,15 @@
+"use client"
+
 import * as React from "react"
 import { Input as InputPrimitive } from "@base-ui/react/input"
 import { cn } from "cn"
 
+import { useBawaanDraf } from "@/components/draf-form"
+
 function Input({ className, type, ...props }: React.ComponentProps<"input">) {
+  // Isian biasa (name + defaultValue) ikut draft otomatis form (D-288); kata sandi & berkas tidak pernah.
+  const ikut = props.value === undefined && type !== "password" && type !== "file" && type !== "hidden"
+  const draf = useBawaanDraf(ikut ? props.name : undefined, String(props.defaultValue ?? ""))
   return (
     <InputPrimitive
       type={type}
@@ -12,6 +19,11 @@ function Input({ className, type, ...props }: React.ComponentProps<"input">) {
         className
       )}
       {...props}
+      {...(draf.bawaan === undefined ? {} : { defaultValue: draf.bawaan })}
+      onInput={(e) => {
+        draf.catat(e.currentTarget.value)
+        props.onInput?.(e)
+      }}
     />
   )
 }

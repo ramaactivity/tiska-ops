@@ -1,9 +1,10 @@
 "use client";
 
 import { ArrowDown, ArrowUp, LoaderCircle, Plus, Trash2, X } from "lucide-react";
-import { useRef, useState, useTransition } from "react";
+import { useTransition } from "react";
 import { toast } from "sonner";
 
+import { denganDraf, useDraf, useIsian } from "@/components/draf-form";
 import { InputSaran } from "@/components/input-saran";
 import { PilihanChip } from "@/components/pilihan-chip";
 import { Button } from "@/components/ui/button";
@@ -28,10 +29,10 @@ const ATURAN = [
  * daftar pilihan menu (ketik bebas atau dari master Menu), urutan. Disimpan
  * utuh sekali tekan; quotation lama tidak berubah.
  */
-export function EditorKategori({ id, awal, saranMenu }: { id: string; awal: Omit<Kategori, "kunci">[]; saranMenu: string[] }) {
-  const urut = useRef(awal.length);
-  const [kategori, setKategori] = useState<Kategori[]>(awal.map((k, i) => ({ ...k, kunci: i })));
-  const [baru, setBaru] = useState<Record<number, string>>({});
+function EditorKategoriIsi({ id, awal, saranMenu }: { id: string; awal: Omit<Kategori, "kunci">[]; saranMenu: string[] }) {
+  const draf = useDraf();
+  const [kategori, setKategori] = useIsian<Kategori[]>("kategori", awal.map((k, i) => ({ ...k, kunci: i })));
+  const [baru, setBaru] = useIsian<Record<number, string>>("baru", {});
   const [menyimpan, mulai] = useTransition();
 
   const ubah = (kunci: number, perubahan: Partial<Kategori>) => setKategori((l) => l.map((k) => (k.kunci === kunci ? { ...k, ...perubahan } : k)));
@@ -126,7 +127,7 @@ export function EditorKategori({ id, awal, saranMenu }: { id: string; awal: Omit
           type="button"
           variant="outline"
           className="rounded-full bg-card"
-          onClick={() => setKategori((l) => [...l, { kunci: urut.current++, label: "", pilih: 1, tambahan: false, opsi: [] }])}
+          onClick={() => setKategori((l) => [...l, { kunci: Math.max(0, ...l.map((b) => b.kunci)) + 1, label: "", pilih: 1, tambahan: false, opsi: [] }])}
         >
           <Plus className="size-4" />
           Tambah kategori
@@ -140,7 +141,8 @@ export function EditorKategori({ id, awal, saranMenu }: { id: string; awal: Omit
               const h = await simpanKategori(
                 id,
                 kategori.map(({ label, pilih, tambahan, opsi }) => ({ label, pilih, tambahan, opsi })),
-              );
+              ).catch((e: unknown) => ({ sukses: false, pesan: draf.tangkap(e) }));
+              if (h.sukses) draf.selesai();
               if (h.sukses) toast.success(h.pesan);
               else toast.error(h.pesan);
             })
@@ -153,3 +155,5 @@ export function EditorKategori({ id, awal, saranMenu }: { id: string; awal: Omit
     </div>
   );
 }
+
+export const EditorKategori = denganDraf(EditorKategoriIsi, (p) => ({ kunci: `paket-kategori:${p.id}`, kata: "kategori paket", ubah: true }));

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { denganDraf, useDraf, useIsian } from "@/components/draf-form";
 import { InputSaran } from "@/components/input-saran";
 import { IsianRupiah } from "@/components/isian-rupiah";
 import { PilihDropdown } from "@/components/pilih-dropdown";
@@ -30,13 +31,12 @@ export type PoVendor = { idVendor: string; vendor: string; hp: string | null; ju
 
 const PILIHAN_SUMBER = Object.entries(SUMBER_DEKOR).map(([nilai, label]) => ({ nilai, label }));
 const rupiah = (n: number) => `Rp${new Intl.NumberFormat("id-ID").format(n)}`;
-let urut = 0;
-const kunciBaru = () => `b${++urut}`;
+const kunciBaru = () => crypto.randomUUID();
 /** Untuk deteksi perubahan: kunci React tidak ikut (JSON membuang nilai undefined). */
 const bersih = (b: Baris[]) => b.map((x) => ({ ...x, kunci: undefined }));
 
 /** Dekor & perlengkapan per area (docs/29 M1). Harga vendor hanya dikirim ke peran yang boleh melihat biaya. */
-export function FormDekor({
+function FormDekorIsi({
   idEvent,
   bolehUbah,
   lihatBiaya,
@@ -62,11 +62,12 @@ export function FormDekor({
   po: PoVendor[];
 }) {
   const router = useRouter();
-  const [tema, setTema] = useState(awal.tema);
-  const [ambilTanggal, setAmbilTanggal] = useState(awal.ambilTanggal);
-  const [ambilJam, setAmbilJam] = useState(awal.ambilJam);
-  const [baris, setBaris] = useState<Baris[]>(() => awal.baris.map((b) => ({ ...b, kunci: kunciBaru() })));
+  const [tema, setTema] = useIsian("tema", awal.tema);
+  const [ambilTanggal, setAmbilTanggal] = useIsian("ambilTanggal", awal.ambilTanggal);
+  const [ambilJam, setAmbilJam] = useIsian("ambilJam", awal.ambilJam);
+  const [baris, setBaris] = useIsian<Baris[]>("baris", () => awal.baris.map((b) => ({ ...b, kunci: kunciBaru() })));
   const [menyimpan, mulai] = useTransition();
+  const draf = useDraf();
   const [bukaLain, setBukaLain] = useState(false);
 
   const diubah =
@@ -175,10 +176,11 @@ export function FormDekor({
             })),
           }),
         );
+        draf.selesai();
         toast.success("Dekor tersimpan.");
         router.refresh();
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Dekor gagal disimpan.");
+        toast.error(draf.tangkap(e, "Dekor gagal disimpan."));
       }
     });
   }
@@ -444,3 +446,5 @@ function InfoStok({ b, stok, onSewa }: { b: Baris; stok: { butuh: number; tersed
     </div>
   );
 }
+
+export const FormDekor = denganDraf(FormDekorIsi, (p) => ({ kunci: `dekor:${p.idEvent}`, kata: "dekor acara", ubah: p.awal.baris.length > 0, mati: !p.bolehUbah }));

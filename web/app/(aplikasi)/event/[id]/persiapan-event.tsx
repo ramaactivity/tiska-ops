@@ -2,9 +2,10 @@
 
 import { Plus, Sparkles, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { denganDraf, useDraf, useIsian } from "@/components/draf-form";
 import { PilihTanggal } from "@/components/pilih-tanggal";
 import { PilihanChip } from "@/components/pilihan-chip";
 import { SalinTeks } from "@/components/salin-teks";
@@ -45,7 +46,7 @@ const tanpaTercapai = (p: Persiapan): Persiapan => ({
  * Persiapan acara besar H-n (docs/25 #5): target harian (lipat box, kue…) dengan tombol progres, agenda per tim, dan
  * pesan WA format Mbak Ari. Progres tersimpan langsung; jadwal & agenda lewat tombol Simpan.
  */
-export function PersiapanEvent({
+function PersiapanEventIsi({
   idEvent,
   acara,
   tanggalAcara,
@@ -66,13 +67,14 @@ export function PersiapanEvent({
   progres: boolean;
 }) {
   const router = useRouter();
-  const [isi, setIsi] = useState<Persiapan>(() =>
+  const [isi, setIsi] = useIsian<Persiapan>("isi", () =>
     tanpaTercapai(awal ?? KOSONG),
   );
   const [tersimpan, setTersimpan] = useState(() =>
     JSON.stringify(tanpaTercapai(awal ?? KOSONG)),
   );
   const [sibuk, mulai] = useTransition();
+  const jaga = useDraf();
   const berubah = JSON.stringify(isi) !== tersimpan;
   // Pesan WA memakai angka tercapai terbaru dari server.
   const tercapai = (judul: string, tanggal: string) =>
@@ -89,13 +91,6 @@ export function PersiapanEvent({
       })),
     })),
   };
-
-  useEffect(() => {
-    if (!berubah) return;
-    const tahan = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", tahan);
-    return () => window.removeEventListener("beforeunload", tahan);
-  }, [berubah]);
 
   const ubahTarget = (i: number, u: Partial<TargetPersiapan>) =>
     setIsi((p) => ({
@@ -123,14 +118,13 @@ export function PersiapanEvent({
           })),
         };
         await simpanPersiapan(idEvent, bersih);
+        jaga.selesai();
         setIsi(bersih);
         setTersimpan(JSON.stringify(bersih));
         toast.success("Persiapan tersimpan.");
         router.refresh();
       } catch (e) {
-        toast.error(
-          e instanceof Error ? e.message : "Gagal menyimpan persiapan.",
-        );
+        toast.error(jaga.tangkap(e, "Gagal menyimpan persiapan."));
       }
     });
   const tambah = (judul: string, tanggal: string, n: number) =>
@@ -681,3 +675,5 @@ const agendaBaru = (tanggalAcara: string): AgendaPersiapan => ({
   sampai: geserTanggal(tanggalAcara, -1),
   butir: [],
 });
+
+export const PersiapanEvent = denganDraf(PersiapanEventIsi, (p) => ({ kunci: `persiapan:${p.idEvent}`, kata: "persiapan acara", ubah: Boolean(p.awal), mati: !p.ubah }));

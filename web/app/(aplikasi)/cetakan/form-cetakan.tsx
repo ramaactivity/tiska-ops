@@ -1,9 +1,10 @@
 "use client";
 
 import { LoaderCircle } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useTransition } from "react";
 import { toast } from "sonner";
 
+import { denganDraf, useDraf, useIsian } from "@/components/draf-form";
 import { PilihDropdown } from "@/components/pilih-dropdown";
 import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
@@ -26,8 +27,8 @@ const cmKeMm = (s: string) => {
 };
 const mmKeCm = (mm: number | null) => (mm == null ? "" : String(mm / 10).replace(".", ","));
 
-export function FormCetakan({ awal, percetakan, onSelesai }: { awal: Cetakan | null; percetakan: { id: string; label: string }[]; onSelesai: () => void }) {
-  const [isi, setIsi] = useState({
+function FormCetakanIsi({ awal, percetakan, onSelesai }: { awal: Cetakan | null; percetakan: { id: string; label: string }[]; onSelesai: () => void }) {
+  const [isi, setIsi] = useIsian("isi", {
     nama: awal?.nama ?? "",
     grup: awal?.grup ?? "",
     jenis: awal?.jenis ?? "stok",
@@ -48,6 +49,7 @@ export function FormCetakan({ awal, percetakan, onSelesai }: { awal: Cetakan | n
     stokMin: awal?.stokMin != null ? String(awal.stokMin) : "",
   });
   const [sedang, mulai] = useTransition();
+  const draf = useDraf();
   const ganti = (k: keyof typeof isi) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setIsi((s) => ({ ...s, [k]: e.target.value }));
 
   function simpan() {
@@ -72,8 +74,9 @@ export function FormCetakan({ awal, percetakan, onSelesai }: { awal: Cetakan | n
         percetakanId: isi.percetakanId || null,
         satuanStok: isi.satuanStok as "lembar" | "pcs",
         stokMin: angka(isi.stokMin),
-      });
+      }).catch((e: unknown) => ({ ok: false as const, pesan: draf.tangkap(e) }));
       if (h.ok) {
+        draf.selesai();
         toast.success(h.pesan);
         onSelesai();
       } else toast.error(h.pesan);
@@ -190,3 +193,5 @@ function Pil({ nilai, opsi, onPilih }: { nilai: string; opsi: [string, string][]
     </div>
   );
 }
+
+export const FormCetakan = denganDraf(FormCetakanIsi, (p) => ({ kunci: `cetakan:${p.awal?.id ?? "baru"}`, kata: "cetakan", ubah: Boolean(p.awal) }));

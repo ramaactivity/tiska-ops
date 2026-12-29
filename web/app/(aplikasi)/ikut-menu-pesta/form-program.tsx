@@ -2,9 +2,10 @@
 
 import { LoaderCircle, Plus, Send, TriangleAlert, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useTransition } from "react";
 import { toast } from "sonner";
 
+import { denganDraf, useDraf, useIsian } from "@/components/draf-form";
 import { BagianForm } from "@/components/halaman";
 import { PilihCari } from "@/components/pilih-cari";
 import { PilihJam } from "@/components/pilih-jam";
@@ -38,7 +39,7 @@ export type AwalProgram = {
 const MAKS_PAKET = 4;
 const angka = (t: string) => (t.trim() === "" ? null : Number(t.replace(/\D/g, "")) || null);
 
-export function FormProgram({
+function FormProgramIsi({
   acara,
   menuAcara,
   menuLain,
@@ -53,9 +54,10 @@ export function FormProgram({
 }) {
   const router = useRouter();
   const [menunggu, mulai] = useTransition();
-  const [f, setF] = useState(awal);
-  const [minPax, setMinPax] = useState(String(awal.minPax));
-  const [maksPax, setMaksPax] = useState(awal.maksPax ? String(awal.maksPax) : "");
+  const draf = useDraf();
+  const [f, setF] = useIsian("f", awal);
+  const [minPax, setMinPax] = useIsian("minPax", String(awal.minPax));
+  const [maksPax, setMaksPax] = useIsian("maksPax", awal.maksPax ? String(awal.maksPax) : "");
   const ubah = <K extends keyof AwalProgram>(k: K, v: AwalProgram[K]) => setF((x) => ({ ...x, [k]: v }));
   const ubahPaket = (i: number, p: (x: Paket) => Paket) => setF((x) => ({ ...x, paket: x.paket.map((y, j) => (j === i ? p(y) : y)) }));
   const opsiLain = menuLain.map((m) => ({ id: m.id, label: m.nama, sub: m.label ?? undefined }));
@@ -76,11 +78,12 @@ export function FormProgram({
         catatan: f.catatan,
         paket: f.paket.map((p) => ({ judul: p.judul, isi: p.isi.map(({ idMenu, nama, dariAcara }) => ({ idMenu, nama, dariAcara })) })),
       };
-      const r = await simpanProgram(input);
+      const r = await simpanProgram(input).catch((e: unknown) => ({ ok: false as const, pesan: draf.tangkap(e) }));
       if (!r.ok) {
         toast.error(r.pesan);
         return;
       }
+      draf.selesai();
       toast.success("Usulan terkirim ke Finance untuk cek HPP.");
       router.push(`/ikut-menu-pesta/${r.id}`);
     });
@@ -260,3 +263,5 @@ export function FormProgram({
     </div>
   );
 }
+
+export const FormProgram = denganDraf(FormProgramIsi, (p) => ({ kunci: `program-imp:${p.awal.idProgram ?? "baru"}:${p.acara.id}`, kata: "program Ikut Menu Pesta", ubah: Boolean(p.awal.idProgram) }));

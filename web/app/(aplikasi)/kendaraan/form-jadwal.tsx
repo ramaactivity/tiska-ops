@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { denganDraf, KabarDraf, useDraf, useIsian } from "@/components/draf-form";
 import { DialogHapus } from "@/components/dialog-hapus";
 import { PilihCari } from "@/components/pilih-cari";
 import { PilihRentangJam } from "@/components/pilih-jam";
@@ -43,7 +44,7 @@ const CONTOH: Record<Keperluan, string> = {
  * Jadwalkan mobil (D-277). Dibuka lewat alamat (?jadwal=baru|<id>) — dari papan Kendaraan maupun dari kartu Mobil
  * di Kalender Pesanan & Event — supaya satu tautan langsung membuka isian yang sudah terisi mobil & tanggalnya.
  */
-export function FormJadwal({
+function FormJadwalIsi({
   awal,
   mobil,
   event,
@@ -57,17 +58,11 @@ export function FormJadwal({
   const router = useRouter();
   const jalur = usePathname();
   const params = useSearchParams();
-  const [f, setF] = useState<AwalJadwal | null>(awal);
+  const [f, setF] = useIsian<AwalJadwal | null>("f", awal);
   const [bentrok, setBentrok] = useState<string[]>([]);
   const [hapus, setHapus] = useState(false);
   const [menunggu, mulai] = useTransition();
-  // Isian ikut berganti saat alamat membuka jadwal lain (pola "reset state saat prop berubah" React).
-  const [kunciAwal, setKunciAwal] = useState(awal);
-  if (awal !== kunciAwal) {
-    setKunciAwal(awal);
-    setF(awal);
-    setBentrok([]);
-  }
+  const draf = useDraf();
   const pilihanEvent = useMemo(() => event.map((e) => ({ id: e.id, label: e.label, sub: e.sub })), [event]);
 
   const tutup = () => {
@@ -88,10 +83,11 @@ export function FormJadwal({
       try {
         const h = bukaHasil(await simpanJadwal(f, paksa));
         if (!h.tersimpan) return setBentrok(h.bentrok);
+        draf.selesai();
         toast.success(f.id ? "Jadwal mobil diperbarui." : "Mobil dijadwalkan.");
         tutup();
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Gagal menyimpan jadwal.");
+        toast.error(draf.tangkap(e, "Gagal menyimpan jadwal."));
       }
     });
 
@@ -103,6 +99,7 @@ export function FormJadwal({
             <DialogTitle>{f.id ? "Ubah jadwal mobil" : "Jadwalkan mobil"}</DialogTitle>
             <DialogDescription>Mobil yang dipakai muncul di papan Kendaraan dan Kalender Pesanan & Event.</DialogDescription>
           </DialogHeader>
+          <KabarDraf />
           <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
             <div className="flex flex-col gap-2 text-sm font-medium sm:col-span-2">
               Mobil
@@ -271,3 +268,12 @@ export function FormJadwal({
     </>
   );
 }
+
+export const FormJadwal = denganDraf(FormJadwalIsi, (p) => ({
+  // Alamat membuka jadwal lain → kunci lain → isian dipasang ulang.
+  kunci: `mobil:${p.awal?.id ?? `baru:${p.awal?.mobil ?? ""}:${p.awal?.tanggal ?? ""}`}`,
+  kata: "jadwal mobil",
+  ubah: Boolean(p.awal?.id),
+  sendiri: true,
+  mati: !p.awal,
+}));

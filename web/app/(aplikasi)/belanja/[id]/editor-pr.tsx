@@ -4,6 +4,7 @@ import { LoaderCircle, Plus, Send, Trash2 } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { denganDraf, useDraf, useIsian } from "@/components/draf-form";
 import { PilihCari, type OpsiCari } from "@/components/pilih-cari";
 import { PilihanChip } from "@/components/pilihan-chip";
 import { Button } from "@/components/ui/button";
@@ -53,7 +54,7 @@ function jalankan(mulai: (f: () => Promise<void>) => void, kerja: () => Promise<
   });
 }
 
-export function EditorPr({
+function EditorPrIsi({
   id,
   bisaUbah,
   lihatHarga,
@@ -68,10 +69,11 @@ export function EditorPr({
   catatan: string;
   bahan: OpsiCari[];
 }) {
-  const [baris, setBaris] = useState<Baris[]>(() => awal.map((b) => ({ ...b, qtyBeli: tampil(b.qtyBeli) })));
-  const [catatan, setCatatan] = useState(catatanAwal);
-  const [ubah, setUbah] = useState(false);
-  const [lain, setLain] = useState({ nama: "", satuan: "" });
+  const [baris, setBaris] = useIsian<Baris[]>("baris", () => awal.map((b) => ({ ...b, qtyBeli: tampil(b.qtyBeli) })));
+  const [catatan, setCatatan] = useIsian("catatan", catatanAwal);
+  const [ubah, setUbah] = useIsian("ubah", false);
+  const draf = useDraf();
+  const [lain, setLain] = useIsian("lain", { nama: "", satuan: "" });
   const [menunggu, mulai] = useTransition();
 
   const ganti = (i: number, isi: Partial<Baris>) => {
@@ -225,7 +227,7 @@ export function EditorPr({
         {bisaUbah ? (
           <div className="flex flex-wrap justify-end gap-2">
             {salah ? <p className="mr-auto self-center text-sm text-tempo">Jumlah {salah.nama} belum benar.</p> : null}
-            <Button variant="outline" disabled={menunggu || !ubah || Boolean(salah)} onClick={() => jalankan(mulai, async () => { await simpanIsiPr(id, isian(), catatan); setUbah(false); }, "Tersimpan")}>
+            <Button variant="outline" disabled={menunggu || !ubah || Boolean(salah)} onClick={() => jalankan(mulai, async () => { await simpanIsiPr(id, isian(), catatan); draf.selesai(); setUbah(false); }, "Tersimpan")}>
               Simpan
             </Button>
             <Button
@@ -235,8 +237,9 @@ export function EditorPr({
                   mulai,
                   async () => {
                     if (ubah) await simpanIsiPr(id, isian(), catatan);
-                    await ajukanPr(id);
+                    draf.selesai();
                     setUbah(false);
+                    await ajukanPr(id);
                   },
                   "Diajukan ke Finance",
                 )
@@ -331,3 +334,5 @@ export function TombolSelesai({ id }: { id: string }) {
     </Button>
   );
 }
+
+export const EditorPr = denganDraf(EditorPrIsi, (p) => ({ kunci: `pr:${p.id}`, kata: "PR", ubah: true, mati: !p.bisaUbah }));

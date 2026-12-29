@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { denganDraf, useDraf, useIsian } from "@/components/draf-form";
 import { BagianForm } from "@/components/halaman";
 import { InputSaran } from "@/components/input-saran";
 import { PilihanChip } from "@/components/pilihan-chip";
@@ -26,15 +27,16 @@ const BASIS = [
   { nilai: "", label: "Tidak disebut" },
 ];
 
-export function FormPricelistBaru({ saranSegmen }: { saranSegmen: string[] }) {
+function FormPricelistBaruIsi({ saranSegmen }: { saranSegmen: string[] }) {
   const router = useRouter();
+  const draf = useDraf();
   const masukan = useRef<HTMLInputElement>(null);
-  const [nama, setNama] = useState("");
-  const [segmen, setSegmen] = useState("");
-  const [wilayah, setWilayah] = useState("semua");
-  const [basis, setBasis] = useState("plus_plus");
-  const [musiman, setMusiman] = useState("tidak");
-  const [venue, setVenue] = useState("");
+  const [nama, setNama] = useIsian("nama", "");
+  const [segmen, setSegmen] = useIsian("segmen", "");
+  const [wilayah, setWilayah] = useIsian("wilayah", "semua");
+  const [basis, setBasis] = useIsian("basis", "plus_plus");
+  const [musiman, setMusiman] = useIsian("musiman", "tidak");
+  const [venue, setVenue] = useIsian("venue", "");
   const [berkas, setBerkas] = useState<File | null>(null);
   const [galat, setGalat] = useState<Record<string, string | undefined>>({});
   const [sedang, setSedang] = useState(false);
@@ -50,6 +52,7 @@ export function FormPricelistBaru({ saranSegmen }: { saranSegmen: string[] }) {
         setGalat(hasil.galat ?? {});
         return;
       }
+      draf.selesai();
       try {
         await unggahPdf(hasil.id, berkas, "Versi pertama");
         toast.success("Pricelist baru tersimpan dan siap dikirim.");
@@ -58,8 +61,8 @@ export function FormPricelistBaru({ saranSegmen }: { saranSegmen: string[] }) {
         toast.error(`Pricelist tersimpan, tapi PDF gagal diunggah: ${e instanceof Error ? e.message : "coba lagi"}. Unggah ulang di bagian "Unggah versi baru".`);
       }
       router.push(`/pricelist/${hasil.id}`);
-    } catch {
-      toast.error("Gagal menyimpan. Coba lagi sebentar.");
+    } catch (e) {
+      toast.error(draf.tangkap(e, "Gagal menyimpan. Coba lagi sebentar."));
     } finally {
       setSedang(false);
     }
@@ -122,3 +125,5 @@ export function FormPricelistBaru({ saranSegmen }: { saranSegmen: string[] }) {
     </div>
   );
 }
+
+export const FormPricelistBaru = denganDraf(FormPricelistBaruIsi, () => ({ kunci: "pricelist-baru", kata: "pricelist" }));

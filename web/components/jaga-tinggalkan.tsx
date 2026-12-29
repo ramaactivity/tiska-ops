@@ -13,10 +13,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-let berisi = false;
+// Dihitung, bukan ya/tidak: satu halaman bisa punya beberapa form (D-288).
+let berisi = 0;
 let bolehMuatUlang = false;
 /** Ada form dengan isian yang belum disimpan di halaman ini? */
-export const adaIsian = () => berisi;
+export const adaIsian = () => berisi > 0;
 /** Dipanggil tepat sebelum halaman sengaja dimuat ulang / setelah tersimpan, supaya browser tidak menahan lagi. */
 export const izinkanMuatUlang = () => {
   bolehMuatUlang = true;
@@ -37,7 +38,7 @@ export function JagaTinggalkan({ berubah, onTinggalkan }: { berubah: boolean; on
   }, []);
   useEffect(() => {
     if (!berubah) return;
-    berisi = true;
+    berisi++;
     const tahanTutup = (e: BeforeUnloadEvent) => {
       if (!bolehMuatUlang) e.preventDefault();
     };
@@ -54,7 +55,7 @@ export function JagaTinggalkan({ berubah, onTinggalkan }: { berubah: boolean; on
     window.addEventListener("beforeunload", tahanTutup);
     document.addEventListener("click", tahanKlik, true);
     return () => {
-      berisi = false;
+      berisi--;
       window.removeEventListener("beforeunload", tahanTutup);
       document.removeEventListener("click", tahanKlik, true);
     };

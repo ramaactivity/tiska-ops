@@ -1,6 +1,7 @@
 "use client";
 
 import { LoaderCircle, Plus } from "lucide-react";
+import { denganDraf, KabarDraf, StatusDraf, useDraf, useIsian } from "@/components/draf-form";
 import Link from "@/components/ui/intent-link";
 import { useActionState, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -25,6 +26,7 @@ import { Label } from "@/components/ui/label";
 import { type JenisKelamin, LABEL_JENIS_KELAMIN } from "@/lib/avatar";
 import { BULAN } from "@/lib/hitung/ulang-tahun";
 import { LABEL_PERAN, PERAN, type Peran } from "@/lib/peran";
+import { kirimTanpaReset } from "@/lib/kirim-tanpa-reset";
 
 import { type KeadaanPengguna, simpanPengguna } from "./actions";
 
@@ -73,7 +75,7 @@ const JELAS_PERAN: Record<Peran, string> = {
 
 const keadaanAwal: KeadaanPengguna = {};
 
-export function DialogPengguna({
+function DialogPenggunaIsi({
   pengguna,
   terbuka: terbukaLuar,
   onTerbukaChange,
@@ -82,11 +84,14 @@ export function DialogPengguna({
   terbuka?: boolean;
   onTerbukaChange?: (nilai: boolean) => void;
 }) {
-  const [terbukaDalam, setTerbukaDalam] = useState(false);
-  const [keadaan, kirim, sedangKirim] = useActionState(simpanPengguna, keadaanAwal);
+  const draf = useDraf();
+  const [terbukaDalam, setTerbukaDalam] = useState(draf.dilanjutkan);
+  const [keadaan, kirim, sedangKirim] = useActionState(draf.aksi(simpanPengguna), keadaanAwal);
   const sedangUbah = Boolean(pengguna);
+  const [peran, setPeran] = useIsian<string>("role", pengguna?.role ?? "sales");
+  const [notif, setNotif] = useIsian("notif_finance", pengguna?.notifFinance ?? false);
   // Jenis kelamin menyaring pilihan avatar di bawahnya secara langsung (D-111).
-  const [jk, setJk] = useState<JenisKelamin | "">(pengguna?.gender === "L" || pengguna?.gender === "P" ? pengguna.gender : "");
+  const [jk, setJk] = useIsian<JenisKelamin | "">("jk", pengguna?.gender === "L" || pengguna?.gender === "P" ? pengguna.gender : "");
 
   const dikendalikan = terbukaLuar !== undefined;
   const terbuka = dikendalikan ? terbukaLuar : terbukaDalam;
@@ -129,8 +134,9 @@ export function DialogPengguna({
             </Link>
           ) : null}
         </DialogHeader>
+        <KabarDraf />
 
-        <form action={kirim} className="flex flex-col gap-4" noValidate>
+        <form onSubmit={kirimTanpaReset(kirim)} className="flex flex-col gap-4" noValidate>
           {pengguna ? <input type="hidden" name="id" value={pengguna.id} /> : null}
 
           {keadaan.pesan && !keadaan.sukses ? (
@@ -239,7 +245,8 @@ export function DialogPengguna({
                     type="radio"
                     name="role"
                     value={p}
-                    defaultChecked={(pengguna?.role ?? "sales") === p}
+                    checked={peran === p}
+                    onChange={() => setPeran(p)}
                     className="mt-1 accent-foreground"
                   />
                   <span>
@@ -255,7 +262,7 @@ export function DialogPengguna({
           </div>
 
           <label className="flex cursor-pointer items-start gap-2.5 rounded-md border px-3 py-2.5">
-            <Checkbox name="notif_finance" value="ya" defaultChecked={pengguna?.notifFinance ?? false} className="mt-0.5" />
+            <Checkbox name="notif_finance" value="ya" checked={notif} onCheckedChange={(v) => setNotif(v === true)} className="mt-0.5" />
             <span>
               <span className="block text-sm font-medium">Terima notifikasi Finance</span>
               <span className="block text-xs text-muted-foreground">
@@ -264,6 +271,7 @@ export function DialogPengguna({
             </span>
           </label>
 
+          <StatusDraf />
           <DialogFooter className="mt-1">
             <Button type="button" variant="ghost" onClick={() => setTerbuka(false)}>
               Batal
@@ -302,7 +310,7 @@ export function IsianUlangTahun({
   denganTahun?: boolean;
   label?: string;
 }) {
-  const [bulan, setBulan] = useState(awal ? String(awal.bulan) : "");
+  const [bulan, setBulan] = useIsian("ulang_bulan", awal ? String(awal.bulan) : "");
   const opsi = BULAN.map((b, i) => ({ id: String(i + 1), label: b }));
   return (
     <div className="flex flex-col gap-2">
@@ -352,3 +360,5 @@ function Bidang({
     </div>
   );
 }
+
+export const DialogPengguna = denganDraf(DialogPenggunaIsi, (p) => ({ kunci: `user:${p.pengguna?.id ?? "baru"}`, kata: "user", ubah: Boolean(p.pengguna), sendiri: true }));

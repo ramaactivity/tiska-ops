@@ -62,6 +62,7 @@ import Link from "@/components/ui/intent-link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 
+import { PemakaiDraf } from "@/components/draf-form";
 import { InfoPembaruan } from "@/components/info-pembaruan";
 import { LogoTiska } from "@/components/logo-tiska";
 import { PenjagaAngka, TombolSembunyiAngka } from "@/components/sembunyi-angka";
@@ -334,7 +335,9 @@ export function KerangkaAplikasi({
               <TombolSembunyiAngka />
             </div>
           </div>
-          <main className="min-w-0 flex-1">{children}</main>
+          <main className="min-w-0 flex-1">
+            <PemakaiDraf value={sesi.id}>{children}</PemakaiDraf>
+          </main>
           <PenjagaAngka />
         </div>
       </div>

@@ -4,6 +4,7 @@ import { LoaderCircle, RefreshCw } from "lucide-react";
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { denganDraf, useDraf, useIsian } from "@/components/draf-form";
 import { type OpsiCari, PilihCari } from "@/components/pilih-cari";
 import { PilihanChip } from "@/components/pilihan-chip";
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { CARA_LAYANAN, STATUS_EVENT } from "@/lib/hitung/event";
+import { kirimTanpaReset } from "@/lib/kirim-tanpa-reset";
 
 import { perbaruiEvent, simpanInfoEvent, ubahPenanggungJawab, ubahStatusEvent } from "../actions";
 
@@ -75,9 +77,10 @@ export type InfoEvent = {
   notes: string;
 };
 
-export function FormInfoEvent({ info }: { info: InfoEvent }) {
-  const [keadaan, kirim, sedang] = useActionState(simpanInfoEvent, {});
-  const [mode, setMode] = useState(info.service_mode);
+function FormInfoEventIsi({ info }: { info: InfoEvent }) {
+  const draf = useDraf();
+  const [keadaan, kirim, sedang] = useActionState(draf.aksi(simpanInfoEvent), {});
+  const [mode, setMode] = useIsian("mode", info.service_mode);
   useEffect(() => {
     if (keadaan.sukses) toast.success(keadaan.pesan);
   }, [keadaan]);
@@ -88,7 +91,7 @@ export function FormInfoEvent({ info }: { info: InfoEvent }) {
     </div>
   );
   return (
-    <form action={kirim} className="flex flex-col gap-3">
+    <form onSubmit={kirimTanpaReset(kirim)} className="flex flex-col gap-3">
       <input type="hidden" name="id" value={info.id} />
       {keadaan.pesan && !keadaan.sukses ? <p role="alert" className="text-sm text-destructive">{keadaan.pesan}</p> : null}
       <div className="flex flex-col gap-1.5">
@@ -156,3 +159,5 @@ export function AlihkanPenanggungJawab({ id, nilai, pilihan }: { id: string; nil
     </div>
   );
 }
+
+export const FormInfoEvent = denganDraf(FormInfoEventIsi, (p) => ({ kunci: `info-event:${p.info.id}`, kata: "info acara", ubah: true }));

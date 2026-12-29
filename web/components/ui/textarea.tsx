@@ -1,7 +1,12 @@
+"use client"
+
 import * as React from "react"
 import { cn } from "cn"
 
+import { useBawaanDraf } from "@/components/draf-form"
+
 function Textarea({ className, ...props }: React.ComponentProps<"textarea">) {
+  const draf = useBawaanDraf(props.value === undefined ? props.name : undefined, String(props.defaultValue ?? ""))
   return (
     <textarea
       data-slot="textarea"
@@ -10,6 +15,11 @@ function Textarea({ className, ...props }: React.ComponentProps<"textarea">) {
         className
       )}
       {...props}
+      {...(draf.bawaan === undefined ? {} : { defaultValue: draf.bawaan })}
+      onInput={(e) => {
+        draf.catat(e.currentTarget.value)
+        props.onInput?.(e)
+      }}
     />
   )
 }

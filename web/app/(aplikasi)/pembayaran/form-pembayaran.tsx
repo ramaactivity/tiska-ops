@@ -2,6 +2,7 @@
 
 import { Decimal } from "decimal.js";
 import { FileCheck2, ImageUp, LoaderCircle, X } from "lucide-react";
+import { denganDraf, useDraf, useIsian } from "@/components/draf-form";
 import Link from "@/components/ui/intent-link";
 import { useActionState, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -58,7 +59,7 @@ const METODE = [
 
 const keadaanAwal: KeadaanPembayaran = {};
 
-export function FormPembayaran({
+function FormPembayaranIsi({
   id: idPembayaran,
   pelanggan,
   pelangganAwal,
@@ -98,7 +99,8 @@ export function FormPembayaran({
     ttd: string;
   };
 }) {
-  const [keadaan, kirim, sedangKirim] = useActionState(simpanPembayaran, keadaanAwal);
+  const draf = useDraf();
+  const [keadaan, kirim, sedangKirim] = useActionState(draf.aksi(simpanPembayaran), keadaanAwal);
   // Pesan gagal tampil di puncak form, jauh dari tombol Simpan di bilah bawah:
   // ikut dimunculkan sebagai toast supaya terlihat (audit P7).
   useEffect(() => {
@@ -107,29 +109,29 @@ export function FormPembayaran({
   }, [keadaan]);
   const [memuat, mulaiMuat] = useTransition();
 
-  const [idPelanggan, setIdPelanggan] = useState(pelangganAwal);
+  const [idPelanggan, setIdPelanggan] = useIsian("idPelanggan", pelangganAwal);
   const [tagihan, setTagihan] = useState<BarisTagihan[]>(tagihanAwal);
-  const [tanggal, setTanggal] = useState(tanggalAwal);
-  const [pph23, setPph23] = useState(isiAwal?.pph23 ?? "");
-  const [buktiPph, setBuktiPph] = useState(isiAwal?.buktiPph ?? "");
-  const [metode, setMetode] = useState(isiAwal?.metode ?? "transfer");
-  const [bankCash, setBankCash] = useState(isiAwal?.bankCash ?? rekening[0] ?? "");
+  const [tanggal, setTanggal] = useIsian("tanggal", tanggalAwal);
+  const [pph23, setPph23] = useIsian("pph23", isiAwal?.pph23 ?? "");
+  const [buktiPph, setBuktiPph] = useIsian("buktiPph", isiAwal?.buktiPph ?? "");
+  const [metode, setMetode] = useIsian("metode", isiAwal?.metode ?? "transfer");
+  const [bankCash, setBankCash] = useIsian("bankCash", isiAwal?.bankCash ?? rekening[0] ?? "");
   // Bank/kas dipilih, bukan diketik (audit P3): satu rekening dulu ditulis dua cara sehingga rekapnya pecah.
   // "Lainnya" membuka kotak ketik untuk rekening/kas yang belum terdaftar.
   const opsiBank = [...rekening, "Kas"];
-  const [bankLain, setBankLain] = useState(() => bankCash !== "" && !opsiBank.includes(bankCash));
+  const [bankLain, setBankLain] = useIsian("bankLain", () => bankCash !== "" && !opsiBank.includes(bankCash));
   function gantiMetode(m: string) {
     setMetode(m);
     if (bankLain) return;
     if (m === "cash") setBankCash("Kas");
     else if (bankCash === "Kas" || bankCash === "") setBankCash(m === "transfer" ? (rekening[0] ?? "") : "");
   }
-  const [catatan, setCatatan] = useState(isiAwal?.catatan ?? "");
-  const [untuk, setUntuk] = useState(isiAwal?.untuk ?? "");
-  const [buktiTransfer, setBuktiTransfer] = useState(isiAwal?.buktiTransfer ?? "");
+  const [catatan, setCatatan] = useIsian("catatan", isiAwal?.catatan ?? "");
+  const [untuk, setUntuk] = useIsian("untuk", isiAwal?.untuk ?? "");
+  const [buktiTransfer, setBuktiTransfer] = useIsian("buktiTransfer", isiAwal?.buktiTransfer ?? "");
   // Kosong = belum dipilih sendiri → ikut penandatangan invoice yang dibayar (D-129).
-  const [ttdDipilih, setTtdDipilih] = useState(isiAwal?.ttd ?? "");
-  const [namaBukti, setNamaBukti] = useState(isiAwal?.buktiTransfer ? "Bukti tersimpan" : "");
+  const [ttdDipilih, setTtdDipilih] = useIsian("ttdDipilih", isiAwal?.ttd ?? "");
+  const [namaBukti, setNamaBukti] = useIsian("namaBukti", isiAwal?.buktiTransfer ? "Bukti tersimpan" : "");
   const [mengunggah, setMengunggah] = useState(false);
   const masukanBukti = useRef<HTMLInputElement>(null);
 
@@ -160,9 +162,9 @@ export function FormPembayaran({
     ? Number(tagihanDitandai.sisa).toLocaleString("id-ID")
     : "";
 
-  const [totalDiterima, setTotalDiterima] = useState(isiAwal?.totalDiterima ?? sisaDitandai);
+  const [totalDiterima, setTotalDiterima] = useIsian("totalDiterima", isiAwal?.totalDiterima ?? sisaDitandai);
 
-  const [alokasi, setAlokasi] = useState<Record<string, string>>(() => {
+  const [alokasi, setAlokasi] = useIsian<Record<string, string>>("alokasi", () => {
     if (isiAwal) return isiAwal.alokasi;
     return tagihanDitandai ? { [tagihanDitandai.id]: sisaDitandai } : {};
   });
@@ -183,6 +185,22 @@ export function FormPembayaran({
       setTagihan(await tagihanBelumLunas(idBaru, idPembayaran));
     });
   }
+
+  // Draft yang dilanjutkan: sisa tagihan diambil ulang (bisa sudah dibayar orang lain), alokasi ke invoice yang sudah lunas dilepas.
+  useEffect(() => {
+    if (!draf.dipulihkan || !idPelanggan) return;
+    mulaiMuat(async () => {
+      try {
+        const t = await tagihanBelumLunas(idPelanggan, idPembayaran);
+        setTagihan(t);
+        setAlokasi((a) => Object.fromEntries(Object.entries(a).filter(([id]) => t.some((x) => x.id === id))));
+      } catch (e) {
+        toast.error(draf.tangkap(e, "Daftar invoice belum termuat. Pilih ulang customernya."));
+      }
+    });
+    // Sekali saja, saat draft dipasang.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const jumlahAlokasi = useMemo(
     () =>
@@ -657,3 +675,5 @@ function Angka({
     </div>
   );
 }
+
+export const FormPembayaran = denganDraf(FormPembayaranIsi, (p) => ({ kunci: `payment:${p.id ?? p.tandaiAwal ?? (p.pelangganAwal || "baru")}`, kata: "payment", ubah: Boolean(p.id) }));

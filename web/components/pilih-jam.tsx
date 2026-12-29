@@ -3,6 +3,7 @@
 import { Clock, X } from "lucide-react";
 import { useState } from "react";
 
+import { useIsian } from "@/components/draf-form";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { rapikanJam } from "@/lib/kalender";
 import { cn } from "@/lib/utils";
@@ -37,7 +38,7 @@ export function PilihJam({
   className?: string;
   "aria-label"?: string;
 }) {
-  const [sendiri, setSendiri] = useState(defaultValue);
+  const [sendiri, setSendiri] = useIsian(value === undefined ? name : undefined, defaultValue);
   const nilai = value ?? sendiri;
   const [buka, setBuka] = useState(false);
   const [ketik, setKetik] = useState("");

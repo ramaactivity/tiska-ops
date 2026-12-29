@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { denganDraf, KabarDraf, StatusDraf, useDraf, useIsian } from "@/components/draf-form";
 import { PilihTanggal } from "@/components/pilih-tanggal";
 import { PilihanChip } from "@/components/pilihan-chip";
 import { Button } from "@/components/ui/button";
@@ -69,7 +70,7 @@ function Bagian({
 }
 
 /** Tombol "Program baru" / "Ubah" + dialog aturan & syarat-ketentuan (D-131, D-134). Semua angka bebas diatur. */
-export function TombolProgram({
+function TombolProgramIsi({
   program,
   hariIni,
 }: {
@@ -77,7 +78,8 @@ export function TombolProgram({
   hariIni: string;
 }) {
   const router = useRouter();
-  const [buka, setBuka] = useState(false);
+  const draf = useDraf();
+  const [buka, setBuka] = useState(draf.dilanjutkan);
   const [menunggu, mulai] = useTransition();
   const awal: Isi = program
     ? {
@@ -114,7 +116,7 @@ export function TombolProgram({
         sk: SK_BAWAAN,
         mulai: hariIni,
       };
-  const [f, setF] = useState(awal);
+  const [f, setF] = useIsian("f", awal);
   const ubah = <K extends keyof Isi>(k: K, v: Isi[K]) =>
     setF((x) => ({ ...x, [k]: v }));
   const stempel = f.jenis === "stempel";
@@ -139,7 +141,7 @@ export function TombolProgram({
           variant={program ? "outline" : "default"}
           className="rounded-full"
           onClick={() => {
-            setF(awal);
+            if (!draf.adaIsian()) setF(awal);
             setBuka(true);
           }}
         >
@@ -189,6 +191,7 @@ export function TombolProgram({
               ulang kartu semua pembeli.
             </DialogDescription>
           </DialogHeader>
+          <KabarDraf />
           <div className="flex flex-col gap-4">
             <label className="flex flex-col gap-1.5 text-sm font-medium">
               Nama program
@@ -468,6 +471,7 @@ export function TombolProgram({
               />
             </div>
             <p className="rounded-xl bg-muted px-3 py-2.5 text-sm">{contoh}</p>
+            <StatusDraf />
           </div>
           <DialogFooter>
             <Button
@@ -499,8 +503,9 @@ export function TombolProgram({
                       .split(",")
                       .map((x) => x.trim())
                       .filter(Boolean),
-                  });
+                  }).catch((e: unknown) => ({ ok: false as const, pesan: draf.tangkap(e) }));
                   if (!r.ok) return void toast.error(r.pesan);
+                  draf.selesai();
                   toast.success(r.pesan);
                   setBuka(false);
                   router.refresh();
@@ -518,3 +523,5 @@ export function TombolProgram({
     </>
   );
 }
+
+export const TombolProgram = denganDraf(TombolProgramIsi, (p) => ({ kunci: `loyalti:${p.program?.id ?? "baru"}`, kata: "program loyalti", ubah: Boolean(p.program), sendiri: true }));

@@ -1,9 +1,10 @@
 "use client";
 
 import { LoaderCircle } from "lucide-react";
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect } from "react";
 import { toast } from "sonner";
 
+import { denganDraf, useDraf, useIsian } from "@/components/draf-form";
 import { BagianForm } from "@/components/halaman";
 import { PilihanChip } from "@/components/pilihan-chip";
 import { PilihTanggal } from "@/components/pilih-tanggal";
@@ -49,11 +50,12 @@ export type NilaiProfil = {
  * Postel: isian dirapikan di server (NIK huruf besar, HP 0812-3456-7890), salah fakta ditolak dengan pesan jelas.
  * Fitts: satu tombol Simpan menempel di bawah layar, selalu terjangkau.
  */
-export function FormProfil({ nilai, jatahBawaan }: { nilai: NilaiProfil; jatahBawaan: number }) {
-  const [keadaan, kirim, sedang] = useActionState<HasilProfil, FormData>(simpanProfil, {});
-  const [status, setStatus] = useState(nilai.statusKerja);
-  const [hari, setHari] = useState(nilai.hariKerja);
-  const [ikutCuti, setIkutCuti] = useState(nilai.ikutCuti);
+function FormProfilIsi({ nilai, jatahBawaan }: { nilai: NilaiProfil; jatahBawaan: number }) {
+  const draf = useDraf();
+  const [keadaan, kirim, sedang] = useActionState<HasilProfil, FormData>(draf.aksi(simpanProfil), {});
+  const [status, setStatus] = useIsian("status", nilai.statusKerja);
+  const [hari, setHari] = useIsian("hari", nilai.hariKerja);
+  const [ikutCuti, setIkutCuti] = useIsian("ikutCuti", nilai.ikutCuti);
   const g = keadaan.galat ?? {};
 
   useEffect(() => {
@@ -201,3 +203,5 @@ function Bidang({ id, label, bantu, galat, children }: { id: string; label: stri
     </div>
   );
 }
+
+export const FormProfil = denganDraf(FormProfilIsi, (p) => ({ kunci: `profil:${p.nilai.userId}`, kata: "data karyawan", ubah: true }));

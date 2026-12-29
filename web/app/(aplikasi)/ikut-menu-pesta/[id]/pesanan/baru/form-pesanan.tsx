@@ -2,9 +2,10 @@
 
 import { LoaderCircle, Minus, Plus, Save, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useTransition } from "react";
 import { toast } from "sonner";
 
+import { denganDraf, useDraf, useIsian } from "@/components/draf-form";
 import { BagianForm } from "@/components/halaman";
 import { PilihJam } from "@/components/pilih-jam";
 import { PilihanChip } from "@/components/pilihan-chip";
@@ -21,7 +22,7 @@ import { simpanPesanan } from "../../../pesanan-actions";
 
 const angka = (t: string) => Number(t.replace(/\D/g, "")) || 0;
 
-export function FormPesanan({
+function FormPesananIsi({
   idProgram,
   paket,
   harga,
@@ -42,17 +43,18 @@ export function FormPesanan({
 }) {
   const router = useRouter();
   const [menunggu, mulai] = useTransition();
-  const [pax, setPax] = useState<Record<string, number>>({});
-  const [nama, setNama] = useState("");
-  const [hp, setHp] = useState("");
-  const [alamat, setAlamat] = useState("");
-  const [maps, setMaps] = useState("");
-  const [jam, setJam] = useState("");
-  const [catatan, setCatatan] = useState("");
-  const [asal, setAsal] = useState<Exclude<AsalPesanan, "online">>("wa");
-  const [bayar, setBayar] = useState<"transfer" | "cod">("transfer");
-  const [luar, setLuar] = useState(false);
-  const [ongkir, setOngkir] = useState(String(ongkirLuar));
+  const draf = useDraf();
+  const [pax, setPax] = useIsian<Record<string, number>>("pax", {});
+  const [nama, setNama] = useIsian("nama", "");
+  const [hp, setHp] = useIsian("hp", "");
+  const [alamat, setAlamat] = useIsian("alamat", "");
+  const [maps, setMaps] = useIsian("maps", "");
+  const [jam, setJam] = useIsian("jam", "");
+  const [catatan, setCatatan] = useIsian("catatan", "");
+  const [asal, setAsal] = useIsian<Exclude<AsalPesanan, "online">>("asal", "wa");
+  const [bayar, setBayar] = useIsian<"transfer" | "cod">("bayar", "transfer");
+  const [luar, setLuar] = useIsian("luar", false);
+  const [ongkir, setOngkir] = useIsian("ongkir", String(ongkirLuar));
 
   const daftarPax = paket.map((p) => pax[p.id] ?? 0);
   const total = hitungTotalDokumen({
@@ -67,26 +69,31 @@ export function FormPesanan({
 
   const simpan = () =>
     mulai(async () => {
-      const r = await simpanPesanan({
-        idProgram,
-        nama,
-        hp,
-        alamat,
-        maps,
-        jam,
-        catatan,
-        asal,
-        bayar,
-        luarArea: luar,
-        ongkir: angka(ongkir),
-        paket: paket.map((p) => ({ idSet: p.id, pax: pax[p.id] ?? 0 })),
-      });
-      if (!r.ok) {
-        toast.error(r.pesan);
-        return;
+      try {
+        const r = await simpanPesanan({
+          idProgram,
+          nama,
+          hp,
+          alamat,
+          maps,
+          jam,
+          catatan,
+          asal,
+          bayar,
+          luarArea: luar,
+          ongkir: angka(ongkir),
+          paket: paket.map((p) => ({ idSet: p.id, pax: pax[p.id] ?? 0 })),
+        });
+        if (!r.ok) {
+          toast.error(r.pesan);
+          return;
+        }
+        draf.selesai();
+        toast.success(r.telat ? "Pesanan tercatat (ditandai telat) — invoice dibuat." : "Pesanan tercatat — invoice dibuat.");
+        router.push(`/ikut-menu-pesta/${idProgram}`);
+      } catch (e) {
+        toast.error(draf.tangkap(e));
       }
-      toast.success(r.telat ? "Pesanan tercatat (ditandai telat) — invoice dibuat." : "Pesanan tercatat — invoice dibuat.");
-      router.push(`/ikut-menu-pesta/${idProgram}`);
     });
 
   return (
@@ -212,3 +219,5 @@ export function FormPesanan({
     </div>
   );
 }
+
+export const FormPesanan = denganDraf(FormPesananIsi, (p) => ({ kunci: `pesanan-imp:${p.idProgram}`, kata: "pesanan" }));

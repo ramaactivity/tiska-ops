@@ -4,11 +4,13 @@ import { LoaderCircle } from "lucide-react";
 import { useActionState, useEffect } from "react";
 import { toast } from "sonner";
 
+import { denganDraf, useDraf, useIsian } from "@/components/draf-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { IsianRupiahForm } from "@/components/isian-rupiah";
 import { KATEGORI_BAHAN, LABEL_STATUS_BAHAN } from "@/lib/bahan";
+import { kirimTanpaReset } from "@/lib/kirim-tanpa-reset";
 
 import { type KeadaanForm, simpanBahan, tambahHarga } from "../actions";
 
@@ -42,15 +44,21 @@ function kirimHargaTertunda() {
 }
 const tampilAngka = (s: string | null) => (s ? Number(s).toLocaleString("id-ID", { maximumFractionDigits: 6 }) : "");
 
-export function FormBahan({ bahan }: { bahan: DataBahan }) {
-  const [keadaan, kirim, sedang] = useActionState(simpanBahan, awal);
+function FormBahanIsi({ bahan }: { bahan: DataBahan }) {
+  const draf = useDraf();
+  const [keadaan, kirim, sedang] = useActionState(draf.aksi(simpanBahan), awal);
   useEffect(() => {
     if (keadaan.sukses) toast.success(keadaan.pesan);
   }, [keadaan]);
   const g = keadaan.galat ?? {};
 
   return (
-    <form action={kirim} onSubmit={kirimHargaTertunda} className="flex flex-col gap-5" noValidate>
+    <form
+      onSubmit={(e) => {
+        kirimHargaTertunda();
+        kirimTanpaReset(kirim)(e);
+      }}
+      className="flex flex-col gap-5" noValidate>
       <input type="hidden" name="id" value={bahan.id} />
       {keadaan.pesan && !keadaan.sukses ? <Galat>{keadaan.pesan}</Galat> : null}
 
@@ -150,6 +158,7 @@ export function FormHarga({ id, isiPerKemasan, satuan }: { id: string; isiPerKem
 }
 
 function Pilihan({ nama, nilai, opsi }: { nama: string; nilai: string; opsi: (readonly [string, string])[] }) {
+  const [pilih, setPilih] = useIsian(nama, nilai);
   return (
     <div className="flex flex-wrap gap-2" role="radiogroup">
       {opsi.map(([v, label]) => (
@@ -157,7 +166,7 @@ function Pilihan({ nama, nilai, opsi }: { nama: string; nilai: string; opsi: (re
           key={v}
           className="flex min-h-10 cursor-pointer items-center rounded-full border px-3.5 py-1.5 text-sm transition-colors has-[:checked]:border-foreground/35 has-[:checked]:bg-accent has-[:checked]:font-medium"
         >
-          <input type="radio" name={nama} value={v} defaultChecked={nilai === v} className="sr-only" />
+          <input type="radio" name={nama} value={v} checked={pilih === v} onChange={() => setPilih(v)} className="sr-only" />
           {label}
         </label>
       ))}
@@ -182,3 +191,5 @@ function Galat({ children }: { children: React.ReactNode }) {
     </p>
   );
 }
+
+export const FormBahan = denganDraf(FormBahanIsi, (p) => ({ kunci: `bahan:${p.bahan.id || "baru"}`, kata: "data bahan", ubah: Boolean(p.bahan.id) }));

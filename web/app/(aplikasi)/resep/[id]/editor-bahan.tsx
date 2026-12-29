@@ -1,12 +1,14 @@
 "use client";
 
 import { LoaderCircle, Plus, Trash2 } from "lucide-react";
-import { useActionState, useEffect, useMemo, useRef, useState } from "react";
+import { useActionState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 
+import { denganDraf, useDraf, useIsian } from "@/components/draf-form";
 import { Button } from "@/components/ui/button";
 import { PilihCari } from "@/components/pilih-cari";
 import { Input } from "@/components/ui/input";
+import { kirimTanpaReset } from "@/lib/kirim-tanpa-reset";
 
 import { type KeadaanResep, simpanBahanResep } from "../actions";
 
@@ -16,7 +18,7 @@ type Baris = { kunci: number; bahanId: string; qty: string };
 
 const awal: KeadaanResep = {};
 
-export function EditorBahan({
+function EditorBahanIsi({
   resepId,
   baris: barisAwal,
   pilihan,
@@ -25,9 +27,9 @@ export function EditorBahan({
   baris: { bahanId: string; qty: string }[];
   pilihan: PilihanBahan[];
 }) {
-  const urut = useRef(barisAwal.length);
-  const [baris, setBaris] = useState<Baris[]>(barisAwal.map((b, i) => ({ kunci: i, ...b })));
-  const [keadaan, kirim, sedang] = useActionState(simpanBahanResep, awal);
+  const draf = useDraf();
+  const [baris, setBaris] = useIsian<Baris[]>("baris", barisAwal.map((b, i) => ({ kunci: i, ...b })));
+  const [keadaan, kirim, sedang] = useActionState(draf.aksi(simpanBahanResep), awal);
   const peta = useMemo(() => new Map(pilihan.map((p) => [p.id, p])), [pilihan]);
   // Bahan pengganti hasil impor tidak ditawarkan — yang dipilih selalu bahan asli.
   const pilihanCari = useMemo(
@@ -43,7 +45,7 @@ export function EditorBahan({
     setBaris((s) => s.map((b) => (b.kunci === kunci ? { ...b, ...isi } : b)));
 
   return (
-    <form action={kirim} className="flex flex-col gap-3" noValidate>
+    <form onSubmit={kirimTanpaReset(kirim)} className="flex flex-col gap-3" noValidate>
       <input type="hidden" name="id" value={resepId} />
       <input type="hidden" name="baris" value={JSON.stringify(baris.map(({ bahanId, qty }) => ({ bahanId, qty })))} />
       {keadaan.pesan && !keadaan.sukses ? (
@@ -99,7 +101,7 @@ export function EditorBahan({
           type="button"
           variant="outline"
           className="rounded-full"
-          onClick={() => setBaris((s) => [...s, { kunci: ++urut.current, bahanId: "", qty: "" }])}
+          onClick={() => setBaris((s) => [...s, { kunci: Math.max(0, ...s.map((b) => b.kunci)) + 1, bahanId: "", qty: "" }])}
         >
           <Plus className="size-4" /> Tambah bahan
         </Button>
@@ -111,3 +113,5 @@ export function EditorBahan({
     </form>
   );
 }
+
+export const EditorBahan = denganDraf(EditorBahanIsi, (p) => ({ kunci: `resep-isi:${p.resepId}`, kata: "isi resep", ubah: true }));

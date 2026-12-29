@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { denganDraf, KabarDraf, StatusDraf, useDraf, useIsian } from "@/components/draf-form";
 import { type OpsiCari, PilihCari } from "@/components/pilih-cari";
 import { PilihanChip } from "@/components/pilihan-chip";
 import { Button } from "@/components/ui/button";
@@ -12,6 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { KATEGORI_VENDOR } from "@/lib/hitung/rekanan";
+import { kirimTanpaReset } from "@/lib/kirim-tanpa-reset";
 
 import { simpanSupplier } from "../po/actions";
 
@@ -35,24 +37,26 @@ const PILIHAN_KATEGORI = Object.entries(KATEGORI_VENDOR).map(([nilai, label]) =>
 const PILIHAN_NILAI = [{ nilai: "", label: "Belum dinilai" }, ...[1, 2, 3, 4, 5].map((n) => ({ nilai: String(n), label: "★".repeat(n) }))];
 
 /** Tambah / ubah vendor & supplier (D-083, D-133). Tempo bayar menentukan jatuh tempo hutang tiap penerimaan PO. */
-export function TombolVendor({ s, opsiRekanan }: { s?: IsiSupplier; opsiRekanan: OpsiCari[] }) {
-  const [buka, setBuka] = useState(false);
+function TombolVendorIsi({ s, opsiRekanan }: { s?: IsiSupplier; opsiRekanan: OpsiCari[] }) {
+  const draf = useDraf();
+  const [buka, setBuka] = useState(draf.dilanjutkan);
   const router = useRouter();
   const [pesan, setPesan] = useState<string | null>(null);
   const [sedang, mulai] = useTransition();
   const kirim = (data: FormData) =>
     mulai(async () => {
-      const r = await simpanSupplier({}, data);
+      const r = await simpanSupplier({}, data).catch((e: unknown): Awaited<ReturnType<typeof simpanSupplier>> => ({ pesan: draf.tangkap(e) }));
       if (!r.sukses) return setPesan(r.pesan ?? "Gagal menyimpan.");
+      draf.selesai();
       toast.success(r.pesan);
       setPesan(null);
       setBuka(false);
       router.refresh();
     });
-  const [kategori, setKategori] = useState(s?.category || "bahan_baku");
-  const [nilai, setNilai] = useState(s?.rating ? String(s.rating) : "");
-  const [aktif, setAktif] = useState(s ? (s.active ? "on" : "off") : "on");
-  const [rekanan, setRekanan] = useState<OpsiCari | null>(s?.rekanan ?? null);
+  const [kategori, setKategori] = useIsian("kategori", s?.category || "bahan_baku");
+  const [nilai, setNilai] = useIsian("nilai", s?.rating ? String(s.rating) : "");
+  const [aktif, setAktif] = useIsian("aktif", s ? (s.active ? "on" : "off") : "on");
+  const [rekanan, setRekanan] = useIsian<OpsiCari | null>("rekanan", s?.rekanan ?? null);
   const isian = (nama: keyof IsiSupplier, label: string, placeholder = "", lebar = false) => (
     <label className={`flex flex-col gap-1.5 text-sm font-medium${lebar ? " sm:col-span-2" : ""}`}>
       {label}
@@ -63,10 +67,12 @@ export function TombolVendor({ s, opsiRekanan }: { s?: IsiSupplier; opsiRekanan:
     <>
       <Button type="button" variant={s ? "outline" : "default"} className={s ? "rounded-full bg-card" : "rounded-full"} onClick={() => {
           // Mulai dari isian vendor ini (atau kosong) — pilihan chip dialog sebelumnya tidak terbawa.
-          setKategori(s?.category || "bahan_baku");
-          setNilai(s?.rating ? String(s.rating) : "");
-          setAktif(s ? (s.active ? "on" : "off") : "on");
-          setRekanan(s?.rekanan ?? null);
+          if (!draf.adaIsian()) {
+            setKategori(s?.category || "bahan_baku");
+            setNilai(s?.rating ? String(s.rating) : "");
+            setAktif(s ? (s.active ? "on" : "off") : "on");
+            setRekanan(s?.rekanan ?? null);
+          }
           setPesan(null);
           setBuka(true);
         }}>
@@ -79,7 +85,8 @@ export function TombolVendor({ s, opsiRekanan }: { s?: IsiSupplier; opsiRekanan:
             <DialogTitle>{s ? "Ubah vendor" : "Vendor baru"}</DialogTitle>
             <DialogDescription>Supplier bahan dan vendor yang dipakai Tiska: roti, sewa mobil, sewa alat, venue, dekorasi, tenaga tambahan, percetakan.</DialogDescription>
           </DialogHeader>
-          <form action={kirim} className="flex flex-col gap-4">
+          <KabarDraf />
+          <form onSubmit={kirimTanpaReset(kirim)} className="flex flex-col gap-4">
             {s ? <input type="hidden" name="id" value={s.id} /> : null}
             <input type="hidden" name="partner_id" value={rekanan?.id ?? ""} />
             {pesan ? <p role="alert" className="text-sm text-destructive">{pesan}</p> : null}
@@ -119,6 +126,7 @@ export function TombolVendor({ s, opsiRekanan }: { s?: IsiSupplier; opsiRekanan:
                 <PilihanChip kecil label="Status vendor" nama="active" nilai={aktif} onPilih={setAktif} pilihan={[{ nilai: "on", label: "Aktif" }, { nilai: "off", label: "Nonaktif" }]} />
               </div>
             </div>
+            <StatusDraf />
             <DialogFooter>
               <Button type="button" variant="ghost" className="rounded-full" onClick={() => setBuka(false)}>
                 Batal
@@ -134,3 +142,5 @@ export function TombolVendor({ s, opsiRekanan }: { s?: IsiSupplier; opsiRekanan:
     </>
   );
 }
+
+export const TombolVendor = denganDraf(TombolVendorIsi, (p) => ({ kunci: `vendor:${p.s?.id ?? "baru"}`, kata: "vendor", ubah: Boolean(p.s), sendiri: true }));

@@ -1,8 +1,9 @@
 "use client";
 
 import { Check, LoaderCircle } from "lucide-react";
+import { denganDraf, useDraf, useIsian } from "@/components/draf-form";
 import Link from "@/components/ui/intent-link";
-import { useState, useTransition } from "react";
+import { useTransition } from "react";
 import { toast } from "sonner";
 
 import { PilihCari, type OpsiCari } from "@/components/pilih-cari";
@@ -20,15 +21,16 @@ import { buatPo } from "../actions";
 type OpsiPr = { id: string; label: string; tanggal: string; barang: Barang[] };
 
 /** PO ke supplier tempo (D-083): supplier, tanggal kirim, barang (dari PR atau manual), harga sepakat. */
-export function FormPo({ hariIni, prAwal, supplier, pr, bahan }: { hariIni: string; prAwal: string; supplier: OpsiCari[]; pr: OpsiPr[]; bahan: OpsiCari[] }) {
+function FormPoIsi({ hariIni, prAwal, supplier, pr, bahan }: { hariIni: string; prAwal: string; supplier: OpsiCari[]; pr: OpsiPr[]; bahan: OpsiCari[] }) {
   const awal = pr.find((p) => p.id === prAwal);
-  const [sup, setSup] = useState<OpsiCari | undefined>();
-  const [prPilih, setPrPilih] = useState(awal?.id ?? "");
-  const [baris, setBaris] = useState<Baris[]>(() => (awal ? awal.barang.map(keBaris) : []));
-  const [tanggal, setTanggal] = useState(hariIni);
-  const [kirim, setKirim] = useState(awal?.tanggal ?? "");
-  const [catatan, setCatatan] = useState("");
+  const [sup, setSup] = useIsian<OpsiCari | undefined>("sup", undefined);
+  const [prPilih, setPrPilih] = useIsian("prPilih", awal?.id ?? "");
+  const [baris, setBaris] = useIsian<Baris[]>("baris", () => (awal ? awal.barang.map(keBaris) : []));
+  const [tanggal, setTanggal] = useIsian("tanggal", hariIni);
+  const [kirim, setKirim] = useIsian("kirim", awal?.tanggal ?? "");
+  const [catatan, setCatatan] = useIsian("catatan", "");
   const [menunggu, mulai] = useTransition();
+  const draf = useDraf();
   const total = totalNota(baris.map((b) => ({ qty: keAngka(b.qty), harga: keAngka(b.harga) })).filter((b) => b.qty > 0 && b.harga >= 0)).toNumber();
 
   function simpan() {
@@ -46,8 +48,7 @@ export function FormPo({ hariIni, prAwal, supplier, pr, bahan }: { hariIni: stri
           baris: baris.map((b) => ({ idBahan: b.idBahan, prItemId: b.prItemId, nama: b.nama, qty: keAngka(b.qty), satuan: b.satuan, harga: keAngka(b.harga) })),
         });
       } catch (e) {
-        if (e && typeof e === "object" && "digest" in e && String(e.digest).startsWith("NEXT_REDIRECT")) throw e;
-        toast.error(e instanceof Error ? e.message : "Gagal menyimpan.");
+        toast.error(draf.tangkap(e));
       }
     });
   }
@@ -117,3 +118,5 @@ export function FormPo({ hariIni, prAwal, supplier, pr, bahan }: { hariIni: stri
     </div>
   );
 }
+
+export const FormPo = denganDraf(FormPoIsi, (p) => ({ kunci: `po:${p.prAwal || "baru"}`, kata: "PO" }));

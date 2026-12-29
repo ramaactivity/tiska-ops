@@ -4,6 +4,7 @@ import { Building2, Landmark, LoaderCircle, Plus, School, User, Users } from "lu
 import { useActionState, useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import { denganDraf, KabarDraf, StatusDraf, useDraf, useIsian } from "@/components/draf-form";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -22,6 +23,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { angkaHp } from "@/lib/hitung/penagihan";
 import { customerMirip, JENIS_KLIEN, type JenisKlien, tebakJenisKlien } from "@/lib/hitung/rekanan";
 import { cn } from "@/lib/utils";
+import { kirimTanpaReset } from "@/lib/kirim-tanpa-reset";
 
 import { type KeadaanPelanggan, simpanPelanggan } from "./actions";
 
@@ -50,7 +52,7 @@ const IKON_JENIS: Record<JenisKlien, typeof User> = {
 
 const keadaanAwal: KeadaanPelanggan = {};
 
-export function DialogPelanggan({
+function DialogPelangganIsi({
   pelanggan,
   terbuka: terbukaLuar,
   onTerbukaChange,
@@ -71,22 +73,23 @@ export function DialogPelanggan({
   terbuka?: boolean;
   onTerbukaChange?: (nilai: boolean) => void;
 }) {
-  const [terbukaDalam, setTerbukaDalam] = useState(false);
-  const [keadaan, kirim, sedangKirim] = useActionState(simpanPelanggan, keadaanAwal);
+  const draf = useDraf();
+  const [terbukaDalam, setTerbukaDalam] = useState(draf.dilanjutkan);
+  const [keadaan, kirim, sedangKirim] = useActionState(draf.aksi(simpanPelanggan), keadaanAwal);
   const sedangUbah = Boolean(pelanggan);
-  const [nama, setNama] = useState(pelanggan?.name ?? namaAwal ?? "");
+  const [nama, setNama] = useIsian("nama", pelanggan?.name ?? namaAwal ?? "");
   // Kosong = belum dipilih sendiri → mengikuti tebakan dari nama.
-  const [jenis, setJenis] = useState(pelanggan?.client_type ?? "");
-  const [rekanan, setRekanan] = useState<OpsiCari | null>(pelanggan?.rekanan ?? null);
+  const [jenis, setJenis] = useIsian("jenis", pelanggan?.client_type ?? "");
+  const [rekanan, setRekanan] = useIsian<OpsiCari | null>("rekanan", pelanggan?.rekanan ?? null);
   const kembar = pelanggan ? [] : customerMirip(nama, pembanding);
-  const [npwp, setNpwp] = useState(pelanggan?.npwp ?? "");
+  const [npwp, setNpwp] = useIsian("npwp", pelanggan?.npwp ?? "");
   // Isian dikendalikan: React 19 mengosongkan isian tak terkendali setiap aksi
   // form selesai — termasuk saat ditolak, sehingga ketikan hilang (audit C3).
-  const [pic, setPic] = useState(pelanggan?.pic_name ?? "");
-  const [telepon, setTelepon] = useState(pelanggan?.phone ?? "");
-  const [email, setEmail] = useState(pelanggan?.email ?? "");
-  const [alamat, setAlamat] = useState(pelanggan?.address ?? "");
-  const [uji, setUji] = useState(pelanggan?.is_test ?? false);
+  const [pic, setPic] = useIsian("pic", pelanggan?.pic_name ?? "");
+  const [telepon, setTelepon] = useIsian("telepon", pelanggan?.phone ?? "");
+  const [email, setEmail] = useIsian("email", pelanggan?.email ?? "");
+  const [alamat, setAlamat] = useIsian("alamat", pelanggan?.address ?? "");
+  const [uji, setUji] = useIsian("uji", pelanggan?.is_test ?? false);
   // Nomor yang sama sudah dipakai customer lain → kemungkinan customer kembar (audit C2).
   const nomorKembar = (() => {
     const milikku = telepon.split(/[/,;]|\batau\b/i).map(angkaHp).filter((a) => a.length >= 9);
@@ -135,8 +138,9 @@ export function DialogPelanggan({
               : "Kode customer dibuat otomatis setelah disimpan."}
           </DialogDescription>
         </DialogHeader>
+        <KabarDraf />
 
-        <form action={kirim} className="flex flex-col gap-4" noValidate>
+        <form onSubmit={kirimTanpaReset(kirim)} className="flex flex-col gap-4" noValidate>
           {pelanggan ? <input type="hidden" name="id" value={pelanggan.id} /> : null}
 
           {keadaan.pesan && !keadaan.sukses ? (
@@ -299,6 +303,7 @@ export function DialogPelanggan({
             </span>
           </label>
 
+          <StatusDraf />
           <DialogFooter className="mt-1">
             <Button type="button" variant="ghost" onClick={() => setTerbuka(false)}>
               Batal
@@ -344,3 +349,5 @@ function Bidang({
     </div>
   );
 }
+
+export const DialogPelanggan = denganDraf(DialogPelangganIsi, (p) => ({ kunci: `customer:${p.pelanggan?.id ?? `baru:${p.namaAwal ?? ""}`}`, kata: "customer", ubah: Boolean(p.pelanggan), sendiri: true }));

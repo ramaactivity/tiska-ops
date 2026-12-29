@@ -1,15 +1,17 @@
 "use client";
 
 import { LoaderCircle } from "lucide-react";
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { denganDraf, useDraf } from "@/components/draf-form";
 import { BagianForm } from "@/components/halaman";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { BATAS_SYARAT } from "@/lib/batas";
+import { kirimTanpaReset } from "@/lib/kirim-tanpa-reset";
 
 import { type KeadaanPerusahaan, simpanPerusahaan } from "./actions";
 
@@ -27,15 +29,20 @@ export type IsiPerusahaan = {
 
 const keadaanAwal: KeadaanPerusahaan = {};
 
-export function FormPerusahaan({ isi }: { isi: IsiPerusahaan }) {
-  const [keadaan, kirim, sedangKirim] = useActionState(simpanPerusahaan, keadaanAwal);
+function FormPerusahaanIsi({ isi }: { isi: IsiPerusahaan }) {
+  const draf = useDraf();
+  const refForm = useRef<HTMLFormElement>(null);
+  const [keadaan, kirim, sedangKirim] = useActionState(draf.aksi(simpanPerusahaan), keadaanAwal);
 
   useEffect(() => {
-    if (keadaan.sukses) toast.success(keadaan.pesan);
+    if (!keadaan.sukses) return;
+    toast.success(keadaan.pesan);
+    // Isian tetap tampil; hanya berkas yang dikosongkan supaya tidak terunggah dua kali.
+    refForm.current?.querySelectorAll<HTMLInputElement>('input[type="file"]').forEach((i) => (i.value = ""));
   }, [keadaan]);
 
   return (
-    <form action={kirim} className="flex flex-col gap-3.5" noValidate>
+    <form ref={refForm} onSubmit={kirimTanpaReset(kirim)} className="flex flex-col gap-3.5" noValidate>
       {keadaan.pesan && !keadaan.sukses ? (
         <p
           role="alert"
@@ -278,3 +285,5 @@ function Bidang({
     </div>
   );
 }
+
+export const FormPerusahaan = denganDraf(FormPerusahaanIsi, () => ({ kunci: "perusahaan", kata: "pengaturan company", ubah: true }));

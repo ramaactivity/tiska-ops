@@ -4,6 +4,7 @@ import { LoaderCircle, Plus } from "lucide-react";
 import { useActionState, useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import { denganDraf, KabarDraf, StatusDraf, useDraf, useIsian } from "@/components/draf-form";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -18,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { IsianRupiahForm } from "@/components/isian-rupiah";
+import { kirimTanpaReset } from "@/lib/kirim-tanpa-reset";
 
 import { type KeadaanProduk, simpanProduk } from "./actions";
 
@@ -33,7 +35,7 @@ export type Produk = {
 
 const keadaanAwal: KeadaanProduk = {};
 
-export function DialogProduk({
+function DialogProdukIsi({
   produk,
   terbuka: terbukaLuar,
   onTerbukaChange,
@@ -42,9 +44,11 @@ export function DialogProduk({
   terbuka?: boolean;
   onTerbukaChange?: (nilai: boolean) => void;
 }) {
-  const [terbukaDalam, setTerbukaDalam] = useState(false);
-  const [keadaan, kirim, sedangKirim] = useActionState(simpanProduk, keadaanAwal);
+  const draf = useDraf();
+  const [terbukaDalam, setTerbukaDalam] = useState(draf.dilanjutkan);
+  const [keadaan, kirim, sedangKirim] = useActionState(draf.aksi(simpanProduk), keadaanAwal);
   const sedangUbah = Boolean(produk);
+  const [jenisProduk, setJenisProduk] = useIsian("type", produk?.type ?? "barang");
 
   const dikendalikan = terbukaLuar !== undefined;
   const terbuka = dikendalikan ? terbukaLuar : terbukaDalam;
@@ -80,8 +84,9 @@ export function DialogProduk({
               : "Harga di sini hanya harga standar — masih bisa diubah per quotation."}
           </DialogDescription>
         </DialogHeader>
+        <KabarDraf />
 
-        <form action={kirim} className="flex flex-col gap-4" noValidate>
+        <form onSubmit={kirimTanpaReset(kirim)} className="flex flex-col gap-4" noValidate>
           {produk ? <input type="hidden" name="id" value={produk.id} /> : null}
 
           {keadaan.pesan && !keadaan.sukses ? (
@@ -113,7 +118,8 @@ export function DialogProduk({
                       type="radio"
                       name="type"
                       value={jenis}
-                      defaultChecked={(produk?.type ?? "barang") === jenis}
+                      checked={jenisProduk === jenis}
+                      onChange={() => setJenisProduk(jenis)}
                       className="sr-only"
                     />
                     {jenis}
@@ -158,6 +164,7 @@ export function DialogProduk({
             />
           </Bidang>
 
+          <StatusDraf />
           <DialogFooter className="mt-1">
             <Button type="button" variant="ghost" onClick={() => setTerbuka(false)}>
               Batal
@@ -203,3 +210,5 @@ function Bidang({
     </div>
   );
 }
+
+export const DialogProduk = denganDraf(DialogProdukIsi, (p) => ({ kunci: `product:${p.produk?.id ?? "baru"}`, kata: "product", ubah: Boolean(p.produk), sendiri: true }));

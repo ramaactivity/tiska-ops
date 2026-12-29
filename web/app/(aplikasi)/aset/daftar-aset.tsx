@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { denganDraf, KabarDraf, StatusDraf, useDraf, useIsian } from "@/components/draf-form";
 import { type OpsiCari, PilihCari } from "@/components/pilih-cari";
 import { PilihanChip } from "@/components/pilihan-chip";
 import { Button } from "@/components/ui/button";
@@ -122,7 +123,15 @@ export function DaftarAset({
           opsiAcara={opsiAcara}
           sibuk={menunggu}
           onTutup={() => setForm(null)}
-          onSimpan={(isi) => jalan(() => simpanAset(isi), () => setForm(null))}
+          onSimpan={(isi, selesai) =>
+            jalan(
+              () => simpanAset(isi),
+              () => {
+                selesai();
+                setForm(null);
+              },
+            )
+          }
         />
       ) : null}
 
@@ -146,7 +155,7 @@ export function DaftarAset({
   );
 }
 
-function FormAset({
+function FormAsetIsi({
   awal,
   idEvent,
   opsiAcara,
@@ -159,15 +168,16 @@ function FormAset({
   opsiAcara: OpsiCari[];
   sibuk: boolean;
   onTutup: () => void;
-  onSimpan: (isi: Parameters<typeof simpanAset>[0]) => void;
+  onSimpan: (isi: Parameters<typeof simpanAset>[0], selesai: () => void) => void;
 }) {
-  const [tautan, setTautan] = useState(awal?.url ?? "");
-  const [judul, setJudul] = useState(awal?.judul ?? (idEvent ? "Dokumentasi" : ""));
-  const [kategori, setKategori] = useState<string>(awal?.kategori ?? (idEvent ? "dokumentasi" : "dokumen"));
-  const [catatan, setCatatan] = useState(awal?.catatan ?? "");
-  const [acara, setAcara] = useState<OpsiCari | undefined>(awal?.acara ? { id: awal.acara.id, label: awal.acara.nama } : undefined);
-  const [sematkan, setSematkan] = useState(awal?.sematkan ?? false);
+  const [tautan, setTautan] = useIsian("tautan", awal?.url ?? "");
+  const [judul, setJudul] = useIsian("judul", awal?.judul ?? (idEvent ? "Dokumentasi" : ""));
+  const [kategori, setKategori] = useIsian<string>("kategori", awal?.kategori ?? (idEvent ? "dokumentasi" : "dokumen"));
+  const [catatan, setCatatan] = useIsian("catatan", awal?.catatan ?? "");
+  const [acara, setAcara] = useIsian<OpsiCari | undefined>("acara", awal?.acara ? { id: awal.acara.id, label: awal.acara.nama } : undefined);
+  const [sematkan, setSematkan] = useIsian("sematkan", awal?.sematkan ?? false);
   const rapi = rapikanTautan(tautan);
+  const draf = useDraf();
 
   return (
     <Dialog open onOpenChange={(b) => !b && onTutup()}>
@@ -176,6 +186,7 @@ function FormAset({
           <DialogTitle>{awal ? "Ubah tautan" : idEvent ? "Link dokumentasi acara" : "Tautan baru"}</DialogTitle>
           <DialogDescription>Salin link dari tombol Bagikan / Share di Google Drive atau Canva, lalu tempel di sini.</DialogDescription>
         </DialogHeader>
+        <KabarDraf />
         <div className="flex flex-col gap-4">
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             Link
@@ -214,6 +225,7 @@ function FormAset({
             label="Tanda penting"
             kecil
           />
+          <StatusDraf />
         </div>
         <DialogFooter>
           <Button type="button" variant="ghost" className="rounded-full" onClick={onTutup}>
@@ -232,7 +244,7 @@ function FormAset({
                 catatan,
                 idEvent: idEvent ?? (kategori === "dokumentasi" ? (acara?.id ?? null) : null),
                 sematkan,
-              })
+              }, draf.selesai)
             }
           >
             {sibuk ? <LoaderCircle className="size-4 animate-spin" /> : null}
@@ -243,3 +255,5 @@ function FormAset({
     </Dialog>
   );
 }
+
+const FormAset = denganDraf(FormAsetIsi, (p) => ({ kunci: `aset:${p.awal?.id ?? `baru:${p.idEvent ?? ""}`}`, kata: "tautan", ubah: Boolean(p.awal), sendiri: true }));

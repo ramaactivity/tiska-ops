@@ -1,9 +1,10 @@
 "use client";
 
 import { Car, Check, Copy, CornerDownRight, Crown, FileText, LoaderCircle, Pencil, Plus, StickyNote, Trash2, TriangleAlert, UsersRound, X } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { denganDraf, useDraf, useIsian } from "@/components/draf-form";
 import { DialogHapus } from "@/components/dialog-hapus";
 import { PilihanChip } from "@/components/pilihan-chip";
 import { PilihJam } from "@/components/pilih-jam";
@@ -11,6 +12,7 @@ import { type OrangDipilih, PilihOrang } from "@/components/pilih-orang";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { penunjukDraf } from "@/lib/draf-lokal";
 import { bukaHasil, type HasilAksi } from "@/lib/aksi";
 import { type AnggotaTim, bentrokTim, type Orang, samaOrang, type TugasHariItu } from "@/lib/buku-orang";
 import { PERAN_TUGAS } from "@/lib/hitung/penugasan";
@@ -48,7 +50,10 @@ export type KloterTampil = {
 
 type Kendaraan = { nilai: string; label: string };
 
+const kunciKloter = (idEvent: string, idProgram?: string) => `kloter:${idEvent}:${idProgram ?? ""}`;
+
 function useAksi() {
+  const { tangkap } = useDraf();
   const [menunggu, mulai] = useTransition();
   const jalan = <T,>(kerja: () => Promise<HasilAksi<T>>, sukses: string | ((n: T) => string), lalu?: (n: T) => void) =>
     mulai(async () => {
@@ -57,7 +62,7 @@ function useAksi() {
         toast.success(typeof sukses === "string" ? sukses : sukses(n));
         lalu?.(n);
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Gagal.");
+        toast.error(tangkap(e, "Gagal."));
       }
     });
   return { menunggu, jalan };
@@ -405,7 +410,7 @@ function KartuKloter({
 
 /* ---------- Kloter baru: tanggal, jam, catatan, dan timnya sekaligus ---------- */
 
-function KloterBaru({
+function KloterBaruIsi({
   idEvent,
   idProgram,
   tanggal,
@@ -429,10 +434,11 @@ function KloterBaru({
   onTutup?: () => void;
 }) {
   const { menunggu, jalan } = useAksi();
-  const [tgl, setTgl] = useState(tanggal[0] ?? tanggalSetup ?? "");
-  const [jam, setJam] = useState("");
-  const [catatan, setCatatan] = useState("");
-  const [draf, setDraf] = useState<AnggotaTim[]>([]);
+  const { selesai } = useDraf();
+  const [tgl, setTgl] = useIsian("tgl", tanggal[0] ?? tanggalSetup ?? "");
+  const [jam, setJam] = useIsian("jam", "");
+  const [catatan, setCatatan] = useIsian("catatan", "");
+  const [draf, setDraf] = useIsian<AnggotaTim[]>("draf", []);
   const pilihanTanggal = [...(tanggalSetup ? [{ nilai: tanggalSetup, label: `${tanggalSesiPendek(tanggalSetup)} · H-1 loading set-up` }] : []), ...tanggal.map((t) => ({ nilai: t, label: tanggalSesiPendek(t) }))];
   const kurang = !tgl ? "Pilih tanggalnya" : !jam ? "Isi jam berangkat" : null;
   return (
@@ -482,6 +488,7 @@ function KloterBaru({
               () => tambahKloter(idEvent, { tanggal: tgl, jam, catatan, anggota: keIsian(draf) }, idProgram),
               (n) => (n ? `Kloter tersimpan dengan ${n} orang` : "Kloter tersimpan — tambahkan orangnya di kartu kloter"),
               () => {
+                selesai();
                 setJam("");
                 setCatatan("");
                 setDraf([]);
@@ -527,6 +534,11 @@ export function PenugasanEvent({
   ubah: boolean;
 }) {
   const [buka, setBuka] = useState(false);
+  useEffect(() => {
+    // Kloter baru yang belum disimpan (D-288): panelnya langsung terbuka lagi sesudah refresh.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (penunjukDraf(kunciKloter(idEvent, idProgram))) setBuka(true);
+  }, [idEvent, idProgram]);
   return (
     <div className="flex flex-col gap-4">
       {kloter.map((k) => (
@@ -556,3 +568,5 @@ export function PenugasanEvent({
     </div>
   );
 }
+
+const KloterBaru = denganDraf(KloterBaruIsi, (p) => ({ kunci: kunciKloter(p.idEvent, p.idProgram), kata: "kloter" }));

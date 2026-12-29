@@ -1,9 +1,10 @@
 "use client";
 
 import { LoaderCircle, Plus, Trash2 } from "lucide-react";
-import { useActionState, useEffect, useMemo, useRef, useState } from "react";
+import { useActionState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 
+import { denganDraf, useDraf, useIsian } from "@/components/draf-form";
 import { InputSaran } from "@/components/input-saran";
 import { type OpsiCari, PilihCari } from "@/components/pilih-cari";
 import { Button } from "@/components/ui/button";
@@ -11,13 +12,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { IsianRupiahForm } from "@/components/isian-rupiah";
+import { kirimTanpaReset } from "@/lib/kirim-tanpa-reset";
 
 import { type KeadaanPaket, simpanPaket } from "../actions";
 
 const awal: KeadaanPaket = {};
 type Baris = { kunci: number; menuId: string; note: string };
 
-export function FormPaket({
+function FormPaketIsi({
   paket,
   isi: isiAwal,
   menu,
@@ -33,10 +35,10 @@ export function FormPaket({
   /** Lini yang sudah ada, untuk saran (kode paket baru mengikuti lini). */
   lini: string[];
 }) {
-  const [keadaan, kirim, sedang] = useActionState(simpanPaket, awal);
-  const urut = useRef(isiAwal.length);
-  const [isi, setIsi] = useState<Baris[]>(isiAwal.map((x, i) => ({ kunci: i, ...x })));
-  const [linePaket, setLinePaket] = useState(paket.line ?? "");
+  const draf = useDraf();
+  const [keadaan, kirim, sedang] = useActionState(draf.aksi(simpanPaket), awal);
+  const [isi, setIsi] = useIsian<Baris[]>("isi", isiAwal.map((x, i) => ({ kunci: i, ...x })));
+  const [linePaket, setLinePaket] = useIsian("linePaket", paket.line ?? "");
   const peta = useMemo(() => new Map(menu.map((m) => [m.id, m])), [menu]);
   useEffect(() => {
     if (keadaan.sukses) toast.success(keadaan.pesan);
@@ -45,7 +47,7 @@ export function FormPaket({
   const ubah = (kunci: number, x: Partial<Baris>) => setIsi((s) => s.map((b) => (b.kunci === kunci ? { ...b, ...x } : b)));
 
   return (
-    <form action={kirim} className="flex flex-col gap-5" noValidate>
+    <form onSubmit={kirimTanpaReset(kirim)} className="flex flex-col gap-5" noValidate>
       <input type="hidden" name="id" value={paket.id} />
       <input type="hidden" name="line" value={linePaket} />
       <input type="hidden" name="isi" value={JSON.stringify(isi.map(({ menuId, note }) => ({ menuId, note })))} />
@@ -102,7 +104,7 @@ export function FormPaket({
           ))}
         </ol>
         <div>
-          <Button type="button" variant="outline" className="rounded-full" onClick={() => setIsi((s) => [...s, { kunci: ++urut.current, menuId: "", note: "" }])}>
+          <Button type="button" variant="outline" className="rounded-full" onClick={() => setIsi((s) => [...s, { kunci: Math.max(0, ...s.map((b) => b.kunci)) + 1, menuId: "", note: "" }])}>
             <Plus className="size-4" /> Tambah menu
           </Button>
         </div>
@@ -123,6 +125,7 @@ export function FormPaket({
 }
 
 function Pilihan({ nama, nilai, opsi }: { nama: string; nilai: string; opsi: (readonly [string, string])[] }) {
+  const [pilih, setPilih] = useIsian(nama, nilai);
   return (
     <div className="flex flex-wrap gap-2" role="radiogroup">
       {opsi.map(([v, label]) => (
@@ -130,7 +133,7 @@ function Pilihan({ nama, nilai, opsi }: { nama: string; nilai: string; opsi: (re
           key={v || "kosong"}
           className="flex min-h-10 cursor-pointer items-center rounded-full border px-3.5 py-1.5 text-sm transition-colors has-[:checked]:border-foreground/35 has-[:checked]:bg-accent has-[:checked]:font-medium"
         >
-          <input type="radio" name={nama} value={v} defaultChecked={nilai === v} className="sr-only" />
+          <input type="radio" name={nama} value={v} checked={pilih === v} onChange={() => setPilih(v)} className="sr-only" />
           {label}
         </label>
       ))}
@@ -147,3 +150,5 @@ function Bidang({ label, galat, children }: { label: string; galat?: string; chi
     </div>
   );
 }
+
+export const FormPaket = denganDraf(FormPaketIsi, (p) => ({ kunci: `paket:${p.paket.id || "baru"}`, kata: "paket", ubah: Boolean(p.paket.id) }));

@@ -4,6 +4,7 @@ import { CalendarPlus, LoaderCircle, TriangleAlert } from "lucide-react";
 import { useActionState, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { denganDraf, KabarDraf, useDraf, useIsian } from "@/components/draf-form";
 import { PilihCari } from "@/components/pilih-cari";
 import { PilihanChip } from "@/components/pilihan-chip";
 import { PilihTanggal } from "@/components/pilih-tanggal";
@@ -47,7 +48,7 @@ export type CutiLain = { userId: string; nama: string; mulai: string; selesai: s
  * Ajukan / catat cuti (D-259). Hick: satu jenis terpilih bawaan (Cuti Tahunan), keperluan izin khusus hanya muncul
  * bila dipilih. Peak-End: ringkasan di kanan menjawab "terpotong berapa, sisa jadi berapa" sebelum dikirim.
  */
-export function DialogCuti({
+function DialogCutiIsi({
   peserta,
   libur,
   aturan,
@@ -70,14 +71,15 @@ export function DialogCuti({
   label?: string;
   varian?: "default" | "outline";
 }) {
-  const [buka, setBuka] = useState(false);
-  const [keadaan, kirim, sedang] = useActionState<HasilCuti, FormData>(ajukanCuti, {});
-  const [orang, setOrang] = useState(untuk ?? "");
-  const [jenis, setJenis] = useState<JenisCuti>("tahunan");
-  const [izin, setIzin] = useState<IzinKhusus | "">("");
-  const [mulai, setMulai] = useState("");
-  const [selesai, setSelesai] = useState("");
-  const [setengah, setSetengah] = useState(false);
+  const draf = useDraf();
+  const [buka, setBuka] = useState(draf.dilanjutkan);
+  const [keadaan, kirim, sedang] = useActionState<HasilCuti, FormData>(draf.aksi(ajukanCuti), {});
+  const [orang, setOrang] = useIsian("orang", untuk ?? "");
+  const [jenis, setJenis] = useIsian<JenisCuti>("jenis", "tahunan");
+  const [izin, setIzin] = useIsian<IzinKhusus | "">("izin", "");
+  const [mulai, setMulai] = useIsian("mulai", "");
+  const [selesai, setSelesai] = useIsian("selesai", "");
+  const [setengah, setSetengah] = useIsian("setengah", false);
 
   // Hasil baru dibandingkan saat render (bukan di effect) supaya tidak menggambar dua kali.
   const [hasilTerakhir, setHasilTerakhir] = useState(keadaan);
@@ -126,6 +128,7 @@ export function DialogCuti({
               : "Pengajuan dikirim ke penyetuju. Hanya Cuti Tahunan yang memotong jatah."}
           </DialogDescription>
         </DialogHeader>
+        <KabarDraf />
 
         <form onSubmit={kirimTanpaReset(kirim)} className="grid gap-6 md:grid-cols-[minmax(0,1fr)_300px]" noValidate>
           <div className="flex min-w-0 flex-col gap-5">
@@ -248,3 +251,5 @@ export function DialogCuti({
     </Dialog>
   );
 }
+
+export const DialogCuti = denganDraf(DialogCutiIsi, (p) => ({ kunci: `cuti:${p.untuk ?? "semua"}`, kata: "pengajuan cuti", sendiri: true }));

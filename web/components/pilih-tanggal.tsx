@@ -3,6 +3,7 @@
 import { CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useState } from "react";
 
+import { useIsian } from "@/components/draf-form";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { gridBulan, HARI_PENDEK, hariIniWib, labelTanggal, NAMA_BULAN, uraiTanggal } from "@/lib/kalender";
 import { cn } from "@/lib/utils";
@@ -38,7 +39,7 @@ export function PilihTanggal({
   "aria-label"?: string;
   "aria-invalid"?: boolean;
 }) {
-  const [sendiri, setSendiri] = useState(defaultValue);
+  const [sendiri, setSendiri] = useIsian(value === undefined ? name : undefined, defaultValue);
   const nilai = value ?? sendiri;
   const [buka, setBuka] = useState(false);
   const acuan = uraiTanggal(nilai) ?? uraiTanggal(hariIniWib())!;

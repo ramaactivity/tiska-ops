@@ -2,9 +2,10 @@
 
 import { LoaderCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useTransition } from "react";
 import { toast } from "sonner";
 
+import { denganDraf, useDraf, useIsian } from "@/components/draf-form";
 import { type OpsiCari, PilihCari } from "@/components/pilih-cari";
 import { PilihTanggal } from "@/components/pilih-tanggal";
 import { PilihanChip } from "@/components/pilihan-chip";
@@ -25,10 +26,11 @@ const PILIHAN_INGAT = ["1", "3", "7", "14"].map((n) => ({ nilai: n, label: `H-${
 const tglPanjang = (t: string) => new Intl.DateTimeFormat("id-ID", { day: "numeric", timeZone: "UTC" }).format(new Date(`${t}T00:00:00Z`));
 
 /** Tagihan baru / ubah (D-128): yang pasti (nama, jadwal, nominal) + detail bebas (kode bayar, rekening, PIC, foto). */
-export function FormTagihan({ awal, opsiPic, opsiAcara }: { awal: IsiTagihan; opsiPic: OpsiCari[]; opsiAcara: OpsiCari[] }) {
+function FormTagihanIsi({ awal, opsiPic, opsiAcara }: { awal: IsiTagihan; opsiPic: OpsiCari[]; opsiAcara: OpsiCari[] }) {
   const router = useRouter();
-  const [f, setF] = useState(awal);
+  const [f, setF] = useIsian("f", awal);
   const [menunggu, mulai] = useTransition();
+  const draf = useDraf();
   const ubah = <K extends keyof IsiTagihan>(k: K, v: IsiTagihan[K]) => setF((x) => ({ ...x, [k]: v }));
   const rutin = f.ulangi !== "0";
 
@@ -124,8 +126,9 @@ export function FormTagihan({ awal, opsiPic, opsiAcara }: { awal: IsiTagihan; op
           onClick={() =>
             mulai(async () => {
               const { pic, acara, ...isi } = f;
-              const r = await simpanTagihan({ ...isi, idPic: pic?.id ?? null, idEvent: acara?.id ?? null });
+              const r = await simpanTagihan({ ...isi, idPic: pic?.id ?? null, idEvent: acara?.id ?? null }).catch((e: unknown) => ({ ok: false as const, pesan: draf.tangkap(e) }));
               if (!r.ok) return void toast.error(r.pesan);
+              draf.selesai();
               toast.success(r.pesan);
               router.push(`/pengingat-bayar/${r.id}`);
             })
@@ -141,3 +144,5 @@ export function FormTagihan({ awal, opsiPic, opsiAcara }: { awal: IsiTagihan; op
     </div>
   );
 }
+
+export const FormTagihan = denganDraf(FormTagihanIsi, (p) => ({ kunci: `pengingat:${p.awal.id ?? "baru"}`, kata: "tagihan", ubah: Boolean(p.awal.id) }));

@@ -1,9 +1,10 @@
 "use client";
 
 import { LoaderCircle } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useTransition } from "react";
 import { toast } from "sonner";
 
+import { denganDraf, useDraf, useIsian } from "@/components/draf-form";
 import { PilihCari, type OpsiCari } from "@/components/pilih-cari";
 import { PilihanChip } from "@/components/pilihan-chip";
 import { Button } from "@/components/ui/button";
@@ -17,14 +18,15 @@ import { FotoNota } from "./foto-nota";
 type OpsiPr = { id: string; label: string; jumlah: number; pemegang: string | null };
 
 /** Panel Finance: dana masuk ke pemegang (dari PR disetujui) atau sisa yang dikembalikan. */
-export function FormDana({ pemegang, pr }: { pemegang: OpsiCari[]; pr: OpsiPr[] }) {
-  const [jenis, setJenis] = useState<"topup" | "pengembalian">("topup");
-  const [orang, setOrang] = useState<OpsiCari | undefined>();
-  const [prPilih, setPrPilih] = useState("");
-  const [jumlah, setJumlah] = useState("");
-  const [catatan, setCatatan] = useState("");
-  const [bukti, setBukti] = useState<string[]>([]);
+function FormDanaIsi({ pemegang, pr }: { pemegang: OpsiCari[]; pr: OpsiPr[] }) {
+  const [jenis, setJenis] = useIsian<"topup" | "pengembalian">("jenis", "topup");
+  const [orang, setOrang] = useIsian<OpsiCari | undefined>("orang", undefined);
+  const [prPilih, setPrPilih] = useIsian("prPilih", "");
+  const [jumlah, setJumlah] = useIsian("jumlah", "");
+  const [catatan, setCatatan] = useIsian("catatan", "");
+  const [bukti, setBukti] = useIsian<string[]>("bukti", []);
   const [menunggu, mulai] = useTransition();
+  const draf = useDraf();
   const nominal = Number(jumlah || 0);
 
   return (
@@ -79,13 +81,14 @@ export function FormDana({ pemegang, pr }: { pemegang: OpsiCari[]; pr: OpsiPr[] 
               try {
                 const isi = { pemegang: orang!.id, jumlah: nominal, prId: jenis === "topup" ? prPilih || null : null, catatan, bukti: bukti[0] ?? null };
                 await (jenis === "topup" ? catatTopup(isi) : catatPengembalian(isi));
+                draf.selesai();
                 toast.success(jenis === "topup" ? "Dana masuk tercatat." : "Pengembalian tercatat.");
                 setJumlah("");
                 setCatatan("");
                 setPrPilih("");
                 setBukti([]);
               } catch (e) {
-                toast.error(e instanceof Error ? e.message : "Gagal.");
+                toast.error(draf.tangkap(e, "Gagal."));
               }
             })
           }
@@ -97,3 +100,5 @@ export function FormDana({ pemegang, pr }: { pemegang: OpsiCari[]; pr: OpsiPr[] 
     </section>
   );
 }
+
+export const FormDana = denganDraf(FormDanaIsi, () => ({ kunci: "dana-uang-muka", kata: "catatan dana" }));

@@ -1,8 +1,9 @@
 "use client";
 
 import { LoaderCircle } from "lucide-react";
+import { denganDraf, useDraf, useIsian } from "@/components/draf-form";
 import Link from "@/components/ui/intent-link";
-import { useActionState, useState } from "react";
+import { useActionState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,6 +13,7 @@ import { BENTUK_LEAD, SUMBER_LEAD } from "@/lib/lead";
 
 import { type KeadaanLead, simpanLead } from "./actions";
 import { PilihTanggal } from "@/components/pilih-tanggal";
+import { kirimTanpaReset } from "@/lib/kirim-tanpa-reset";
 
 export type IsiLead = {
   id?: string;
@@ -31,10 +33,11 @@ export type IsiLead = {
 const chip = (aktif: boolean) =>
   `min-h-9 rounded-full border px-3.5 text-sm transition-colors ${aktif ? "border-primary bg-primary font-medium text-primary-foreground" : "bg-card hover:bg-accent"}`;
 
-export function FormLead({ isi, batalHref }: { isi: IsiLead; batalHref: string }) {
-  const [keadaan, kirim, sedang] = useActionState<KeadaanLead, FormData>(simpanLead, {});
-  const [sumber, setSumber] = useState(isi.source);
-  const [bentuk, setBentuk] = useState(isi.service_form);
+function FormLeadIsi({ isi, batalHref }: { isi: IsiLead; batalHref: string }) {
+  const draf = useDraf();
+  const [keadaan, kirim, sedang] = useActionState<KeadaanLead, FormData>(draf.aksi(simpanLead), {});
+  const [sumber, setSumber] = useIsian("sumber", isi.source);
+  const [bentuk, setBentuk] = useIsian("bentuk", isi.service_form);
   const g = keadaan.galat ?? {};
 
   const bidang = (nama: keyof IsiLead, label: string, props: React.ComponentProps<typeof Input> = {}) => (
@@ -46,7 +49,7 @@ export function FormLead({ isi, batalHref }: { isi: IsiLead; batalHref: string }
   );
 
   return (
-    <form action={kirim} className="flex flex-col gap-6 pb-10">
+    <form onSubmit={kirimTanpaReset(kirim)} className="flex flex-col gap-6 pb-10">
       {isi.id ? <input type="hidden" name="id" value={isi.id} /> : null}
       <input type="hidden" name="source" value={sumber} />
       <input type="hidden" name="service_form" value={bentuk} />
@@ -108,3 +111,5 @@ export function FormLead({ isi, batalHref }: { isi: IsiLead; batalHref: string }
     </form>
   );
 }
+
+export const FormLead = denganDraf(FormLeadIsi, (p) => ({ kunci: `lead:${p.isi.id ?? "baru"}`, kata: "lead", ubah: Boolean(p.isi.id) }));

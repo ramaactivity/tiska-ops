@@ -2,6 +2,7 @@
 
 import { type ComponentProps, useEffect, useRef, useState } from "react";
 
+import { useIsian } from "@/components/draf-form";
 import { Input } from "@/components/ui/input";
 import { ketikRupiah, singkatanRupiah, tampilRupiah } from "@/lib/uang";
 import { cn } from "@/lib/utils";
@@ -58,12 +59,12 @@ export function IsianRupiah({ value, onChange, bolehMinus = false, className, ..
  * mengosongkan form sesudah aksi berhasil, perilaku itu tetap sama.
  */
 export function IsianRupiahForm({ nilaiAwal = "", ...props }: Omit<Props, "value" | "onChange"> & { nilaiAwal?: string }) {
-  const [nilai, setNilai] = useState(nilaiAwal);
+  const [nilai, setNilai, tetapkan] = useIsian(props.name, nilaiAwal);
   // Nilai awal berubah (halaman dimuat ulang sesudah simpan) → tampilkan yang baru, bukan ketikan lama.
   const [awal, setAwal] = useState(nilaiAwal);
   if (awal !== nilaiAwal) {
     setAwal(nilaiAwal);
-    setNilai(nilaiAwal);
+    tetapkan(nilaiAwal);
   }
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -72,7 +73,7 @@ export function IsianRupiahForm({ nilaiAwal = "", ...props }: Omit<Props, "value
     const kembali = () => setNilai(nilaiAwal);
     form.addEventListener("reset", kembali);
     return () => form.removeEventListener("reset", kembali);
-  }, [nilaiAwal]);
+  }, [nilaiAwal, setNilai]);
   return <IsianRupiah {...props} ref={ref} value={nilai} onChange={setNilai} />;
 }
 
