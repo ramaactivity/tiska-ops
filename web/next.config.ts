@@ -9,6 +9,12 @@ const nextConfig: NextConfig = {
     root: path.resolve(__dirname),
   },
 
+  // Penanda versi untuk pemberitahuan pembaruan (D-287): ditanam di berkas browser DAN di /api/versi, jadi tab lama tahu
+  // kalau yang tayang sudah lebih baru.
+  env: {
+    VERSI_APLIKASI: process.env.VERCEL_DEPLOYMENT_ID ?? process.env.NEXT_DEPLOYMENT_ID ?? "lokal",
+  },
+
   // Paket ini menyimpan mesin kueri asli; biarkan Next.js memuatnya apa adanya
   // di sisi server, jangan dibundel.
   serverExternalPackages: ["@prisma/client", "@prisma/adapter-pg"],

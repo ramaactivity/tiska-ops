@@ -78,6 +78,7 @@ export default async function HalamanUbahPenawaran({
       ) : null}
 
       <FormDokumen
+        pemakai={sesi.id}
         kop={kop}
         sumber={sumber}
         aksi={simpanPenawaran}

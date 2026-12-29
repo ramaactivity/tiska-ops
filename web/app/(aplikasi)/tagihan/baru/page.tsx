@@ -255,6 +255,7 @@ export default async function HalamanTagihanBaru({ searchParams }: PageProps<"/t
       />
 
       <FormDokumen
+        pemakai={sesi.id}
         kop={kop}
         paket={paket}
         menu={menu}

@@ -74,6 +74,7 @@ export default async function HalamanPenawaranBaru({ searchParams }: PageProps<"
       />
 
       <FormDokumen
+        pemakai={sesi.id}
         kop={kop}
         sumber={sumber}
         aksi={simpanPenawaran}

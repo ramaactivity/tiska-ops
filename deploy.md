@@ -19,6 +19,10 @@
 Setelah push: `gh run watch`, cek URL live. Native Git integration jangan disambung.
 Workflow yang ada: hanya `jaga-supabase-aktif.yml` (disalin dari repo lama; butuh secret `SUPABASE_DB_URL` di repo ini). `deploy.yml` belum ada — dibuat setelah akun & project Vercel ditentukan.
 
+**Jangan deploy saat ada yang sedang mengisi** (kejadian 29 Des 2026): push ke `main` = deploy. Utamakan di luar jam kerja; di jam kerja tanya Rama dulu.
+Perubahan `*.md`, `docs/`, `video-panduan/` tidak memicu deploy. `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` (env produksi, D-287) wajib tetap: kalau diganti,
+semua tab yang terbuka tidak bisa menyimpan sampai dimuat ulang. Memindah/mengganti nama fungsi atau berkas `"use server"` juga mengganti ID aksinya.
+
 ## Database
 DB baru disiapkan dari nol dengan: `npx prisma db push` → `node scripts/siapkan-db-baru.mjs` (RLS + REVOKE anon + CHECK warisan Laravel)
 → `tambah-izin-peran.mjs` → `tambah-peran-cost.mjs` → `tambah-peran-tiska.mjs` (harus SETELAH peran-cost) → `selaraskan-kategori-biaya.mjs`
@@ -37,3 +41,4 @@ Skrip deploy terpisah (rsync tanpa folder sesi WA), restart di luar jam chat, ve
 | "commit email could not be matched" | Vercel Hobby | `rm -rf .git` sebelum deploy |
 | `EMAXCONNSESSION` | aplikasi memakai port 5432 | aplikasi wajib `DATABASE_URL` 6543 |
 | "self-signed certificate in certificate chain" | Prisma + sslmode | tambah `&uselibpqcompat=true` |
+| "Failed to find Server Action" / 409 saat simpan | tab dibuka sebelum deploy, kunci aksi berbeda | pastikan `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` sama; isian ada di draft, muat ulang lalu Lanjutkan |

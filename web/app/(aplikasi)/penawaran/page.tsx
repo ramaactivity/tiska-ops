@@ -4,6 +4,7 @@ import { FileText, Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "@/components/ui/intent-link";
 
+import { DrafTertunda } from "@/components/draf-tertunda";
 import {
   BingkaiTabel,
   Halaman,
@@ -134,6 +135,8 @@ export default async function HalamanPenawaran({ searchParams }: PageProps<"/pen
           </Button>
         }
       />
+
+      <DrafTertunda pemakai={sesi.id} jenis="penawaran" kata="quotation" className="mb-5" />
 
       <PapanAngka className="mb-5">
         <KartuAngka label="Draft" nilai={String(per("draft").length)} keterangan={`${nilai(per("draft"))} belum dikirim`} />

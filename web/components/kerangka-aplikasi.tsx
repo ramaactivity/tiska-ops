@@ -62,6 +62,7 @@ import Link from "@/components/ui/intent-link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 
+import { InfoPembaruan } from "@/components/info-pembaruan";
 import { LogoTiska } from "@/components/logo-tiska";
 import { PenjagaAngka, TombolSembunyiAngka } from "@/components/sembunyi-angka";
 import { Button } from "@/components/ui/button";
@@ -240,6 +241,7 @@ export function KerangkaAplikasi({
 
   return (
     <div className="min-h-dvh bg-[image:var(--shell)] lg:flex" data-ringkas-hp={kantor ? "" : undefined}>
+      <InfoPembaruan />
       {/* Sidebar tetap — layar lebar */}
       <aside
         className={cn(

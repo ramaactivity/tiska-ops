@@ -35,6 +35,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "@/components/ui/intent-link";
+import { unstable_rethrow } from "next/navigation";
 import { useActionState, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
@@ -43,7 +44,9 @@ import { id as localeId } from "date-fns/locale";
 
 import { BagianForm } from "@/components/halaman";
 import { DialogPelanggan } from "@/app/(aplikasi)/pelanggan/dialog-pelanggan";
-import { JagaTinggalkan } from "@/components/jaga-tinggalkan";
+import { DrafTertunda } from "@/components/draf-tertunda";
+import { PERLU_DIPERBARUI } from "@/components/info-pembaruan";
+import { izinkanMuatUlang, JagaTinggalkan } from "@/components/jaga-tinggalkan";
 import { KartuDaftarMenu, type DataMenuBaru } from "@/components/kartu-daftar-menu";
 import { PaletMenu } from "@/components/palet-menu";
 import { PilihCari } from "@/components/pilih-cari";
@@ -94,6 +97,7 @@ import { BIAYA_UMUM, JENIS_ACARA_UMUM, SATUAN_UMUM, satuanBerupaAngka, type Sara
 import { bacaPilihan, kategoriKurang, susunIsi, togglePilihan, type SlotPaket } from "@/lib/slot-paket";
 import { barisBenarKosong } from "@/lib/baris-kosong";
 import { cn } from "@/lib/utils";
+import { aturPenunjuk, daftarDraf, hapusDraf, penunjukDraf, sebabGagal, simpanDraf, waktuDraf, type Draf } from "@/lib/draf-lokal";
 import { PilihJam, PilihRentangJam } from "@/components/pilih-jam";
 import { jamPertama } from "@/lib/dapur-layar";
 import { isiPratinjau, TombolPratinjau, type KopPratinjau } from "@/components/pratinjau-dokumen";
@@ -298,7 +302,37 @@ export type IstilahDokumen = {
   batalHref: string;
 };
 
-export function FormDokumen({
+/** Seluruh keadaan form yang ikut draft otomatis (D-287). Isian baru yang tidak ada di `f` WAJIB ditambahkan di sini. */
+type IsiDraf = {
+  f: IsiAwal;
+  sesiList: SesiForm[];
+  pilihSyarat: Partial<JenisPesanan>;
+  layananPersen: boolean;
+  ppnAlat: boolean;
+  jenisManual: boolean;
+  adaCc: boolean;
+};
+type Pulih = { ke: number; draf: Draf<IsiDraf>; patokan: string };
+
+type PropsFormDokumen = Omit<Parameters<typeof FormDokumenIsi>[0], "pulih" | "onPulihkan">;
+
+/** Melanjutkan draft = form dipasang ulang dengan isian draft, supaya tidak ada sisa keadaan dari isian sebelumnya. */
+export function FormDokumen(props: PropsFormDokumen) {
+  const [pulih, setPulih] = useState<Pulih | null>(null);
+  return (
+    <FormDokumenIsi
+      key={pulih?.ke ?? 0}
+      {...props}
+      pulih={pulih}
+      onPulihkan={(draf, patokan) => setPulih((lama) => ({ ke: (lama?.ke ?? 0) + 1, draf, patokan }))}
+    />
+  );
+}
+
+function FormDokumenIsi({
+  pemakai,
+  pulih,
+  onPulihkan,
   isiAwal,
   pelanggan: pelangganAwal,
   penandatangan,
@@ -320,6 +354,10 @@ export function FormDokumen({
   hargaJual = [],
   alat = [],
 }: {
+  /** Id akun — draft otomatis disimpan terpisah per akun. */
+  pemakai: string;
+  pulih: Pulih | null;
+  onPulihkan: (draf: Draf<IsiDraf>, patokan: string) => void;
   isiAwal: IsiAwal;
   pelanggan: PilihanPelanggan[];
   penandatangan: PilihanPenandatangan[];
@@ -365,7 +403,25 @@ export function FormDokumen({
   /** Daftar alat sewa untuk section Sewa alat (D-209). */
   alat?: PilihanAlat[];
 }) {
-  const [keadaan, kirim, sedangKirim] = useActionState(aksi, keadaanAwal);
+  // Draft hanya boleh hilang setelah server memastikan dokumennya tersimpan; kegagalan lain mengembalikan pesan,
+  // bukan menjatuhkan form beserta isinya (kejadian 29 Des 2026).
+  const setelahTersimpan = useRef(() => {});
+  const [keadaan, kirim, sedangKirim] = useActionState(async (sebelumnya: KeadaanDokumen, data: FormData): Promise<KeadaanDokumen> => {
+    try {
+      return await aksi(sebelumnya, data);
+    } catch (galat) {
+      const sebab = sebabGagal(galat, navigator.onLine);
+      if (sebab === "tersimpan") setelahTersimpan.current();
+      unstable_rethrow(galat);
+      if (sebab === "aplikasi-baru") {
+        window.dispatchEvent(new Event(PERLU_DIPERBARUI));
+        return { pesan: "Belum tersimpan: Tiska Ops baru saja diperbarui. Isian Anda aman sebagai draft. Tekan “Perbarui sekarang”, lalu simpan lagi." };
+      }
+      if (sebab === "koneksi")
+        return { pesan: `Koneksi terputus saat menyimpan. Isian Anda aman sebagai draft. Setelah internet kembali, cek dulu daftar ${istilah.kata}; kalau belum ada, simpan lagi.` };
+      return { pesan: "Belum tersimpan. Isian Anda aman sebagai draft. Coba simpan lagi; kalau tetap gagal, masuk ulang ke Tiska Ops lalu lanjutkan draft ini." };
+    }
+  }, keadaanAwal);
   // Daftar menu bisa bertambah kategori dari form (D-159) — disimpan di sini supaya semua baris ikut tahu.
   const [menu, setMenu] = useState(menuAwal);
   // Cek rekap sebelum simpan (D-143): setiap submit (tombol atau Enter) dibelokkan ke dialog
@@ -396,8 +452,9 @@ export function FormDokumen({
     });
     return { sesi, items };
   });
-  const [sesiList, setSesiList] = useState<SesiForm[]>(awal.sesi);
-  const [f, setF] = useState<IsiAwal>(() => ({
+  const isiPulih = pulih?.draf.isi;
+  const [sesiList, setSesiList] = useState<SesiForm[]>(isiPulih?.sesiList ?? awal.sesi);
+  const [f, setF] = useState<IsiAwal>(() => isiPulih?.f ?? ({
     ...isiAwal,
     // Dokumen lama tanpa jenis pesanan (D-070): ditebak dari barisnya — ada baris
     // kena layanan = event, selain itu retail. Dokumen baru wajib dipilih.
@@ -594,7 +651,7 @@ export function FormDokumen({
   }
 
   // Jenis pesanan untuk S&K: tebakan dari rincian, bisa ditimpa sales.
-  const [pilihSyarat, setPilihSyarat] = useState<Partial<JenisPesanan>>({});
+  const [pilihSyarat, setPilihSyarat] = useState<Partial<JenisPesanan>>(isiPulih?.pilihSyarat ?? {});
   const tebakan = tebakJenisPesanan(f.items);
   const jenisSyarat: JenisPesanan = {
     buffetStall: pilihSyarat.buffetStall ?? tebakan.buffetStall,
@@ -619,10 +676,12 @@ export function FormDokumen({
   // Daftar alat sewa di form ini — bertambah saat alat tulis sendiri disimpan ke daftar (D-218).
   const [daftarAlat, setDaftarAlat] = useState(alat);
   // Layanan (D-215): nominal + keterangan (cara tim menagih selama ini) atau dihitung dari persen per lokasi.
-  const [layananPersen, setLayananPersen] = useState(() => Boolean(isiAwal.service_charge_percent?.trim()) && !isiAwal.service_charge_flat?.trim());
+  const [layananPersen, setLayananPersen] = useState(() => isiPulih?.layananPersen ?? (Boolean(isiAwal.service_charge_percent?.trim()) && !isiAwal.service_charge_flat?.trim()));
   // PPN sewa alat: satu saklar per dokumen, seperti PBJT (D-211, Mas Reza: "dikasih pilihan aja seperti PB1").
-  const [ppnAlat, setPpnAlat] = useState(() =>
-    isiAwal.items.some((b) => b.jenis === "alat") ? isiAwal.items.some((b) => b.jenis === "alat" && b.charge_ppn) : BAWAAN_PPN_ALAT,
+  const [ppnAlat, setPpnAlat] = useState(
+    () =>
+      isiPulih?.ppnAlat ??
+      (isiAwal.items.some((b) => b.jenis === "alat") ? isiAwal.items.some((b) => b.jenis === "alat" && b.charge_ppn) : BAWAAN_PPN_ALAT),
   );
   const itemsSesi = urutan.map((i) => {
     const b = f.items[i];
@@ -723,14 +782,14 @@ export function FormDokumen({
   }, [keadaan]);
   const saranJenis = saran.jenisAcara.length ? saran.jenisAcara : JENIS_ACARA_UMUM;
   // Jenis acara ikut tebakan nama sampai dipilih sendiri; dokumen yang sudah berjenis tidak ditimpa.
-  const [jenisManual, setJenisManual] = useState(Boolean(isiAwal.event_category));
+  const [jenisManual, setJenisManual] = useState(isiPulih?.jenisManual ?? Boolean(isiAwal.event_category));
   const [ubahSyarat, setUbahSyarat] = useState(false);
   // S&K tampil sebagai cuplikan (D-178): teks penuhnya ~4.000 px dan jarang dibaca ulang tiap membuat dokumen.
   const [lihatSyarat, setLihatSyarat] = useState(false);
   const barisSyarat = f.payment_terms.split("\n").filter((x) => x.trim()).length;
   // S&K pendek (mis. termin invoice) tampil utuh; hanya yang panjang dilipat.
   const lipatSyarat = barisSyarat > 12 && !lihatSyarat;
-  const [adaCc, setAdaCc] = useState(Boolean(isiAwal.contact_cc_name?.trim() || isiAwal.contact_cc_phone?.trim()));
+  const [adaCc, setAdaCc] = useState(isiPulih?.adaCc ?? Boolean(isiAwal.contact_cc_name?.trim() || isiAwal.contact_cc_phone?.trim()));
 
   /** Satu paket menjadi satu baris berharga + isi menunya sebagai sub-item tanpa harga. */
   function barisPaket(p: PilihanPaket): BarisForm {
@@ -1354,13 +1413,78 @@ export function FormDokumen({
 
   // Patokan "belum berubah" diambil sesudah efek awal selesai menata isian,
   // supaya membuka builder lalu langsung keluar tidak dianggap mengubah.
-  const [muatanAwal, setMuatanAwal] = useState<string | null>(null);
+  const [muatanAwal, setMuatanAwal] = useState<string | null>(pulih?.patokan ?? null);
   useEffect(() => {
     if (muatanAwal !== null) return;
     const t = setTimeout(() => setMuatanAwal(muatan), 0);
     return () => clearTimeout(t);
   }, [muatan, muatanAwal]);
   const berubah = !sedangKirim && muatanAwal !== null && muatan !== muatanAwal;
+
+  /* ---------- Draft otomatis (D-287) ---------- */
+  const jenisDraf = kop?.judul === "Invoice" || pakaiReferensiPo ? "tagihan" : "penawaran";
+  const alamatIni = () => location.pathname + location.search;
+  const [idDraf] = useState(() => pulih?.draf.id ?? crypto.randomUUID());
+  const [statusDraf, setStatusDraf] = useState<{ waktu: number } | "gagal" | null>(null);
+  const sudahTersimpan = useRef(false);
+  const pernahDraf = useRef(Boolean(pulih));
+  const pelangganDraf = pelanggan.find((p) => p.id === f.customer_id)?.nama;
+  useEffect(() => {
+    setelahTersimpan.current = () => {
+      sudahTersimpan.current = true;
+      hapusDraf(pemakai, idDraf);
+      aturPenunjuk(alamatIni(), null);
+      izinkanMuatUlang();
+    };
+  });
+  // Tab yang sama dimuat ulang / kembali ke form ini → isian terakhir langsung terisi lagi.
+  useEffect(() => {
+    if (muatanAwal === null || pulih) return;
+    const id = penunjukDraf(alamatIni());
+    const d = id ? daftarDraf<IsiDraf>(pemakai, jenisDraf).find((x) => x.id === id) : undefined;
+    if (d) onPulihkan(d, muatanAwal);
+    // Sekali saja, begitu patokan form siap.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [muatanAwal]);
+  // Ditulis di setiap perubahan (tanpa jeda): ketikan terakhir ikut selamat walau tab mati saat itu juga.
+  useEffect(() => {
+    if (muatanAwal === null || sudahTersimpan.current) return;
+    if (muatan === muatanAwal) {
+      if (!pernahDraf.current) return;
+      hapusDraf(pemakai, idDraf);
+      aturPenunjuk(alamatIni(), null);
+      setStatusDraf(null);
+      return;
+    }
+    const waktu = waktuSekarang();
+    const n = f.items.filter((b) => b.item_name.trim()).length;
+    const isi: IsiDraf = { f, sesiList, pilihSyarat, layananPersen, ppnAlat, jenisManual, adaCc };
+    const ok = simpanDraf(pemakai, {
+      id: idDraf,
+      jenis: jenisDraf,
+      alamat: alamatIni(),
+      judul: [kop?.nomor, pelangganDraf || f.event_type.trim() || "Customer belum dipilih"].filter(Boolean).join(" · "),
+      ringkas: `${n} baris · ${rupiah(total.grand_total)}`,
+      waktu,
+      patokan: muatanAwal,
+      isi,
+    });
+    pernahDraf.current = true;
+    if (ok) aturPenunjuk(alamatIni(), idDraf);
+    // Kabar hasil menulis ke penyimpanan browser (sistem luar).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setStatusDraf(ok ? { waktu } : "gagal");
+    // muatan memuat seluruh isian; nilai lain diturunkan darinya.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [muatan, muatanAwal, pilihSyarat, layananPersen, ppnAlat, jenisManual, adaCc]);
+  const kabarDraf =
+    statusDraf === "gagal" ? (
+      <p role="alert" className="text-xs text-destructive">
+        Draft otomatis tidak aktif: penyimpanan browser ini penuh atau dimatikan. Simpan secara berkala.
+      </p>
+    ) : statusDraf ? (
+      <p className="text-xs text-muted-foreground">Draft tersimpan di perangkat ini, {waktuDraf(statusDraf.waktu)}</p>
+    ) : null;
 
   return (
     // Form seksi (D-063): bagian-bagian di kiri, ringkasan total menempel di kanan (lg+);
@@ -1402,6 +1526,7 @@ export function FormDokumen({
               {tombolSimpanLabel}
             </Button>
             {kop ? <TombolPratinjau isi={isiDokumen} className="h-10 w-full" /> : null}
+            {kabarDraf}
           </>
         }
       />
@@ -1416,12 +1541,51 @@ export function FormDokumen({
           )
         : null}
       <input type="hidden" name="muatan" value={muatan} />
-      <JagaTinggalkan berubah={berubah} />
+      <JagaTinggalkan berubah={berubah} onTinggalkan={() => aturPenunjuk(alamatIni(), null)} />
       {Object.entries(medanTambahan ?? {}).map(([nama, nilai]) => (
         <input key={nama} type="hidden" name={nama} value={nilai} />
       ))}
 
       <div className="flex min-w-0 flex-col gap-3.5 lg:col-start-2">
+
+      {pulih ? (
+        <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[14px] border border-info-garis bg-info-halus px-4 py-3">
+          <div className="min-w-0 flex-1 basis-64">
+            <p className="text-[0.9375rem] font-medium">Isian terakhir Anda sudah dikembalikan</p>
+            <p className="text-sm text-muted-foreground">
+              Draft {waktuDraf(pulih.draf.waktu)}, belum disimpan.
+              {f.id && pulih.draf.patokan !== pulih.patokan ? ` Setelah draft ini dibuat, ${istilah.kata} aslinya sempat diubah. Periksa lagi sebelum menyimpan.` : ""}
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-11 sm:h-10"
+            onClick={() => {
+              // Draft-nya tidak dihapus: tetap bisa dilanjutkan dari daftar "belum disimpan".
+              aturPenunjuk(alamatIni(), null);
+              izinkanMuatUlang();
+              location.reload();
+            }}
+          >
+            {f.id ? "Pakai isi yang tersimpan" : "Mulai dari kosong"}
+          </Button>
+        </div>
+      ) : muatanAwal !== null ? (
+        <DrafTertunda<IsiDraf>
+          pemakai={pemakai}
+          jenis={jenisDraf}
+          kata={istilah.kata}
+          kecuali={idDraf}
+          hanyaAlamat={f.id ? alamatIni() : undefined}
+          onLanjutkan={(d) => {
+            if (d.alamat !== alamatIni()) return false;
+            onPulihkan(d, muatanAwal);
+            return true;
+          }}
+        />
+      ) : null}
+      <div className="empty:hidden lg:hidden">{kabarDraf}</div>
 
       {keadaan.pesan || rincianGalat.length ? <DaftarGalat pesan={keadaan.pesan} rincian={rincianGalat} onLihat={tunjukGalat} /> : null}
 

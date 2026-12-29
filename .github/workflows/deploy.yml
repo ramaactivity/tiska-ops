@@ -10,6 +10,11 @@ name: Deploy to Vercel (Production)
 on:
   push:
     branches: [main]
+    # Catatan saja tidak perlu tayang ulang: tiap deploy membuat tab yang terbuka jadi versi lama (kejadian 29 Des 2026).
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "video-panduan/**"
   workflow_dispatch:
 
 concurrency:

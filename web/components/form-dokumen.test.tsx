@@ -1,6 +1,6 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /* ==========================================================================
    MENGGANTI CUSTOMER HARUS IKUT MENGGANTI KONTAKNYA
@@ -23,6 +23,7 @@ import { describe, expect, it, vi } from "vitest";
    ========================================================================== */
 
 vi.mock("next/navigation", () => ({
+  unstable_rethrow: vi.fn(),
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
 
@@ -33,6 +34,12 @@ vi.mock("@/app/(aplikasi)/peralatan/actions", () => ({ daftarkanAlatDariDokumen:
 vi.mock("@/app/(aplikasi)/pelanggan/actions", () => ({ simpanPelanggan: vi.fn() }));
 
 import { FormDokumen } from "./form-dokumen";
+
+// Draft otomatis (D-287) tidak boleh menular antar tes.
+beforeEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+});
 
 const PELANGGAN = [
   { id: "1", nama: "House of Sekar", kode: "CUST-0001", contact_person: "Ibu Yuniar", phone: "0811-111" },
@@ -80,6 +87,7 @@ const ISI_AWAL = {
 function pasang() {
   render(
     <FormDokumen
+      pemakai="41"
       isiAwal={ISI_AWAL}
       aksi={async () => ({})}
       istilah={ISTILAH}
@@ -170,6 +178,7 @@ describe("FormDokumen — isian pax", () => {
   function pasangDenganSatuBaris() {
     render(
       <FormDokumen
+      pemakai="41"
         isiAwal={{
           ...ISI_AWAL,
           items: [
@@ -224,6 +233,7 @@ describe("FormDokumen — referensi PO", () => {
   function pasangDengan(pakai: boolean) {
     render(
       <FormDokumen
+      pemakai="41"
         isiAwal={ISI_AWAL}
         aksi={async () => ({})}
         istilah={ISTILAH}
@@ -249,6 +259,7 @@ describe("FormDokumen — referensi PO", () => {
     // memastikan kolomnya tidak ikut.
     render(
       <FormDokumen
+      pemakai="41"
         isiAwal={ISI_AWAL}
         aksi={async () => ({})}
         istilah={ISTILAH}
@@ -258,5 +269,87 @@ describe("FormDokumen — referensi PO", () => {
     );
 
     expect(screen.queryByLabelText(/referensi po/i)).toBeNull();
+  });
+});
+
+/* ==========================================================================
+   ISIAN TIDAK BOLEH HILANG (D-287)
+
+   29 Des 2026: aplikasi diperbarui saat owner sedang mengisi quotation; simpannya ditolak ("Failed to find Server
+   Action"), halaman dimuat ulang, dan dua jam isian hilang. Tes ini mengunci: memuat ulang mengembalikan isian, simpan
+   yang gagal tidak menghapus draft, dan hanya simpan yang berhasil yang menghapusnya.
+   ========================================================================== */
+describe("draft otomatis", () => {
+  const gambar = (aksi: () => Promise<object> = async () => ({}), pemakai = "41") =>
+    render(<FormDokumen pemakai={pemakai} isiAwal={{ ...ISI_AWAL, order_type: "event", customer_id: "1" }} aksi={aksi} istilah={ISTILAH} pelanggan={PELANGGAN} penandatangan={[]} />);
+  const menu = () => document.querySelector<HTMLInputElement>("[data-nama-baris]")!;
+  const jumlahDraf = () => Object.keys(localStorage).filter((k) => k.startsWith("tiska-draf:")).length;
+  const siap = () => act(() => new Promise((r) => setTimeout(r, 20)));
+  const isiMenu = async () => {
+    await siap();
+    await userEvent.type(menu(), "Nasi Goreng Kampung");
+    await userEvent.type(document.querySelector<HTMLInputElement>('input[id^="harga-"]')!, "125000");
+  };
+  const kirim = async () => {
+    await userEvent.click(screen.getAllByRole("button", { name: /Simpan invoice/ })[0]);
+    await userEvent.click(await screen.findByRole("button", { name: /simpan$/i }));
+    await siap();
+  };
+
+  it("membuka form tanpa mengisi tidak membuat draft", async () => {
+    gambar();
+    await siap();
+    expect(jumlahDraf()).toBe(0);
+  });
+
+  it("dimuat ulang di tab yang sama: isian kembali", async () => {
+    const { unmount } = gambar();
+    await isiMenu();
+    unmount();
+    gambar();
+    await siap();
+    expect(menu().value).toBe("Nasi Goreng Kampung");
+    expect(screen.getByText("Isian terakhir Anda sudah dikembalikan")).toBeTruthy();
+  });
+
+  it("tab/browser baru: ditawarkan dulu, lalu Lanjutkan mengisinya; akun lain tidak melihatnya", async () => {
+    const { unmount } = gambar();
+    await isiMenu();
+    unmount();
+    sessionStorage.clear();
+    const lain = gambar(undefined, "7");
+    await siap();
+    expect(screen.queryByRole("button", { name: "Lanjutkan" })).toBeNull();
+    lain.unmount();
+    gambar();
+    await siap();
+    expect(menu().value).toBe("");
+    await userEvent.click(screen.getByRole("button", { name: "Lanjutkan" }));
+    await siap();
+    expect(menu().value).toBe("Nasi Goreng Kampung");
+  });
+
+  it.each([
+    ["aplikasi diperbarui", Object.assign(new Error("x"), { name: "UnrecognizedActionError" }), /baru saja diperbarui/],
+    ["internet putus", new TypeError("Failed to fetch"), /Koneksi terputus/],
+  ])("simpan gagal karena %s: form & draft tetap ada", async (_, galat, pesan) => {
+    gambar(async () => {
+      throw galat;
+    });
+    await isiMenu();
+    await kirim();
+    expect(screen.getByText(pesan)).toBeTruthy();
+    expect(menu().value).toBe("Nasi Goreng Kampung");
+    expect(jumlahDraf()).toBe(1);
+  });
+
+  it("simpan berhasil: draft dihapus", async () => {
+    gambar(async () => {
+      throw Object.assign(new Error("NEXT_REDIRECT"), { digest: "NEXT_REDIRECT;push;/tagihan/9?tersimpan=1;307;" });
+    });
+    await isiMenu();
+    expect(jumlahDraf()).toBe(1);
+    await kirim();
+    expect(jumlahDraf()).toBe(0);
   });
 });

@@ -71,6 +71,7 @@ export default async function HalamanUbahTagihan({ params }: PageProps<"/tagihan
       />
 
       <FormDokumen
+        pemakai={sesi.id}
         kop={kop}
         paket={paket}
         menu={menu}

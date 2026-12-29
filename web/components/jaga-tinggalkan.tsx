@@ -13,19 +13,34 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
+let berisi = false;
+let bolehMuatUlang = false;
+/** Ada form dengan isian yang belum disimpan di halaman ini? */
+export const adaIsian = () => berisi;
+/** Dipanggil tepat sebelum halaman sengaja dimuat ulang / setelah tersimpan, supaya browser tidak menahan lagi. */
+export const izinkanMuatUlang = () => {
+  bolehMuatUlang = true;
+};
+
 /**
  * Menjaga isian yang belum disimpan (audit Transaksi Q2). Selama `berubah`:
  * menutup/memuat ulang tab memunculkan peringatan bawaan browser (satu-satunya
  * yang diizinkan browser), dan klik tautan di dalam aplikasi — menu kiri,
  * tombol Batal — ditahan dengan dialog. Tautan tab baru / Ctrl-klik dibiarkan.
  */
-export function JagaTinggalkan({ berubah }: { berubah: boolean }) {
+export function JagaTinggalkan({ berubah, onTinggalkan }: { berubah: boolean; onTinggalkan?: () => void }) {
   const router = useRouter();
   const [tujuan, setTujuan] = useState<string | null>(null);
 
   useEffect(() => {
+    bolehMuatUlang = false;
+  }, []);
+  useEffect(() => {
     if (!berubah) return;
-    const tahanTutup = (e: BeforeUnloadEvent) => e.preventDefault();
+    berisi = true;
+    const tahanTutup = (e: BeforeUnloadEvent) => {
+      if (!bolehMuatUlang) e.preventDefault();
+    };
     const tahanKlik = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const a = (e.target as Element | null)?.closest?.("a[href]");
@@ -39,6 +54,7 @@ export function JagaTinggalkan({ berubah }: { berubah: boolean }) {
     window.addEventListener("beforeunload", tahanTutup);
     document.addEventListener("click", tahanKlik, true);
     return () => {
+      berisi = false;
       window.removeEventListener("beforeunload", tahanTutup);
       document.removeEventListener("click", tahanKlik, true);
     };
@@ -49,10 +65,14 @@ export function JagaTinggalkan({ berubah }: { berubah: boolean }) {
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Tinggalkan halaman ini?</DialogTitle>
-          <DialogDescription>Ada isian yang belum disimpan. Kalau pindah sekarang, isian itu hilang.</DialogDescription>
+          <DialogDescription>Isian ini belum disimpan. Draft-nya tetap ada di perangkat ini dan bisa dilanjutkan nanti.</DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <Button type="button" variant="ghost" onClick={() => tujuan && router.push(tujuan)}>
+          <Button type="button" variant="ghost" onClick={() => {
+              if (!tujuan) return;
+              onTinggalkan?.();
+              router.push(tujuan);
+            }}>
             Tinggalkan
           </Button>
           <Button type="button" onClick={() => setTujuan(null)}>

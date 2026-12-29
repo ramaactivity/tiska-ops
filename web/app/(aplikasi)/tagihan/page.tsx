@@ -4,6 +4,7 @@ import { Filter, ReceiptText } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "@/components/ui/intent-link";
 
+import { DrafTertunda } from "@/components/draf-tertunda";
 import {
   BingkaiTabel,
   Halaman,
@@ -192,6 +193,8 @@ export default async function HalamanTagihan({ searchParams }: PageProps<"/tagih
         keterangan="Invoice yang sudah terbit beserta sisa yang belum dibayar."
         aksi={<TombolBuatInvoice siap={siapInvoice} />}
       />
+
+      <DrafTertunda pemakai={sesi.id} jenis="tagihan" kata="invoice" className="mb-5" />
 
       {/* Datang dari kartu Dashboard. Tanpa keterangan ini, daftar yang
           isinya lebih sedikit daripada biasanya terbaca sebagai dokumen
